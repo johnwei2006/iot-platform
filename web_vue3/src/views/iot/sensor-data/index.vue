@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import MultiSensorChart from './components/multi-sensor-chart.vue';
 import { listAreas, type AreaEntity } from '@/api/iot/area';
+import { listNodes, type NodeEntity } from '@/api/iot/node';
 import {
   getSensorHistory,
   listSensorGroups,
@@ -38,8 +39,10 @@ const loading = ref(false);
 const groups = ref<SensorGroupEntity[]>([]);
 const sensors = ref<SensorEntity[]>([]);
 const areas = ref<AreaEntity[]>([]);
+const nodes = ref<NodeEntity[]>([]);
 const activeGroupId = ref('');
 const selectedAreaId = ref('');
+const selectedNodeCode = ref('');
 const dataType = ref<'RAW'>('RAW');
 const range = ref<number[]>([]);
 const activeTab = ref<'chart' | 'table'>('chart');
@@ -49,9 +52,15 @@ const tableRows = ref<TableRow[]>([]);
 
 const groupOptions = computed(() => groups.value.map((g) => ({ label: g.groupName, value: g.id })));
 const areaOptions = computed(() => areas.value.map((a) => ({ label: a.areaName, value: a.id })));
+const nodeOptions = computed(() => nodes.value.map((n) => ({
+  label: n.nodeName ? `${n.nodeCode} - ${n.nodeName}` : n.nodeCode,
+  value: n.nodeCode,
+})));
 const selectedGroup = computed(() => groups.value.find((g) => g.id === activeGroupId.value));
 const selectedArea = computed(() => areas.value.find((a) => a.id === selectedAreaId.value));
+const selectedNode = computed(() => nodes.value.find((n) => n.nodeCode === selectedNodeCode.value));
 const areaSensors = computed(() => sensors.value.filter((s) => s.areaId === selectedAreaId.value));
+const nodeSensors = computed(() => sensors.value.filter((s) => s.nodeCode === selectedNodeCode.value));
 
 function parseCodes(raw?: string): string[] {
   if (!raw) return [];
@@ -75,20 +84,44 @@ const selectedSensors = computed<SensorEntity[]>(() => {
 });
 
 function defaultRange(): number[] {
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-  return [from.getTime(), Date.now()];
+  const to = Date.now();
+  const from = to - 7 * 24 * 60 * 60 * 1000;
+  return [from, to];
 }
+
+const rangeShortcuts = [
+  {
+    text: computed(() => t('sensorData.rangeToday')),
+    value: (): [Date, Date] => {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      return [start, new Date()];
+    },
+  },
+  {
+    text: computed(() => t('sensorData.range3d')),
+    value: (): [Date, Date] => [new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), new Date()],
+  },
+  {
+    text: computed(() => t('sensorData.range7d')),
+    value: (): [Date, Date] => [new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), new Date()],
+  },
+  {
+    text: computed(() => t('sensorData.range30d')),
+    value: (): [Date, Date] => [new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), new Date()],
+  },
+];
 
 async function loadBase() {
   loading.value = true;
   try {
-    const [groupRes, sensorRes, areaRes] = await Promise.all([
-      listSensorGroups(), listSensors(), listAreas(),
+    const [groupRes, sensorRes, areaRes, nodeRes] = await Promise.all([
+      listSensorGroups(), listSensors(), listAreas(), listNodes(),
     ]);
     groups.value = groupRes.data || [];
     sensors.value = sensorRes.data || [];
     areas.value = areaRes.data || [];
+    nodes.value = nodeRes.data || [];
     selectedAreaId.value = areas.value[0]?.id || '';
     const queryId = route.query.groupId as string | undefined;
     activeGroupId.value = queryId && groups.value.some((g) => g.id === queryId)
@@ -102,7 +135,7 @@ async function loadBase() {
 }
 
 async function loadData() {
-  const list = selectedSensors.value;
+  const list = selectedNodeCode.value ? nodeSensors.value : selectedSensors.value;
   if (!list.length || range.value.length !== 2) {
     chartSeries.value = [];
     return;
@@ -131,7 +164,7 @@ async function loadData() {
 
 /** 表格数据与传感器组合无关：按当前区域下全部传感器 + 时间范围透视展示。 */
 async function loadTableData() {
-  const list = areaSensors.value;
+  const list = selectedNodeCode.value ? nodeSensors.value : areaSensors.value;
   if (!list.length || range.value.length !== 2) {
     tableColumns.value = [];
     tableRows.value = [];
@@ -216,7 +249,7 @@ function refresh() {
   }
 }
 
-watch([activeGroupId, () => range.value[0], () => range.value[1]], () => {
+watch([activeGroupId, selectedNodeCode, () => range.value[0], () => range.value[1]], () => {
   if (activeTab.value === 'table') {
     void loadTableData();
   } else {
@@ -253,7 +286,18 @@ onMounted(() => {
       </template>
 
       <el-form :inline="true" class="filters">
-        <el-form-item v-if="activeTab === 'chart'" :label="$t('sensorData.group')">
+        <el-form-item :label="$t('sensorData.node')">
+          <el-select
+            v-model="selectedNodeCode"
+            :placeholder="$t('sensorData.selectNode')"
+            clearable
+            filterable
+            style="width: 240px"
+          >
+            <el-option v-for="n in nodeOptions" :key="n.value" :label="n.label" :value="n.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="activeTab === 'chart' && !selectedNodeCode" :label="$t('sensorData.group')">
           <el-select
             v-model="activeGroupId"
             :placeholder="$t('sensorData.selectGroup')"
@@ -263,7 +307,7 @@ onMounted(() => {
             <el-option v-for="g in groupOptions" :key="g.value" :label="g.label" :value="g.value" />
           </el-select>
         </el-form-item>
-        <el-form-item v-else :label="$t('sensorData.area')">
+        <el-form-item v-else-if="!selectedNodeCode" :label="$t('sensorData.area')">
           <el-select
             v-model="selectedAreaId"
             :placeholder="$t('sensorData.selectArea')"
@@ -282,10 +326,11 @@ onMounted(() => {
           <el-date-picker
             v-model="range"
             type="datetimerange"
-            value-format="timestamp"
+            value-format="x"
             :range-separator="$t('sensorData.to')"
             :start-placeholder="$t('sensorData.startTime')"
             :end-placeholder="$t('sensorData.endTime')"
+            :shortcuts="rangeShortcuts"
             :clearable="false"
             style="width: 360px"
           />
@@ -293,8 +338,8 @@ onMounted(() => {
         <el-form-item>
           <span class="hint">
             {{ activeTab === 'chart'
-              ? $t('sensorData.selectedPoints', { count: selectedSensors.length })
-              : $t('sensorData.selectedPoints', { count: areaSensors.length }) }}
+              ? $t('sensorData.selectedPoints', { count: selectedNodeCode ? nodeSensors.length : selectedSensors.length })
+              : $t('sensorData.selectedPoints', { count: selectedNodeCode ? nodeSensors.length : areaSensors.length }) }}
           </span>
         </el-form-item>
       </el-form>
@@ -305,7 +350,9 @@ onMounted(() => {
           <MultiSensorChart v-else :series="chartSeries" :height="480" />
         </el-tab-pane>
         <el-tab-pane :label="$t('sensorData.tabTable')" name="table">
-          <div v-if="tableColumns.length" class="table-area-header">{{ selectedArea?.areaName || '--' }}</div>
+          <div v-if="tableColumns.length" class="table-area-header">
+            {{ selectedNode ? (selectedNode.nodeName ? `${selectedNode.nodeCode} - ${selectedNode.nodeName}` : selectedNode.nodeCode) : (selectedArea?.areaName || '--') }}
+          </div>
           <el-table
             v-if="tableColumns.length"
             :data="tableRows"
