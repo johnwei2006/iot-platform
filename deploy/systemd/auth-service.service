@@ -1,0 +1,21 @@
+[Unit]
+Description=IoT Platform Auth Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=iot
+Group=iot
+WorkingDirectory=/opt/iot-platform/auth-service
+EnvironmentFile=/opt/iot-platform/deploy.env
+EnvironmentFile=/opt/iot-platform/secrets.env
+ExecStart=/usr/bin/java -jar /opt/iot-platform/auth-service/auth-service.jar
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

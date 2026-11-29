@@ -1,0 +1,22 @@
+[Unit]
+Description=IoT Platform ProxyTcp (TCP 50001 / REST 8010)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=iot
+Group=iot
+# H2 文件库路径为 jdbc:h2:file:./data/proxy，工作目录必须固定，否则重启后下行缓存与在线态丢失
+WorkingDirectory=/opt/iot-platform/proxytcp
+EnvironmentFile=/opt/iot-platform/deploy.env
+EnvironmentFile=/opt/iot-platform/secrets.env
+ExecStart=/usr/bin/java -jar /opt/iot-platform/proxytcp/proxytcp.jar
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

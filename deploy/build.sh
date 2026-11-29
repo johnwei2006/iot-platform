@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 在装有 JDK17 / Maven / Node 的机器上运行；构建产物保留在各模块 target/，由 install.sh 安装到服务器。
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
+MAVEN="${MAVEN:-mvn}"
+NPM="${NPM:-npm}"
+WITH_TESTS=0
+ENV_FILE="${1:-$REPO_DIR/deploy/.env}"
+
+if [[ ! -x "$JAVA_HOME/bin/java" ]]; then
+  echo "JDK 17 not found at: $JAVA_HOME" >&2
+  exit 1
+fi
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "env file not found: $ENV_FILE (copy deploy/.env.example to deploy/.env first)" >&2
+  exit 1
+fi
+export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"
+"$JAVA_HOME/bin/java" -version 2>&1 | head -1
+
+MVN_ARGS=(-q clean package)
+if [[ "$WITH_TESTS" -eq 0 ]]; then
+  MVN_ARGS+=(-DskipTests)
+fi
+
+for module in auth-service admin-service platform_java ProxyTcp GatewayMock; do
+  echo "[build] $module"
+  (cd "$REPO_DIR/$module" && "$MAVEN" "${MVN_ARGS[@]}")
+done
+
+echo "[build] web_vue3"
+set -a
+. "$ENV_FILE"
+set +a
+export VITE_APP_ENV=production
+export VITE_APP_API_BASE_URL=""                 # 前端接口路径自带 /api 前缀，走同域
+export VITE_APP_AUTH_API_BASE_URL=""            # 认证接口路径自带 /api/auth 前缀
+export VITE_APP_ADMIN_API_BASE_URL=/admin-api   # nginx 重写为 /api/admin/
+export VITE_APP_SSO_LOGIN_URL=""
+export VITE_APP_AUTH_CLIENT_SECRET="${AUTH_CLIENT_WEB_SECRET:-}"
+export VITE_APP_TIMEOUT=15000
+(cd "$REPO_DIR/web_vue3" && "$NPM" ci && "$NPM" run build)
+
+echo "[build] done. Now run: deploy/install.sh"

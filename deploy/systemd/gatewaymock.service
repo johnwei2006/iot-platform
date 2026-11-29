@@ -1,0 +1,21 @@
+[Unit]
+Description=IoT Platform Gateway Mock (resident simulator)
+After=network-online.target proxytcp.service
+Wants=proxytcp.service
+
+[Service]
+Type=simple
+User=iot
+Group=iot
+WorkingDirectory=/opt/iot-platform/gatewaymock
+EnvironmentFile=/opt/iot-platform/deploy.env
+EnvironmentFile=/opt/iot-platform/secrets.env
+ExecStart=/opt/iot-platform/gatewaymock/start.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
