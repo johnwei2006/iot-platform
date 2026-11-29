@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 在开发机上把构建产物组装成可直接安装的部署包（与仓库同构，install.sh 无需改动）：
+#   iot-platform-bundle/
+#     deploy/{install.sh,systemd/,nginx/,README.md,.env.prod}
+#     <module>/target/*.jar        (auth-service admin-service platform_java ProxyTcp GatewayMock)
+#     web_vue3/dist/
+# 用法：deploy/pack.sh [输出目录]   （默认 deploy/dist）
+# 先运行 deploy/build.sh 生成 jar 与 dist，再运行本脚本。
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="${1:-$REPO_DIR/deploy/dist}"
+STAGE="$OUT_DIR/iot-platform-bundle"
+MODULES="auth-service admin-service platform_java ProxyTcp GatewayMock"
+
+for m in $MODULES; do
+  jar="$(find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -print -quit 2>/dev/null || true)"
+  if [[ -z "$jar" ]]; then
+    echo "jar not found for $m; run deploy/build.sh first" >&2
+    exit 1
+  fi
+  if [[ ! -d "$REPO_DIR/web_vue3/dist" ]]; then
+    echo "web_vue3/dist missing; run deploy/build.sh first" >&2
+    exit 1
+  fi
+done
+
+rm -rf "$STAGE"
+mkdir -p "$STAGE/deploy"
+
+cp "$REPO_DIR/deploy/install.sh" "$REPO_DIR/deploy/README.md" "$STAGE/deploy/"
+if [[ -f "$REPO_DIR/deploy/.env.prod" ]]; then
+  cp "$REPO_DIR/deploy/.env.prod" "$STAGE/deploy/.env"
+else
+  echo "warning: deploy/.env.prod missing; copy your env as bundle deploy/.env manually" >&2
+fi
+cp -r "$REPO_DIR/deploy/systemd" "$REPO_DIR/deploy/nginx" "$STAGE/deploy/"
+# 本机可能是 CRLF 换行，统一转 LF，避免服务器上 shebang/systemd/nginx 解析失败
+find "$STAGE/deploy" -type f -exec sed -i 's/\r$//' {} +
+
+for m in $MODULES; do
+  mkdir -p "$STAGE/$m/target"
+  find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -exec cp {} "$STAGE/$m/target/" \;
+done
+mkdir -p "$STAGE/web_vue3"
+cp -a "$REPO_DIR/web_vue3/dist" "$STAGE/web_vue3/dist"
+
+TARBALL="$OUT_DIR/iot-platform-bundle-$(date +%Y%m%d-%H%M%S).tar.gz"
+tar -czf "$TARBALL" -C "$OUT_DIR" iot-platform-bundle
+rm -rf "$STAGE"
+
+echo "[pack] done: $TARBALL"
+echo "[pack] next: scp it to the server, then:"
+echo "       tar -xzf iot-platform-bundle-*.tar.gz"
+echo "       sudo iot-platform-bundle/deploy/install.sh iot-platform-bundle/deploy/.env"

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 在 Windows Git Bash 下运行时，MSYS 会把 /admin-api 这类环境变量值转换成
+# Windows 路径（C:/Program Files/Git/admin-api），被打进前端产物导致 axios
+# 报 Unsupported protocol c:。必须关闭路径转换。
+export MSYS_NO_PATHCONV=1
+export MSYS2_ARG_CONV_EXCL='*'
+
 # 在装有 JDK17 / Maven / Node 的机器上运行；构建产物保留在各模块 target/，由 install.sh 安装到服务器。
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"

@@ -16,9 +16,13 @@ if [[ ! -f "$ENV_RAW" ]]; then
   exit 1
 fi
 # Strip CR so a Windows-edited .env cannot leak '\r' into systemd environment values.
+# 占位符 <填写服务器IP> / <生成> 会被 bash 当作输入重定向，source 前必须先替换。
 ENV_FILE="$(mktemp)"
 trap 'rm -f "$ENV_FILE"' EXIT
-sed 's/\r$//' "$ENV_RAW" >"$ENV_FILE"
+ENV_SERVER_IP="$(grep -E '^SERVER_IP=' "$ENV_RAW" | tail -1 | cut -d= -f2- | sed 's/\r$//')"
+sed -e 's/\r$//' \
+    -e "s|<填写服务器IP>|$ENV_SERVER_IP|g" \
+    -e 's|=<生成>|=|g' "$ENV_RAW" >"$ENV_FILE"
 
 set -a
 . "$ENV_FILE"
@@ -43,8 +47,12 @@ gen_token() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-10; }
 gen_jwt_key() {
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
     -out "$ROOT/secrets/auth-jwt-private.pem" 2>/dev/null
-  # TokenService.pemBody() strips PEM headers and whitespace, so single-line base64 is valid.
-  openssl base64 -A -in "$ROOT/secrets/auth-jwt-private.pem"
+  # AuthProperties 要求值包含 "PRIVATE KEY"（PEM 头），TokenService.pemBody() 会剥离头尾与空白。
+  # systemd EnvironmentFile 不支持多行值，故拼成单行：PEM头 + DER的base64 + PEM尾。
+  # 注意：openssl 1.0.x 的 `pkey -outform DER` 输出 PKCS#1（Java 按_PKCS8 解析会报
+  # algid parse error），必须用 pkcs8 -topk8 显式转成 PKCS#8 DER 再编码。
+  printf -- '-----BEGIN PRIVATE KEY-----%s-----END PRIVATE KEY-----' \
+    "$(openssl pkcs8 -topk8 -nocrypt -in "$ROOT/secrets/auth-jwt-private.pem" -outform DER 2>/dev/null | openssl base64 -A)"
 }
 resolve_secret() {
   local key="$1" generator="$2" current="${!1:-}"
@@ -80,6 +88,8 @@ wait_port() {
 id -u iot >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin iot
 mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp,gatewaymock,web/dist,secrets,backups}
 chmod 700 "$ROOT/secrets"
+# 服务以 iot 用户运行（ProxyTcp 的 H2 需要在 proxytcp/data 下建库），统一修正属主
+chown -R iot:iot "$ROOT"
 
 echo "[install] environment"
 sed "s|<填写服务器IP>|$SERVER_IP|g" "$ENV_FILE" >"$ROOT/deploy.env"
@@ -99,6 +109,13 @@ fi
 cp -a "$REPO_DIR/web_vue3/dist/." "$ROOT/web/dist/"
 
 echo "[install] secrets (RS256 + HMAC + gateway token)"
+# 重跑时保留上次安装生成的真实密钥，避免占位符被重新随机化
+if [[ -f "$ROOT/secrets.env" ]]; then
+  echo "  keeping existing $ROOT/secrets.env"
+  set -a
+  . "$ROOT/secrets.env"
+  set +a
+fi
 JWT_KEY="$(resolve_secret AUTH_JWT_PRIVATE_KEY gen_jwt_key)"
 WEB_SECRET="$(resolve_secret AUTH_CLIENT_WEB_SECRET gen_hex)"
 APP_SECRET="$(resolve_secret AUTH_CLIENT_APP_SECRET gen_hex)"
@@ -109,7 +126,7 @@ PROXY_SECRET="$(resolve_secret AUTH_SERVICE_PROXY_SECRET gen_hex)"
 BOOTSTRAP_PWD="$(resolve_secret ADMIN_BOOTSTRAP_PASSWORD gen_pass)"
 MASTER_TOKEN="$(resolve_secret GATEWAY_AUTH_MASTER_TOKEN gen_token)"
 cat >"$ROOT/secrets.env" <<EOF
-AUTH_JWT_PRIVATE_KEY=$JWT_KEY
+AUTH_JWT_PRIVATE_KEY="$JWT_KEY"
 AUTH_CLIENT_WEB_SECRET=$WEB_SECRET
 AUTH_CLIENT_APP_SECRET=$APP_SECRET
 AUTH_CLIENT_MINI_SECRET=$MINI_SECRET
@@ -161,29 +178,30 @@ if command -v nginx >/dev/null 2>&1; then
   if [[ -e /etc/nginx/sites-enabled/default ]]; then
     rm -f /etc/nginx/sites-enabled/default
   fi
-  nginx -t
+  nginx -t && { systemctl reload nginx 2>/dev/null || systemctl restart nginx; }
 else
   echo "  nginx not installed; skip reverse proxy (frontend still available at $ROOT/web/dist)" >&2
 fi
 
 echo "[install] start services in dependency order"
-systemctl start auth-service
-wait_port 8083 auth-service
-systemctl start admin-service
-wait_port 8084 admin-service
-systemctl start platform-java
+# 用 restart 而非 start：重复安装时强制重载新 env/jar（start 对已运行服务是空操作）
+systemctl restart auth-service
+wait_port "${AUTH_PORT:-8085}" auth-service
+systemctl restart admin-service
+wait_port "${ADMIN_PORT:-8086}" admin-service
+systemctl restart platform-java
 wait_port 8081 platform-java
-systemctl start proxytcp
+systemctl restart proxytcp
 wait_port 50001 proxytcp
-systemctl start gatewaymock
+systemctl restart gatewaymock
 sleep 3
 systemctl is-active auth-service admin-service platform-java proxytcp gatewaymock
 
 echo
 echo "[install] done"
-echo "  UI:            http://$SERVER_IP/"
-echo "  auth:          http://$SERVER_IP/api/auth/login"
-echo "  admin:         http://$SERVER_IP/admin-api/menus/tree"
-echo "  platform data: http://$SERVER_IP/api/devices"
+echo "  UI:            http://$SERVER_IP:8080/"
+echo "  auth:          http://$SERVER_IP:8080/api/auth/login"
+echo "  admin:         http://$SERVER_IP:8080/admin-api/menus/tree"
+echo "  platform data: http://$SERVER_IP:8080/api/devices"
 echo "  gateway TCP:   $SERVER_IP:50001"
 echo "  logs:          journalctl -u gatewaymock -f"
