@@ -8,6 +8,7 @@ Type=simple
 User=iot
 Group=iot
 WorkingDirectory=/opt/iot-platform/admin-service
+Environment=LOG_APP=admin-service
 EnvironmentFile=/opt/iot-platform/deploy.env
 EnvironmentFile=/opt/iot-platform/secrets.env
 ExecStart=/usr/bin/java -jar /opt/iot-platform/admin-service/admin-service.jar

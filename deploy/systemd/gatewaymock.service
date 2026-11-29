@@ -8,6 +8,7 @@ Type=simple
 User=iot
 Group=iot
 WorkingDirectory=/opt/iot-platform/gatewaymock
+Environment=LOG_APP=gatewaymock
 EnvironmentFile=/opt/iot-platform/deploy.env
 EnvironmentFile=/opt/iot-platform/secrets.env
 ExecStart=/opt/iot-platform/gatewaymock/start.sh

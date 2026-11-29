@@ -96,6 +96,24 @@ journalctl -u gatewaymock -n 80 --no-pager
 - **GatewayMock**：默认 `GATEWAY_AUTH_MODE=master`，脚本生成 10 字符 master token，同时注入 ProxyTcp 与模拟器。这是**联调机制**，适合生产试用；若要更贴近真实网关，先在平台上把设备 `30410007102` 的预共享密钥写入数据库或调用 `PUT /api/devices/30410007102/secret`，然后把 `.env` 改为 `GATEWAY_AUTH_MODE=secret` + `GATEWAY_AUTH_SECRET=<密钥>`，清空 `GATEWAY_AUTH_MASTER_TOKEN` 后重跑 `install.sh`。
 - 所有密钥文件权限为 0600，只有 `iot` 用户可读；不要把 `.env` / `secrets.env` 提交到 git。
 
+## 日志
+
+五个 Java 模块都带 `logback` 配置：控制台输出到 journal，同时按天/按大小滚动写文件。
+
+| 服务 | 日志文件 |
+| --- | --- |
+| auth-service | `/var/log/iot-platform/auth-service/{application,error}.log` |
+| admin-service | `/var/log/iot-platform/admin-service/{application,error}.log` |
+| platform-java | `/var/log/iot-platform/platform-java/{application,error}.log` |
+| ProxyTcp | `/var/log/iot-platform/proxytcp/{application,error}.log` |
+| GatewayMock | `/var/log/iot-platform/gatewaymock/{application,error}.log` |
+
+- 路径由 `LOG_PATH` 控制，子目录由 systemd unit 中的 `LOG_APP` 决定；`install.sh` 会自动创建并授权 `iot` 用户。
+- 级别由 `LOG_LEVEL` 控制（默认 INFO）；改完 `.env` 重跑 `install.sh` 并 `systemctl restart <服务>` 生效。
+- `error.log` 只收 ERROR 及以上；全量日志单文件超过 100MB 或跨天滚动，保留 30 天、上限 2GB（error 为 50MB/1GB），gzip 归档。
+- 本地直接运行 jar 时默认写到各模块目录下的 `./logs/<模块名>/`，不依赖部署环境。
+- ProxyTcp 的旧 `log4j.properties` 在 Spring Boot 3 下不生效，实际使用的是 `logback-spring.xml`。
+
 ## 运维
 
 ```bash

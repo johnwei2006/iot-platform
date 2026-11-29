@@ -9,6 +9,7 @@ User=iot
 Group=iot
 # H2 文件库路径为 jdbc:h2:file:./data/proxy，工作目录必须固定，否则重启后下行缓存与在线态丢失
 WorkingDirectory=/opt/iot-platform/proxytcp
+Environment=LOG_APP=proxytcp
 EnvironmentFile=/opt/iot-platform/deploy.env
 EnvironmentFile=/opt/iot-platform/secrets.env
 ExecStart=/usr/bin/java -jar /opt/iot-platform/proxytcp/proxytcp.jar

@@ -88,6 +88,12 @@ wait_port() {
 id -u iot >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin iot
 mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp,gatewaymock,web/dist,secrets,backups}
 chmod 700 "$ROOT/secrets"
+
+LOG_PATH="${LOG_PATH:-/opt/iot-platform/log}"
+for app in auth-service admin-service platform-java proxytcp gatewaymock; do
+  mkdir -p "$LOG_PATH/$app"
+done
+chown -R iot:iot "$LOG_PATH"
 # 服务以 iot 用户运行（ProxyTcp 的 H2 需要在 proxytcp/data 下建库），统一修正属主
 chown -R iot:iot "$ROOT"
 

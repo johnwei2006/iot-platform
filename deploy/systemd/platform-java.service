@@ -8,6 +8,7 @@ Type=simple
 User=iot
 Group=iot
 WorkingDirectory=/opt/iot-platform/platform-java
+Environment=LOG_APP=platform-java
 EnvironmentFile=/opt/iot-platform/deploy.env
 EnvironmentFile=/opt/iot-platform/secrets.env
 ExecStart=/usr/bin/java -jar /opt/iot-platform/platform-java/platform-java.jar
