@@ -1,0 +1,137 @@
+package com.iot.gatewaymock.config;
+
+/** 常驻网关模拟器的全部运行参数（CLI 与默认值）。 */
+public final class GatewayConfig {
+
+    private String host = "127.0.0.1";
+    private int port = 50001;
+    private String deviceId = "30410007102";
+    private String nodeId = "";
+    private String authSecret;
+    private String masterToken;
+    private int reportIntervalMs = 30_000;
+    private int connectTimeoutMs = 5_000;
+    private int authTimeoutMs = 5_000;
+    private int resendIntervalMs = 60_000;
+    private int maxResendCount = 8;
+    private long maxPendingAgeMs = 10 * 60 * 1_000L;
+    private int reconnectBaseMs = 1_000;
+    private int reconnectMaxMs = 30_000;
+    private int receiveQueueCapacity = 256;
+    private boolean help;
+
+    public static GatewayConfig parse(String[] args) {
+        GatewayConfig config = new GatewayConfig();
+        if (args == null) {
+            return config;
+        }
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            if ("--help".equals(arg) || "-h".equals(arg)) {
+                config.help = true;
+                continue;
+            }
+            int eq = arg.indexOf('=');
+            String key = eq > 0 ? arg.substring(0, eq) : arg;
+            String inline = eq > 0 ? arg.substring(eq + 1) : null;
+            switch (key) {
+                case "--host": config.host = value(args, i, inline, key); break;
+                case "--port": config.port = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--device-id": config.deviceId = value(args, i, inline, key); break;
+                case "--node-id": config.nodeId = value(args, i, inline, key); break;
+                case "--auth-secret": config.authSecret = value(args, i, inline, key); break;
+                case "--token": config.masterToken = value(args, i, inline, key); break;
+                case "--interval": config.reportIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--resend-interval": config.resendIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--max-resend": config.maxResendCount = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--reconnect-base": config.reconnectBaseMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--reconnect-max": config.reconnectMaxMs = Integer.parseInt(value(args, i, inline, key)); break;
+                default: throw new IllegalArgumentException("unknown option: " + key);
+            }
+            if (inline == null) {
+                i++;
+            }
+        }
+        return config;
+    }
+
+    private static String value(String[] args, int index, String inline, String key) {
+        if (inline != null) {
+            return inline;
+        }
+        if (index + 1 >= args.length) {
+            throw new IllegalArgumentException("missing value for " + key);
+        }
+        return args[index + 1];
+    }
+
+    public void validate() {
+        if (host == null || host.isEmpty()) {
+            throw new IllegalArgumentException("host must not be empty");
+        }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("port out of range: " + port);
+        }
+        if (deviceId == null || deviceId.isEmpty() || deviceId.length() > 11) {
+            throw new IllegalArgumentException("deviceId must be 1..11 chars: " + deviceId);
+        }
+        if (authSecret == null && masterToken == null) {
+            throw new IllegalArgumentException("either --auth-secret or --token is required");
+        }
+        if (authSecret != null && authSecret.getBytes(java.nio.charset.StandardCharsets.US_ASCII).length > 32) {
+            throw new IllegalArgumentException("auth secret exceeds 32 bytes");
+        }
+        if (reportIntervalMs < 1_000) {
+            throw new IllegalArgumentException("report interval must be >= 1000ms");
+        }
+        if (resendIntervalMs < 1_000 || maxResendCount < 0) {
+            throw new IllegalArgumentException("invalid resend settings");
+        }
+        if (reconnectBaseMs < 100 || reconnectMaxMs < reconnectBaseMs) {
+            throw new IllegalArgumentException("invalid reconnect backoff settings");
+        }
+    }
+
+    public static String usage() {
+        return String.join("\n",
+                "Usage: java -jar gateway-mock.jar [options]",
+                "  --host=127.0.0.1            ProxyTcp host",
+                "  --port=50001                ProxyTcp TCP port",
+                "  --device-id=30410007102     gateway id (<=11 chars)",
+                "  --node-id=                  optional node id",
+                "  --auth-secret=SECRET        pre-shared key, 0x69/0x6A handshake",
+                "  --token=MASTER0001          master token: 10 ASCII chars or 20 hex chars",
+                "  --interval=30000            uplink cycle in ms (37 protocols per cycle)",
+                "  --resend-interval=60000     resend interval for unacked uplinks",
+                "  --max-resend=8              max resend attempts per uplink",
+                "  --reconnect-base=1000       reconnect backoff base ms",
+                "  --reconnect-max=30000       reconnect backoff cap ms");
+    }
+
+    public void setMasterToken(String masterToken) { this.masterToken = masterToken; }
+    public void setAuthSecret(String authSecret) { this.authSecret = authSecret; }
+    public void setAuthTimeoutMs(int authTimeoutMs) { this.authTimeoutMs = authTimeoutMs; }
+    public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+    public void setReportIntervalMs(int reportIntervalMs) { this.reportIntervalMs = reportIntervalMs; }
+    public void setResendIntervalMs(int resendIntervalMs) { this.resendIntervalMs = resendIntervalMs; }
+    public void setMaxResendCount(int maxResendCount) { this.maxResendCount = maxResendCount; }
+    public void setReconnectBaseMs(int reconnectBaseMs) { this.reconnectBaseMs = reconnectBaseMs; }
+    public void setReconnectMaxMs(int reconnectMaxMs) { this.reconnectMaxMs = reconnectMaxMs; }
+
+    public String getHost() { return host; }
+    public int getPort() { return port; }
+    public String getDeviceId() { return deviceId; }
+    public String getNodeId() { return nodeId; }
+    public String getAuthSecret() { return authSecret; }
+    public String getMasterToken() { return masterToken; }
+    public int getReportIntervalMs() { return reportIntervalMs; }
+    public int getConnectTimeoutMs() { return connectTimeoutMs; }
+    public int getAuthTimeoutMs() { return authTimeoutMs; }
+    public int getResendIntervalMs() { return resendIntervalMs; }
+    public int getMaxResendCount() { return maxResendCount; }
+    public long getMaxPendingAgeMs() { return maxPendingAgeMs; }
+    public int getReconnectBaseMs() { return reconnectBaseMs; }
+    public int getReconnectMaxMs() { return reconnectMaxMs; }
+    public int getReceiveQueueCapacity() { return receiveQueueCapacity; }
+    public boolean isHelp() { return help; }
+}
