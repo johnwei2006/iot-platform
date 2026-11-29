@@ -1,6 +1,11 @@
 package com.iot.platform.constant;
 
-/** 网关管理服务类型常量；与 dtm ServiceType 保持一致，0x65 在 Java 枚举为 101。 */
+/**
+ * 网关管理服务类型常量（业务侧简短别名）。
+ * 取值必须与 {@link com.iot.platform.codec.protocol.ServiceType}（protocol-schemas.json）保持一致，
+ * 由 {@code GatewayProtocolConstantsTest} 在构建时校验；此处保留字面量是因为部分调用方在 switch case 中使用，
+ * 需要编译期常量。
+ */
 public final class GatewayProtocolConstants {
 
     public static final int GATEWAY_INFO_REPORT = 6;

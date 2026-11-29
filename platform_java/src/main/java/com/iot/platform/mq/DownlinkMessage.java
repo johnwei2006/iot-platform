@@ -5,8 +5,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * 下行消息 DTO：平台发布到 platform.downlink，经 dtm 编码后送网关（ProxyTcp）。
- * 既支持旧的 base64 serviceData，也支持结构化 serviceDataDecoded（由 dtm 编码为二进制）。
+ * 下行消息 DTO：平台在进程内把 serviceDataDecoded 编码为二进制后直接发布到 proxy.downlink，送网关（ProxyTcp）。
+ * 既支持旧的 base64 serviceData，也支持结构化 serviceDataDecoded（由内置编解码服务编码为二进制）。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -22,7 +22,9 @@ public class DownlinkMessage {
     private int serviceDataProtocolVersion;
     private int serviceEncryption;
     private long eventId;
-    /** 结构化业务字段；存在时 dtm 会优先用它编码二进制 serviceData */
+    /** 设备事件创建时间（保留原始 JSON 节点，发布时原样透传）。 */
+    private JsonNode eventCreationTime;
+    /** 结构化业务字段；存在时内置编解码服务会优先用它编码二进制 serviceData */
     private JsonNode serviceDataDecoded;
 
     public String getDeviceId() {
@@ -95,6 +97,14 @@ public class DownlinkMessage {
 
     public void setEventId(long eventId) {
         this.eventId = eventId;
+    }
+
+    public JsonNode getEventCreationTime() {
+        return eventCreationTime;
+    }
+
+    public void setEventCreationTime(JsonNode eventCreationTime) {
+        this.eventCreationTime = eventCreationTime;
     }
 
     public JsonNode getServiceDataDecoded() {

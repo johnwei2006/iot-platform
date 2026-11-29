@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 /**
  * 模拟设备侧的业务解码结果。
  *
- * <p>与 dtm 的 DecodeResult 语义保持一致：
+ * <p>与 platform_java codec 模块的 DecodeResult 语义保持一致：
  * OK/EMPTY 为成功，UNSUPPORTED 表示协议无 schema、加密或编码不支持，
  * FAILED 表示报文截断、字段缺失等真实解析错误。
  */

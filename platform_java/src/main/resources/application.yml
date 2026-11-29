@@ -39,17 +39,24 @@ spring:
     port: ${RABBITMQ_PORT:5673}
     username: ${RABBITMQ_USERNAME:admin}
     password: ${RABBITMQ_PASSWORD:admin}
-    # 与 ProxyTcp / dtm 统一到 /iot_host，否则跨 vhost 收不到 platform.uplink
+    # 与 ProxyTcp 统一到 /iot_host（dtm 已合并进平台，不再有跨服务中转）
     virtual-host: ${RABBITMQ_VHOST:/iot_host}
+    # 发布确认：下行指令等待 broker confirm 后才视为发送成功
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
-        retry:
-          enabled: true
-          max-attempts: 3
-          initial-interval: 1000
-          multiplier: 2.0
-          max-interval: 10000
+        # 手动 ACK：由 ProxyUplinkConsumer 在 worker 完成解码与处理链后显式 ack/nack
+        acknowledge-mode: manual
+        prefetch: ${UPLINK_PREFETCH:32}
+        concurrency: ${UPLINK_CONCURRENCY:8}
+        max-concurrency: ${UPLINK_MAX_CONCURRENCY:32}
         default-requeue-rejected: false
+        # 与手动 ACK 叠加会导致重复处理，失败统一由 Consumer 显式 nack 进 DLQ
+        retry:
+          enabled: false
 
 mybatis-plus:
   configuration:
@@ -91,8 +98,25 @@ app:
         fail-open: ${AUTH_REVOCATION_FAIL_OPEN:true}
   mq:
     exchange: iot.exchange
-    platform-uplink: platform.uplink
-    platform-downlink: platform.downlink
+    # 上行入口（ProxyTcp -> 平台）与下行出口（平台 -> ProxyTcp），编解码在进程内完成
+    proxy-uplink: proxy.uplink
+    proxy-downlink: proxy.downlink
+  # ===== 业务协议编解码（原 dtm 模块，已合并进平台进程内） =====
+  # enabled=false 可一键回退为纯字节透传；fail-open=true 表示解码失败仍继续处理原报文（不丢消息）
+  codec:
+    enabled: ${CODEC_ENABLED:true}
+    fail-open: ${CODEC_FAIL_OPEN:true}
+    max-payload-bytes: 8192
+    max-repeat-items: 256
+    # 上行处理线程池与发布确认
+    worker:
+      core-size: ${CODEC_WORKER_CORE:8}
+      max-size: ${CODEC_WORKER_MAX:32}
+      queue-capacity: ${CODEC_WORKER_QUEUE:1024}
+      keep-alive-seconds: 60
+      await-timeout-ms: ${CODEC_WORKER_AWAIT_TIMEOUT_MS:60000}
+      confirm-timeout-ms: ${CODEC_CONFIRM_TIMEOUT_MS:10000}
+      profile-cache-max: ${CODEC_PROFILE_CACHE_MAX:10000}
 
 # 传感器时序数据（TDengine）。连接参数直接在配置文件中提供默认值，
 # 需要时可用同名环境变量覆盖；口令不写日志。

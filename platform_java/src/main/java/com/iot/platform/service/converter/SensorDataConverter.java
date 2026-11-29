@@ -1,5 +1,7 @@
 package com.iot.platform.service.converter;
 
+import com.iot.platform.codec.protocol.ServiceType;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.iot.platform.config.TdEngineProperties;
 import com.iot.platform.model.SensorMetadata;
@@ -20,7 +22,7 @@ import java.util.List;
 /**
  * 传感器实时数据转换器：0X18 GATEWAY_SENSOR_DATA_REPORT(24)。
  *
- * <p>dtm 已把 serviceData 解码成结构化字段，这里只做业务映射：
+ * <p>codec 模块已把 serviceData 解码成结构化字段，这里只做业务映射：
  * collectTime -> ts；channel 经元数据关联得到 sensorcode / sensortype；
  * unit 由 sensorType 配置映射；channelResult 非 0 的无效读数跳过；
  * 最后把多条读数交给 SensorReadingWriter 归档到各自子表。
@@ -28,7 +30,7 @@ import java.util.List;
 @Component
 public class SensorDataConverter implements UplinkBusinessConverter {
 
-    public static final int SERVICE_SENSOR_DATA_REPORT = 0x18;
+    public static final int SERVICE_SENSOR_DATA_REPORT = ServiceType.GATEWAY_SENSOR_DATA_REPORT.getCode();
 
     private static final Logger log = LoggerFactory.getLogger(SensorDataConverter.class);
     private static final long EPOCH_MILLIS_THRESHOLD = 100000000000L;

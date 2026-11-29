@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 下行契约：结构化字段与旧 base64 通道都对齐 dtm 的 EnvelopeService 输入。 */
+/** 下行契约：结构化字段与旧 base64 通道都对齐 codec 模块 DownlinkEncodeService 的输入。 */
 public class DownlinkMessageContractTest {
 
     private final ObjectMapper mapper = new ObjectMapper();

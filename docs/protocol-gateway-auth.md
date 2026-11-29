@@ -7,7 +7,7 @@
 - 认证凭据：`gateway_id` + 预共享密钥（网关入库时由平台录入）
 - token：10 字节二进制随机数，由 ProxyTcp 签发并验证
 - 生命周期：token 与 TCP 连接绑定；连接断开即失效，重连后必须重新申请
-- 验证位置：ProxyTcp（传输层），认证报文在 ProxyTcp 终结，不进入 dtm / MQ
+- 验证位置：ProxyTcp（传输层），认证报文在 ProxyTcp 终结，不进入 MQ（platform_java）
 - 兼容性：传输版本 1（旧固件，无 token）不再被接受
 
 ## 2. 传输层定长段扩展（41 → 51 字节）

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 /**
  * 下行步骤 2：载荷规范化。
  *
- * <p>无结构化字段且未提供 base64 serviceData 时，置为空串，兼容 dtm 编解码器
+ * <p>无结构化字段且未提供 base64 serviceData 时，置为空串，兼容 codec 模块编码器
  * 对空载荷的既有语义（序列化时仍会被 NON_NULL 策略忽略）。
  */
 @Component

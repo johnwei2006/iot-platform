@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 /**
  * 上行数据接入兼容入口（deprecated facade）。
  *
- * <p>MQ 监听已迁移至 {@link com.iot.platform.mq.UplinkMessageListener}，
+ * <p>MQ 监听已迁移至 {@link com.iot.platform.mq.ProxyUplinkConsumer}，
  * 业务处理由 {@link UplinkProcessingService} 编排各 UplinkHandler 完成。
  * 此类仅保留 onUplink(Message) 供既有调用方平滑迁移，后续版本将移除。
  */

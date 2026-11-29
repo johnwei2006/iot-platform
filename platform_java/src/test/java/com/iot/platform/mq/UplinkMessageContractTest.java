@@ -10,7 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 上行契约测试：验证 ProxyTcp 用 Gson 序列化的 ServiceRequest JSON，能被 platform_java 的
- * UplinkMessage（Jackson）正确反序列化；以及 dtm 追加结构化字段后仍可消费。
+ * UplinkMessage（Jackson）正确反序列化；以及 codec 模块追加结构化字段后仍可消费。
  * 模拟生产环境 Spring Boot 的 ObjectMapper 配置（关闭 FAIL_ON_UNKNOWN_PROPERTIES）。
  */
 public class UplinkMessageContractTest {

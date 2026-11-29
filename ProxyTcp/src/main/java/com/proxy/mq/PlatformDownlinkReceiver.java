@@ -24,12 +24,12 @@ import com.proxy.utils.ShowFlakeIdGanerator;
 /**
  * 平台来源下行 MQ 消费者（ProxyTcp 唯一 TCP 接入层的下行入口之一）。
  *
- * <p>消费 {@code iot.exchange / proxy.downlink}（由 platform_java 经 dtm 透传下发，
+ * <p>消费 {@code iot.exchange / proxy.downlink}（由 platform_java 进程内编码后直接下发，
  * body 为与 {@link ServiceRequest} 字段对齐的 DownlinkMessage JSON）。解析后映射为
  * {@link DownlinkTransportMessage}，交给已验证可用的内部下行链路
  * （{@code TransportDownlinkProcessor -> sendQueue -> NettyDownlinkSender -> 设备}）。
  *
- * <p>使用声明式 {@link QueueBinding} 幂等创建队列/交换器/绑定，与 dtm、platform_java
+ * <p>使用声明式 {@link QueueBinding} 幂等创建队列/交换器/绑定，与 platform_java
  * 连接同一 broker 即生效，且与启动顺序无关。
  */
 @Component

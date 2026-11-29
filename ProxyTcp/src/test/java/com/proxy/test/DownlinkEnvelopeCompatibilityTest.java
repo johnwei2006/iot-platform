@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 三端契约回归：dtm 输出到 proxy.downlink 的「标准 ServiceRequest JSON」必须能被
+ * 契约回归：platform_java 进程内编码后输出到 proxy.downlink 的「标准 ServiceRequest JSON」必须能被
  * ProxyTcp 的 Gson（base64 byte[] 适配器）与 PlatformDownlinkReceiver 正确消费。
  */
 public class DownlinkEnvelopeCompatibilityTest {

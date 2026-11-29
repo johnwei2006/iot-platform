@@ -1,5 +1,7 @@
 package com.iot.platform.service.control;
 
+import com.iot.platform.codec.protocol.ServiceType;
+
 import com.iot.platform.mq.DownlinkMessage;
 import com.iot.platform.repository.ControlLogRepository;
 import com.iot.platform.service.DownlinkService;
@@ -19,7 +21,7 @@ import java.util.UUID;
 /**
  * 控制下发执行 + ControlLog 状态机：
  * <ul>
- *   <li>下发：组装 0x19 网关设备控制指令走 {@link DownlinkService} 真实链路（dtm → ProxyTcp → 网关）；</li>
+ *   <li>下发：组装 0x19 网关设备控制指令走 {@link DownlinkService} 真实链路（platform_java 进程内编码 → ProxyTcp → 网关）；</li>
  *   <li>PENDING：指令已投递 MQ，等待设备 0x1A 回报；</li>
  *   <li>TIMEOUT：由 {@link ControlLogStateMachine} 定时扫描判定（超时未回报）；</li>
  *   <li>FAILED：下发同步失败（MQ 不可用等）直接落败；</li>
@@ -149,7 +151,7 @@ public class ControlExecutionService {
         DownlinkMessage message = new DownlinkMessage();
         message.setDeviceId(entry.getDeviceId());
         message.setNodeId(entry.getNodeId());
-        message.setServiceType(25);
+        message.setServiceType(ServiceType.GATEWAY_DEVICE_CONTROL.getCode());
         message.setServiceVersion(1);
         message.setServiceDataEncoding(2);
         message.setServiceDataProtocolVersion(1);

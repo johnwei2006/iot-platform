@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * 上行消息 DTO：平台从 platform.uplink 消费到的设备上行数据（JSON）。
- * 原有字段与 ProxyTcp 的 ServiceRequest 对齐；dtm 追加的 serviceDataDecoded 等字段为可选。
+ * 上行消息 DTO：平台从 proxy.uplink 消费到的设备上行数据（JSON），在进程内解码后使用。
+ * 原有字段与 ProxyTcp 的 ServiceRequest 对齐；serviceDataDecoded 等为编解码服务追加的可选字段。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UplinkMessage {
@@ -18,11 +18,13 @@ public class UplinkMessage {
     private int serviceDataEncoding;
     private int serviceEncryption;
     private long eventId;
+    /** 设备事件创建时间（保留原始 JSON 节点，ProxyTcp 侧序列化格式不固定）。 */
+    private JsonNode eventCreationTime;
     /** 业务数据：原始字节的 base64 字符串 */
     private String serviceData;
     private long timestamp;
 
-    /** dtm 按 serviceType 解码出的结构化业务字段（可为 null：未知协议/解码失败） */
+    /** 编解码服务按 serviceType 解码出的结构化业务字段（可为 null：未知协议/解码失败） */
     private JsonNode serviceDataDecoded;
     private String protocolName;
     private String transactionType;
@@ -91,6 +93,14 @@ public class UplinkMessage {
 
     public void setEventId(long eventId) {
         this.eventId = eventId;
+    }
+
+    public JsonNode getEventCreationTime() {
+        return eventCreationTime;
+    }
+
+    public void setEventCreationTime(JsonNode eventCreationTime) {
+        this.eventCreationTime = eventCreationTime;
     }
 
     public String getServiceData() {

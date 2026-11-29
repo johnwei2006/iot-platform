@@ -25,7 +25,7 @@ import java.util.UUID;
  * 超限且无未恢复同因告警时落 iot_alarm（OPEN）并给阈值维护人发站内消息。旁路步骤。
  */
 @Component
-@Order(7)
+@Order(9)
 public class ThresholdAlarmHandler implements UplinkHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ThresholdAlarmHandler.class);

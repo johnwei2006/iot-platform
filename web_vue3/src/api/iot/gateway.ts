@@ -22,7 +22,7 @@ export function deleteDevice(id: string): Promise<ApiResponse<null>> {
   return request<null>({ url: `/api/devices/${id}`, method: 'DELETE' });
 }
 
-/** 向设备下发指令（经 platform_java -> dtm -> 网关） */
+/** 向设备下发指令（经 platform_java 进程内编码 -> 网关） */
 export function sendDownlink(id: string, data: DownlinkPayload): Promise<ApiResponse<null>> {
   return request<null>({ url: `/api/devices/${id}/downlink`, method: 'POST', data });
 }

@@ -15,8 +15,8 @@ import java.util.stream.Collectors;
 /**
  * 上行队列处理层：按 @Order 顺序执行所有 {@link UplinkHandler}，统一记录步骤、耗时与失败。
  *
- * <p>与 dtm 的 mq 包职责对齐：队列层负责消费边界与编排，业务处理由 service/uplink/ 的处理器完成。
- * 主链路步骤（critical）失败会抛异常触发 RabbitMQ 重试 / 死信；旁路步骤（non-critical）
+ * <p>消费边界与编排由 {@link ProxyUplinkConsumer} 负责（直接消费 proxy.uplink、进程内解码），业务处理由 service/uplink/ 的处理器完成。
+ * 主链路步骤（critical）失败会抛异常，由消费者 nack 进死信队列；旁路步骤（non-critical）
  * 失败只告警降级，保证 ACK 成功。新增上行处理步骤只需新增一个 UplinkHandler Bean。
  */
 @Service

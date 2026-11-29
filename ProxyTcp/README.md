@@ -1,6 +1,6 @@
 # ProxyTcp
 
-物联网设备 **TCP 网关接入层**：负责设备 TCP 接入、上下行协议编解码、与消息中间件对接，将设备数据上送后台（platform_java，经 dtm），并把后台下发的指令写回设备。
+物联网设备 **TCP 网关接入层**：负责设备 TCP 接入、上下行协议编解码、与消息中间件对接，将设备数据上送后台（platform_java），并把后台下发的指令写回设备。
 
 > 当前版本已**完全重构为 Netty 事件循环**（boss+worker），作为**唯一 TCP 入口**；原经典阻塞 I/O（`TcpServer`/`ServerThread`/`*SocketCache`）已移除。下行与重发全部经由 Netty Channel 完成。
 
@@ -48,7 +48,7 @@
    │                      │      (编码完整设备协议帧 → Message(payload) → send)              │
    └──────────────────────┘                                                                 │
                                                                                              │
-   后台 platform_java ──► platform.downlink ──► dtm ──► proxy.downlink ──► PlatformDownlinkReceiver (@RabbitListener) ┘
+   后台 platform_java ──► proxy.downlink ──► PlatformDownlinkReceiver (@RabbitListener) ┘
                                                                  (Gson→ServiceRequest→DownlinkTransportMessage→process)
 ```
 
@@ -94,7 +94,7 @@ com.proxy
 5. `TransportUplinkProcessor` 工作线程从 `receiveQueue.take()`，调用 `MessageCodeHandler` 解码 transport 层，得到 `deviceId/nodeId/serviceType/serviceData/...`。
 6. 调用 `channelRegistry.bindDevice(deviceId, ip, port)`，将 `deviceId → Channel` 写入 `deviceChannels`，供下行按 deviceId 取通道。
 7. 构造 `ServiceRequest`（`JsonUtils` 序列化，`serviceData` 以 base64 字符串写出，与 platform_java 对齐）经 `rabbitTemplate.convertAndSend("iot.exchange", "proxy.uplink", json)` 发布。
-8. dtm 透传 → platform_java 的 `UplinkMessage`（JSON 信封）被消费、入库、刷新在线状态、并按规则产生告警。
+8. platform_java 直接消费并解码 → platform_java 的 `UplinkMessage`（JSON 信封）被消费、入库、刷新在线状态、并按规则产生告警。
 
 ### 4.2 下行（后台 → 设备）
 
@@ -105,7 +105,7 @@ com.proxy
 3. `NettyDownlinkSender`（sendQueue 唯一消费者）按 `message.getDeviceId()` 从 `ChannelRegistry.deviceChannels` 取 Channel，写出 `0xFF 0xEE | 长度(小端) | payload`，设备即收到原始设备协议帧。
 4. 发送失败或无在线通道：记录/丢弃；由 `ScheduledTask` 定时调度 `ResendDownlinkProcessor` 对**在线设备**（`getOnlineDeviceIds()` 过滤）重发缓存的下行消息（最多 `maxResendTimes=8`，超次标记 `FAILED` 并存 `SendFailureMessage`）。
 
-**平台来源链路（已打通）**：platform_java 下发 → `platform.downlink` → dtm → `proxy.downlink` → `PlatformDownlinkReceiver`（`@RabbitListener`，声明式 `@QueueBinding` 幂等创建队列/交换器/绑定）用 Gson 把 `DownlinkMessage`/`ServiceRequest` JSON 解析为 `DownlinkTransportMessage`，调用 `TransportDownlinkProcessor.process(...)` 走上述内部链路。
+**平台来源链路（已打通）**：platform_java 下发（进程内编码）→ `proxy.downlink` → `PlatformDownlinkReceiver`（`@RabbitListener`，声明式 `@QueueBinding` 幂等创建队列/交换器/绑定）用 Gson 把 `DownlinkMessage`/`ServiceRequest` JSON 解析为 `DownlinkTransportMessage`，调用 `TransportDownlinkProcessor.process(...)` 走上述内部链路。
 
 ### 4.3 TCP 帧格式
 
@@ -136,14 +136,14 @@ com.proxy
 所有配置已统一到 `src/main/resources/application.yml`（标准 Spring Boot 位置，打包进 jar；也可用同目录外部文件覆盖）。
 
 - `tcpport`：TCP 监听端口，**默认 50001**；设为 `0` 使用临时端口（测试/避免冲突时可用）。
-- `spring.rabbitmq.*`（`host`/`port`/`username`/`password`/`virtual-host`，经 `${mq_server_*}` 引用）：**必须与 dtm、platform_java 指向同一 RabbitMQ 实例**，否则上行发布/下行订阅不可达。
+- `spring.rabbitmq.*`（`host`/`port`/`username`/`password`/`virtual-host`，经 `${mq_server_*}` 引用）：**必须与 platform_java 指向同一 RabbitMQ 实例**，否则上行发布/下行订阅不可达。
 - `spring.data.mongodb.uri`（`dbtype=mongo` 生效）：下行消息状态、失败记录、设备档案持久化（备选 uri 在 `application.yml` 中以注释保留，按需切换）。
 
 ---
 
 ## 7. 已知问题与待办（重要）
 
-1. **broker 一致性**：ProxyTcp / dtm / platform_java 三者须连**同一** RabbitMQ 实例（同一 `iot.exchange`）。
+1. **broker 一致性**：ProxyTcp / platform_java 两者须连**同一** RabbitMQ 实例（同一 `iot.exchange`）。
 2. **设备档案依赖**：`TransportDownlinkProcessor` 编码时依赖 `DeviceInfoService` 中的设备协议版本等信息；Netty 下行按 `deviceId` 取 Channel，`Message` 中的 `ip/port` 字段仅为兼容保留（经典链路遗留），不再用于路由。
 3. **无回退**：经典阻塞 I/O 已完全删除，预发环境请先验证 Netty 下行（ACK/重发）再上生产。
 
@@ -152,11 +152,11 @@ com.proxy
 ## 8. 运行与冒烟测试
 
 - **启动**：`ProxyApplication.main` 启动 Spring Boot；先 `TransportUplinkProcessor.startup()`，再 `NettyTcpServer.start()`（阻塞于 `closeFuture`，保持进程存活）。
-- **设备模拟**：`src/test/java/com/proxy/test/DeviceMockTCP.java` —— 支持 37 类业务报文的 schema 编码/解码、TCP 拆包/CRC 校验和业务字段打印。**无参数运行 main 即执行内置完整测试套件**（`MockProtocolCodecTest` + `ProtocolSchemaSyncTest` + `DeviceMockTcpNettyE2ETest`，自包含、不依赖外部服务）；`--live` 连接真实 `127.0.0.1:50001` 发送全部 37 类并等待下行；另有 `--test` / `--all` / `--type` / `--json` / `--listen`。完整用法见 `dtm/docs/local-integration.md` 第 10 节。
+- **设备模拟**：`src/test/java/com/proxy/test/DeviceMockTCP.java` —— 支持 37 类业务报文的 schema 编码/解码、TCP 拆包/CRC 校验和业务字段打印。**无参数运行 main 即执行内置完整测试套件**（`MockProtocolCodecTest` + `ProtocolSchemaSyncTest` + `DeviceMockTcpNettyE2ETest`，自包含、不依赖外部服务）；`--live` 连接真实 `127.0.0.1:50001` 发送全部 37 类并等待下行；另有 `--test` / `--all` / `--type` / `--json` / `--listen`。完整用法见 `platform_java/docs/local-integration.md` 第 10 节。
 - **自包含闭环冒烟**：`NettyClosedLoopSmokeTest`（JUnit，类名以 `Test` 结尾，已被 `mvn test` 默认执行）——最小上下文（仅 `com.proxy.netty` + 两个队列，**不依赖 broker/DB**），验证「上行解码 → 绑定 → 下行经 sendQueue 写回」闭环。也可显式 `mvn test '-Dtest=NettyClosedLoopSmokeTest'`。
 - **帧解析单测**：`UplinkFrameDecoderTest`（基于 `EmbeddedChannel`）——覆盖整帧/半包/粘包/重同步/长度等待。
 - **全业务类型端到端**：`DeviceMockTcpNettyE2ETest` —— 启动真实 Netty 接入层，DeviceMockTCP 发送 37 类上行并接收同类型下行；`MockProtocolCodecTest` 覆盖 37 协议 encode/decode round-trip、空载荷、unsupported、JSON、CRC/截断。
-- **schema 同步**：`ProtocolSchemaSyncTest` 校验 `ProxyTcp/src/test/resources/protocol-schemas.json` 与 dtm 生产 schema 字节级一致。
+- **schema 同步**：`ProtocolSchemaSyncTest` 校验 `ProxyTcp/src/test/resources/protocol-schemas.json` 与 platform_java 生产 schema（原 dtm）字节级一致。
 - **下行消费者单测**：`PlatformDownlinkReceiverTest`（无 broker）——验证 `DownlinkMessage`/`ServiceRequest` JSON 解析、字段映射与容错（非法 JSON / 缺 deviceId）。
 - **构建/测试**：`mvn test`（含上述用例）。
 
@@ -173,5 +173,4 @@ com.proxy
 
 ## 9. 相关仓库
 
-- `dtm`：上行/下行消息透传（`iot.exchange` / `proxy.uplink` / `platform.uplink` / `platform.downlink` / `proxy.downlink`），字节透传、载荷为 JSON 信封。
-- `platform_java`：后台业务平台，消费 `platform.uplink`（`UplinkMessage` = 网关 `ServiceRequest` 信封），下发 `platform.downlink`（`DownlinkMessage`，对齐 `ServiceRequest`）。
+- `platform_java`（原独立 `dtm` 编解码服务已合并进入）：消费 `proxy.uplink`（`UplinkMessage` = 网关 `ServiceRequest` 信封，进程内解码）、发布 `proxy.downlink`（`DownlinkMessage`，对齐 `ServiceRequest`，`serviceData` 为编码后 base64、不含扩展字段）；交换器 `iot.exchange`。

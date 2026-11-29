@@ -27,7 +27,7 @@ public class DataRecord {
     private long eventId;
     @TableField("created_at")
     private Date createdAt;
-    /** dtm 解码出的结构化业务字段（JSON 列） */
+    /** codec 模块解码出的结构化业务字段（JSON 列） */
     @TableField(value = "service_data_decoded", typeHandler = JsonTypeHandlers.MapObjectTypeHandler.class)
     private Map<String, Object> serviceDataDecoded;
     @TableField("protocol_name")

@@ -1,5 +1,7 @@
 package com.iot.platform.service.control;
 
+import com.iot.platform.codec.protocol.ServiceType;
+
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.service.uplink.UplinkHandler;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -18,13 +20,13 @@ import java.util.List;
  * 依据 controlResponse / channelResult 迁移 SUCCESS / FAILED。旁路步骤，失败不影响上行 ACK。
  */
 @Component
-@Order(6)
+@Order(7)
 public class ControlFeedbackHandler implements UplinkHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ControlFeedbackHandler.class);
 
-    /** dtm 协议：26 (0x1A) 网关设备控制反馈 */
-    public static final int SERVICE_TYPE_CONTROL_RESPONSE = 26;
+    /** 协议：26 (0x1A) 网关设备控制反馈 */
+    public static final int SERVICE_TYPE_CONTROL_RESPONSE = ServiceType.GATEWAY_DEVICE_CONTROL_RESPONSE.getCode();
 
     private final ControlLogRepository controlLogRepository;
     private final ControlLogStateMachine stateMachine;

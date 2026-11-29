@@ -741,7 +741,7 @@ public class DeviceMockTCP implements Closeable {
         System.out.println("[DeviceMockTCP] downlink by serviceType: "
                 + (types.length() == 0 ? "none" : types.toString()));
         System.out.println("[DeviceMockTCP] note: 0x00 SERVICE_ACK is ProxyTcp's uplink ack; "
-                + "publish platform.downlink to receive business downlinks");
+                + "call platform_java POST /api/devices/{id}/downlink to receive business downlinks");
     }
 
     private static String hexType(int serviceType) {

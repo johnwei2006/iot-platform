@@ -1,5 +1,7 @@
 package com.iot.platform.service.converter;
 
+import com.iot.platform.codec.protocol.ServiceType;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.model.Node;
@@ -25,8 +27,8 @@ import java.util.Optional;
 @Component
 public class SensorConfigConverter implements UplinkBusinessConverter {
 
-    public static final int SERVICE_CONFIG_SENSOR_REPORT = 0x10;
-    public static final int SERVICE_CONFIG_SENSOR = 0x11;
+    public static final int SERVICE_CONFIG_SENSOR_REPORT = ServiceType.GATEWAY_CONFIG_SENSOR_REPORT.getCode();
+    public static final int SERVICE_CONFIG_SENSOR = ServiceType.GATEWAY_CONFIG_SENSOR.getCode();
 
     private static final Logger log = LoggerFactory.getLogger(SensorConfigConverter.class);
 

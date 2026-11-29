@@ -26,7 +26,7 @@ import java.util.UUID;
 
 /** 网关配置上报/反馈统一落库：旁路步骤，异常不阻断主链路。 */
 @Component
-@Order(7)
+@Order(8)
 public class GatewayConfigUplinkHandler implements UplinkHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayConfigUplinkHandler.class);

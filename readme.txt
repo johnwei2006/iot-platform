@@ -4,8 +4,7 @@ IoT 平台（iot-platform）
 单一整体仓库，包含以下模块：
 - Gateway4GCat1/          网关固件（RT-Thread + STM32F4 + 4G Cat1）
 - ProxyTcp/               TCP 接入网关（Netty，端口 50001；REST 端口 8010）
-- dtm/                    协议解码/编码服务（端口 8082）
-- platform_java/          业务平台服务（端口 8081，MySQL/MyBatis-Plus + TDengine）
+- platform_java/          业务平台服务（端口 8081，MySQL/MyBatis-Plus + TDengine；内置协议编解码，原独立 dtm 模块已合并进来）
 - auth-service/           Web 用户认证服务（JWT，端口 8083）
 - web_vue3/               管理端前端（Vue3 + TS + Element Plus）
 - mini_uniapp/            小程序端
@@ -50,7 +49,7 @@ IoT 平台（iot-platform）
 
 构建环境（2026-11 迁移后）
 --------------------------
-全部 Java 后端模块（auth-service / admin-service / platform_java / dtm / ProxyTcp）
+全部 Java 后端模块（auth-service / admin-service / platform_java / ProxyTcp）
 已统一迁移到 JDK 17 + Spring Boot 3.3.5：
 
 - 构建要求：JDK 17+、Maven 3.6.3+（本机使用 C:\Programs\apache-maven-3.9.9\bin\mvn.cmd）。
@@ -61,11 +60,11 @@ IoT 平台（iot-platform）
   （见各模块 RestTemplates 工具类）；Spring AMQP 3 的 setReturnsCallback；
   Spring Data 3 中 PagingAndSortingRepository 不再继承 CrudRepository；
   Mongo 驱动 4.x 用 MongoClients/ConnectionString。
-- 五模块回归：297 个测试全部通过（60 + 12 + 131 + 51 + 43）。
+- 回归：platform_java 230 个测试全部通过（含由 dtm 迁入的编解码用例）；其余模块以各自 `mvn test` 结果为准。
 
 版本升级注意事项
 ----------------
 - 传输层定长段由 41 字节扩展为 51 字节，protocolVersion(transport) 1 -> 2，
-  固件、ProxyTcp 必须同步升级；dtm 只处理 serviceData，无需改动。
+  固件、ProxyTcp 必须同步升级；platform_java 编解码模块只处理 serviceData，无需改动。
 - 网关认证命令字：上行 105 (0x69) 认证请求，下行 106 (0x6A) 认证响应，
-  仅在 ProxyTcp 终结处理，不进入 dtm/MQ。
+  仅在 ProxyTcp 终结处理，不进入 MQ。

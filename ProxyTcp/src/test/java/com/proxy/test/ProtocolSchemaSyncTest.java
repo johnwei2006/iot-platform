@@ -10,19 +10,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
 
 /**
- * ProxyTcp 测试资源中的协议 schema 是 dtm 生产 schema 的副本。
+ * ProxyTcp 测试资源中的协议 schema 是 platform_java（原 dtm）生产 schema 的副本。
  * 两者必须保持一致，避免模拟设备与真实编解码器对字段理解发生漂移。
  */
 public class ProtocolSchemaSyncTest {
 
     @Test
-    public void testResourceSchemaMatchesDtmSchema() throws Exception {
+    public void testResourceSchemaMatchesPlatformSchema() throws Exception {
         Path local = Paths.get("src/test/resources/protocol-schemas.json");
-        Path dtm = Paths.get("../dtm/src/main/resources/protocol-schemas.json");
-        Assumptions.assumeTrue(Files.exists(dtm), "dtm schema not available in this build context");
+        Path platformSchema = Paths.get("../platform_java/src/main/resources/protocol-schemas.json");
+        Assumptions.assumeTrue(Files.exists(platformSchema), "platform_java schema not available in this build context");
         Assumptions.assumeTrue(Files.exists(local), "local test schema missing");
-        assertArrayEquals(Files.readAllBytes(dtm.toAbsolutePath()),
+        assertArrayEquals(Files.readAllBytes(platformSchema.toAbsolutePath()),
                 Files.readAllBytes(local.toAbsolutePath()),
-                "ProxyTcp test schema must match dtm protocol-schemas.json");
+                "ProxyTcp test schema must match platform_java protocol-schemas.json");
     }
 }

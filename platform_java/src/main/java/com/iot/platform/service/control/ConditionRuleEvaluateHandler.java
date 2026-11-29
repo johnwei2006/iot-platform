@@ -1,5 +1,7 @@
 package com.iot.platform.service.control;
 
+import com.iot.platform.codec.protocol.ServiceType;
+
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.model.SensorMetadata;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
@@ -14,18 +16,18 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * 0x18 传感器实时数据 → 条件规则评估。位于上行管线持久化之后（@Order(5)），
+ * 0x18 传感器实时数据 → 条件规则评估。位于上行管线持久化之后（@Order(6)），
  * 旁路步骤：评估失败只告警，不影响上行 ACK。
  * channel 经 SensorMetadataRegistry 关联 sensorType，映射指标键：1→temp、2→humid、3→press。
  */
 @Component
-@Order(5)
+@Order(6)
 public class ConditionRuleEvaluateHandler implements UplinkHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ConditionRuleEvaluateHandler.class);
 
-    /** dtm 协议：24 (0x18) 传感器实时数据 */
-    public static final int SERVICE_TYPE_SENSOR_DATA = 24;
+    /** 协议：24 (0x18) 传感器实时数据 */
+    public static final int SERVICE_TYPE_SENSOR_DATA = ServiceType.GATEWAY_SENSOR_DATA_REPORT.getCode();
 
     private final SensorMetadataRegistry registry;
     private final ControlRuleEngine ruleEngine;
