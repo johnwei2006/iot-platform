@@ -6,7 +6,7 @@
 
 - Java 17 / Spring Boot 3.3.5（2026-11 由 Java 8 / Boot 2.1.6 迁移，全部 Java 模块统一）
 - MySQL 8 + MyBatis-Plus 3.5.7（用户表 `sys_user`：凭证、角色、机构与数据权限；表结构由 `db/changelog` 的 Liquibase 自动维护）
-- MongoDB（SSO 客户端、审计）、Redis（refresh token、黑名单、SSO ticket）
+- MySQL（审计事件 `sys_auth_event`）、Redis（refresh token、黑名单、SSO ticket、中央会话）
 - jjwt 0.12.6（RS256/HS256，`Jwts.SIG` 新 API）、spring-security-crypto（BCrypt）
 - JUnit 5（`org.junit.jupiter`）
 
@@ -64,7 +64,7 @@ com.iot.auth
 - **登录限流**：同一用户名/来源 IP 在 15 分钟窗口内失败超 10 次即拒绝（429），
   可通过 `AUTH_RATE_LIMIT_*` 调整。
 - **审计**：LOGIN_SUCCESS/LOGIN_FAILED/LOGOUT/REVOKE_ALL/REFRESH_REUSE/SSO_EXCHANGE
-  写入 MongoDB `auth_events` 集合（写入失败仅告警不影响主流程）。
+  写入 MySQL `sys_auth_event` 表（写入失败仅告警不影响主流程）。
 - 单点登出/全局失效通过递增用户 `tokenVersion` + Redis 黑名单实现。
 
 ## 主要端点

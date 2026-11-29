@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.auth.mapper.UserMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,11 @@ public class UserRepositoryImpl implements UserRepository {
             mapper.updateById(user);
         }
         return user;
+    }
+
+    @Override
+    public int updateLastLoginAt(String userId, Date at) {
+        return mapper.updateLastLoginAt(userId, at);
     }
 
     @Override

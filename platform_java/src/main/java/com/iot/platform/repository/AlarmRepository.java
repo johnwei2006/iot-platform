@@ -14,6 +14,9 @@ public interface AlarmRepository {
 
     List<Alarm> findAll();
 
+    /** 是否存在指定设备+规则的未恢复告警（COUNT 查询，避免全表加载）。 */
+    boolean existsOpen(String deviceId, String rule);
+
     Optional<Alarm> findById(String id);
 
     Alarm save(Alarm alarm);

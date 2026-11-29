@@ -43,6 +43,23 @@ public class DeviceCtrlRepositoryImpl implements DeviceCtrlRepository {
     }
 
     @Override
+    public boolean existsByCode(String code, String excludeId) {
+        boolean excluded = excludeId != null && !excludeId.isBlank();
+        return mapper.selectCount(Wrappers.<DeviceCtrl>lambdaQuery()
+                .eq(DeviceCtrl::getDeviceCode, code)
+                .ne(excluded, DeviceCtrl::getId, excludeId)) > 0;
+    }
+
+    @Override
+    public String maxCodeByPrefix(String prefix) {
+        List<DeviceCtrl> rows = mapper.selectList(Wrappers.<DeviceCtrl>lambdaQuery()
+                .likeRight(DeviceCtrl::getDeviceCode, prefix)
+                .orderByDesc(DeviceCtrl::getDeviceCode)
+                .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0).getDeviceCode();
+    }
+
+    @Override
     public Optional<DeviceCtrl> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

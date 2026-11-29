@@ -15,6 +15,10 @@ public interface NodeRepository {
 
     List<Node> findAll(Wrapper<Node> wrapper);
 
+    boolean existsByCode(String code, String excludeId);
+
+    String maxCodeByPrefix(String prefix);
+
     Optional<Node> findById(String id);
 
     Node save(Node node);

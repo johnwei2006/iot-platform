@@ -10,10 +10,16 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:jwmhw5154}
+    password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${MYSQL_POOL_MAX:10}
+      minimum-idle: ${MYSQL_POOL_MIN:2}
+      connection-timeout: ${MYSQL_POOL_CONNECT_TIMEOUT:30000}
+      idle-timeout: 600000
+      max-lifetime: 1800000
   # 业务表结构由共享 Liquibase changelog 管理；TDengine 与 Redis 不受其管理
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:true}
@@ -23,16 +29,16 @@ spring:
     # 设备实时状态缓存。Lettuce 为懒连接，未部署 Redis 时应用仍可启动。
     # （Spring Boot 3 起 Redis 连接属性由 spring.redis 迁移到 spring.data.redis）
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+      host: ${REDIS_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}
+      port: ${REDIS_PORT:6380}
+      password: ${REDIS_PASSWORD:Qwe123!@#}
       database: ${REDIS_DATABASE:0}
       timeout: ${REDIS_TIMEOUT:2000}
   rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USERNAME:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+    host: ${RABBITMQ_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USERNAME:admin}
+    password: ${RABBITMQ_PASSWORD:admin}
     # 与 ProxyTcp / dtm 统一到 /iot_host，否则跨 vhost 收不到 platform.uplink
     virtual-host: ${RABBITMQ_VHOST:/iot_host}
     listener:

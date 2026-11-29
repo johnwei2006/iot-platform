@@ -1,15 +1,16 @@
 package com.iot.auth.audit;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.util.Date;
 
-/** 认证审计事件（MongoDB auth_events 集合）。 */
-@Document(collection = "auth_events")
+/** 认证审计事件（MySQL sys_auth_event，仅追加写入）。 */
+@TableName("sys_auth_event")
 public class AuthEvent {
 
-    @Id
+    @TableId(value = "id", type = IdType.NONE)
     private String id;
 
     /** LOGIN_SUCCESS / LOGIN_FAILED / RATE_LIMITED / LOGOUT / REVOKE_ALL / REFRESH_REUSE / SSO_EXCHANGE */

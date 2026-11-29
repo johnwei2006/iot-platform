@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.admin.mapper.OrgMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,5 +59,13 @@ public class OrgRepositoryImpl implements OrgRepository {
     @Override
     public List<Org> findByCodeStartingWith(String code) {
         return mapper.selectList(Wrappers.<Org>lambdaQuery().likeRight(Org::getCode, code));
+    }
+
+    @Override
+    public List<Org> findByCodeIn(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Org>lambdaQuery().in(Org::getCode, codes));
     }
 }

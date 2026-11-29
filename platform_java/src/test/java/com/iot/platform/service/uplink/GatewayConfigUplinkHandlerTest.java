@@ -120,6 +120,19 @@ public class GatewayConfigUplinkHandlerTest {
         public Optional<Gateway> findById(String id) { return Optional.ofNullable(items.get(id)); }
 
         @Override
+        public boolean existsByCode(String code, String excludeId) {
+            return items.values().stream().anyMatch(g -> code.equals(g.getDeviceId())
+                    && (excludeId == null || !excludeId.equals(g.getId())));
+        }
+
+        @Override
+        public String maxCodeByPrefix(String prefix) {
+            return items.values().stream().map(Gateway::getDeviceId)
+                    .filter(c -> c != null && c.startsWith(prefix))
+                    .max(String::compareTo).orElse(null);
+        }
+
+        @Override
         public Gateway save(Gateway gateway) {
             items.put(gateway.getId(), gateway);
             return gateway;

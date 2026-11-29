@@ -12,6 +12,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,16 +47,16 @@ public class LoginRateLimiterTest {
 
     @Test
     public void underLimitPasses() {
-        when(valueOperations.get("auth:loginfail:user:alice")).thenReturn("2");
-        when(valueOperations.get("auth:loginfail:ip:1.1.1.1")).thenReturn("1");
+        when(valueOperations.multiGet(List.of("auth:loginfail:user:alice", "auth:loginfail:ip:1.1.1.1")))
+                .thenReturn(List.of("2", "1"));
 
         limiter.check("alice", "1.1.1.1"); // 不抛异常
     }
 
     @Test
     public void overUserLimitThrows429() {
-        when(valueOperations.get("auth:loginfail:user:alice")).thenReturn("3");
-        when(valueOperations.get("auth:loginfail:ip:1.1.1.1")).thenReturn("0");
+        when(valueOperations.multiGet(List.of("auth:loginfail:user:alice", "auth:loginfail:ip:1.1.1.1")))
+                .thenReturn(List.of("3", "0"));
 
         try {
             limiter.check("alice", "1.1.1.1");
@@ -67,8 +68,8 @@ public class LoginRateLimiterTest {
 
     @Test
     public void overIpLimitThrows429() {
-        when(valueOperations.get("auth:loginfail:user:alice")).thenReturn("0");
-        when(valueOperations.get("auth:loginfail:ip:1.1.1.1")).thenReturn("5");
+        when(valueOperations.multiGet(List.of("auth:loginfail:user:alice", "auth:loginfail:ip:1.1.1.1")))
+                .thenReturn(List.of("0", "5"));
 
         try {
             limiter.check("alice", "1.1.1.1");
@@ -91,8 +92,7 @@ public class LoginRateLimiterTest {
     @Test
     public void recordSuccessClearsCounters() {
         limiter.recordSuccess("alice", "1.1.1.1");
-        verify(redis).delete("auth:loginfail:user:alice");
-        verify(redis).delete("auth:loginfail:ip:1.1.1.1");
+        verify(redis).delete(List.of("auth:loginfail:user:alice", "auth:loginfail:ip:1.1.1.1"));
     }
 
     @Test

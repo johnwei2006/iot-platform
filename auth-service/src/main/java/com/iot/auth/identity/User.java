@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * 统一身份用户；口令只存 BCrypt 哈希，角色使用大写枚举值。
- * 持久化到 MySQL sys_user，审计/SSO/refresh 仍在 MongoDB/Redis。
+ * 持久化到 MySQL sys_user，审计事件写 MySQL sys_auth_event，SSO/refresh 走 Redis。
  */
 @TableName(value = "sys_user", autoResultMap = true)
 public class User {

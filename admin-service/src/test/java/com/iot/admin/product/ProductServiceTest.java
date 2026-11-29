@@ -84,7 +84,7 @@ class ProductServiceTest {
         ProductOrg relation = new ProductOrg();
         relation.setProductId("p-iot");
         when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of(relation));
-        when(productRepository.findAll()).thenReturn(List.of(iot, farm));
+        when(productRepository.findByIdInAndStatus(any(), any())).thenReturn(List.of(iot));
 
         assertEquals(List.of(iot), service.productsOfOrg("o1"));
     }

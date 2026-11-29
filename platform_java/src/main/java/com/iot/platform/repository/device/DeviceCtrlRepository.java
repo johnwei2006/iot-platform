@@ -17,6 +17,10 @@ public interface DeviceCtrlRepository {
 
     List<DeviceCtrl> findAll(Wrapper<DeviceCtrl> wrapper);
 
+    boolean existsByCode(String code, String excludeId);
+
+    String maxCodeByPrefix(String prefix);
+
     Optional<DeviceCtrl> findById(String id);
 
     DeviceCtrl save(DeviceCtrl device);

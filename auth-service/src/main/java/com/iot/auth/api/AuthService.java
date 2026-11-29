@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class AuthService {
 
-    /** 用户版本/状态在 Redis 中的短缓存（verify 路径避免每次查 Mongo）。 */
+    /** 用户版本/状态在 Redis 中的短缓存（verify 路径避免每次查库）。 */
     private static final long SESSION_STATE_CACHE_TTL_MS = 60_000L;
 
     private final UserRepository userRepository;
@@ -83,8 +83,9 @@ public class AuthService {
     }
 
     public AuthDtos.TokenResponse issueTokens(User user, String clientId, String deviceId) {
-        user.setLastLoginAt(new Date());
-        userRepository.save(user);
+        Date now = new Date();
+        user.setLastLoginAt(now);
+        userRepository.updateLastLoginAt(user.getId(), now);
 
         String jti = UUID.randomUUID().toString();
         TokenClaims claims = new TokenClaims(user.getId(), clientId,

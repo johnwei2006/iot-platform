@@ -43,6 +43,23 @@ public class SensorRepositoryImpl implements SensorRepository {
     }
 
     @Override
+    public boolean existsByCode(String code, String excludeId) {
+        boolean excluded = excludeId != null && !excludeId.isBlank();
+        return mapper.selectCount(Wrappers.<Sensor>lambdaQuery()
+                .eq(Sensor::getSensorCode, code)
+                .ne(excluded, Sensor::getId, excludeId)) > 0;
+    }
+
+    @Override
+    public String maxCodeByPrefix(String prefix) {
+        List<Sensor> rows = mapper.selectList(Wrappers.<Sensor>lambdaQuery()
+                .likeRight(Sensor::getSensorCode, prefix)
+                .orderByDesc(Sensor::getSensorCode)
+                .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0).getSensorCode();
+    }
+
+    @Override
     public Optional<Sensor> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

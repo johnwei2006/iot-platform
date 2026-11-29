@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -30,8 +32,21 @@ public class LoginRateLimiter {
         if (cfg == null || !cfg.isEnabled()) {
             return;
         }
-        long userFailures = currentCount(userKey(username));
-        long ipFailures = currentCount(ipKey(ip));
+        String userKey = userKey(username);
+        String ipKey = ipKey(ip);
+        List<String> keys = new ArrayList<String>(2);
+        if (userKey != null) {
+            keys.add(userKey);
+        }
+        if (ipKey != null) {
+            keys.add(ipKey);
+        }
+        if (keys.isEmpty()) {
+            return;
+        }
+        List<String> values = redis.opsForValue().multiGet(keys);
+        long userFailures = userKey == null ? 0L : parseCount(values == null ? null : values.get(keys.indexOf(userKey)));
+        long ipFailures = ipKey == null ? 0L : parseCount(values == null ? null : values.get(keys.indexOf(ipKey)));
         if (userFailures > cfg.getMaxFailures() || ipFailures > cfg.getMaxFailures()) {
             throw AppException.rateLimited("too many login failures, try later");
         }
@@ -49,12 +64,21 @@ public class LoginRateLimiter {
 
     /** 登录成功：清零计数。 */
     public void recordSuccess(String username, String ip) {
-        redis.delete(userKey(username));
-        redis.delete(ipKey(ip));
+        List<String> keys = new ArrayList<String>(2);
+        String userKey = userKey(username);
+        String ipKey = ipKey(ip);
+        if (userKey != null) {
+            keys.add(userKey);
+        }
+        if (ipKey != null) {
+            keys.add(ipKey);
+        }
+        if (!keys.isEmpty()) {
+            redis.delete(keys);
+        }
     }
 
-    private long currentCount(String key) {
-        String value = redis.opsForValue().get(key);
+    private long parseCount(String value) {
         try {
             return value == null ? 0L : Long.parseLong(value);
         } catch (NumberFormatException e) {

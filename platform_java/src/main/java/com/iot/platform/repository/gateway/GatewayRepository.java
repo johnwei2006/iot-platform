@@ -18,6 +18,12 @@ public interface GatewayRepository {
     /** 按数据权限条件查询（null 或空 wrapper 表示不过滤）。 */
     List<Gateway> findAll(Wrapper<Gateway> wrapper);
 
+    /** 编码是否存在（COUNT 查询，可选排除自身）。 */
+    boolean existsByCode(String code, String excludeId);
+
+    /** 指定前缀的最大编码（一次查询，替代全量拉取）。 */
+    String maxCodeByPrefix(String prefix);
+
     Optional<Gateway> findById(String id);
 
     Gateway save(Gateway device);

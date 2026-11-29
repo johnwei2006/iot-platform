@@ -1,5 +1,6 @@
 package com.iot.admin.org;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,4 +20,6 @@ public interface OrgRepository {
     List<Org> findByParentCode(String parentCode);
 
     List<Org> findByCodeStartingWith(String code);
+
+    List<Org> findByCodeIn(Collection<String> codes);
 }

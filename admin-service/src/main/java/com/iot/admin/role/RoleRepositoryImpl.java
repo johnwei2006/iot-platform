@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.admin.mapper.RoleMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,5 +49,13 @@ public class RoleRepositoryImpl implements RoleRepository {
     @Override
     public Optional<Role> findByCode(String code) {
         return Optional.ofNullable(mapper.selectOne(Wrappers.<Role>lambdaQuery().eq(Role::getCode, code)));
+    }
+
+    @Override
+    public List<Role> findByCodes(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Role>lambdaQuery().in(Role::getCode, codes));
     }
 }

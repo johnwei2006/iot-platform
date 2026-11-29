@@ -17,6 +17,10 @@ public interface SensorRepository {
 
     List<Sensor> findAll(Wrapper<Sensor> wrapper);
 
+    boolean existsByCode(String code, String excludeId);
+
+    String maxCodeByPrefix(String prefix);
+
     Optional<Sensor> findById(String id);
 
     Sensor save(Sensor sensor);

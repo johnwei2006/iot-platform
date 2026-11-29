@@ -37,6 +37,23 @@ public class NodeRepositoryImpl implements NodeRepository {
     }
 
     @Override
+    public boolean existsByCode(String code, String excludeId) {
+        boolean excluded = excludeId != null && !excludeId.isBlank();
+        return mapper.selectCount(Wrappers.<Node>lambdaQuery()
+                .eq(Node::getNodeCode, code)
+                .ne(excluded, Node::getId, excludeId)) > 0;
+    }
+
+    @Override
+    public String maxCodeByPrefix(String prefix) {
+        List<Node> rows = mapper.selectList(Wrappers.<Node>lambdaQuery()
+                .likeRight(Node::getNodeCode, prefix)
+                .orderByDesc(Node::getNodeCode)
+                .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0).getNodeCode();
+    }
+
+    @Override
     public Optional<Node> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

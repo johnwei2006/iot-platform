@@ -387,3 +387,61 @@ databaseChangeLog:
             relativeToChangelogFile: true
             endDelimiter: ;
             splitStatements: true
+  - changeSet:
+      id: 20261129-38-create-auth-event-table
+      author: iot-platform
+      comment: 认证审计事件落 MySQL sys_auth_event，替代 MongoDB auth_events
+      changes:
+        - sqlFile:
+            path: sql/038-create-auth-event-table.sql
+            relativeToChangelogFile: true
+            endDelimiter: ;
+            splitStatements: true
+  - changeSet:
+      id: 20261129-39-add-query-indexes
+      author: iot-platform
+      comment: 告警存在性/节点统计/编码查询/产品授权高频查询索引
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: iot_alarm
+              indexName: idx_iot_alarm_open_rule
+        - not:
+            indexExists:
+              tableName: iot_sensor
+              indexName: idx_iot_sensor_node
+        - not:
+            indexExists:
+              tableName: iot_device_ctrl
+              indexName: idx_iot_device_ctrl_node
+        - not:
+            indexExists:
+              tableName: iot_node
+              indexName: idx_iot_node_gateway
+        - not:
+            indexExists:
+              tableName: iot_gateway
+              indexName: idx_iot_gateway_code
+        - not:
+            indexExists:
+              tableName: iot_sensor
+              indexName: idx_iot_sensor_code
+        - not:
+            indexExists:
+              tableName: iot_device_ctrl
+              indexName: idx_iot_device_ctrl_code
+        - not:
+            indexExists:
+              tableName: sys_product
+              indexName: idx_sys_product_status
+        - not:
+            indexExists:
+              tableName: sys_product_org
+              indexName: idx_sys_product_org_org
+      changes:
+        - sqlFile:
+            path: sql/039-add-query-indexes.sql
+            relativeToChangelogFile: true
+            endDelimiter: ;
+            splitStatements: true

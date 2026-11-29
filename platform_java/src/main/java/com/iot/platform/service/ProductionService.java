@@ -59,12 +59,11 @@ public class ProductionService {
      * @param prefix 类型前缀（2 位）+ 生产日期 YYMMDD（6 位）
      */
     public synchronized String generateCode(Kind kind, String prefix) {
-        List<String> codes = kind.codes(this, prefix);
+        String maxCode = kind.maxCode(this, prefix);
         int max = 0;
-        for (String code : codes) {
-            String tail = code.substring(prefix.length());
+        if (maxCode != null && maxCode.length() > prefix.length()) {
             try {
-                max = Math.max(max, Integer.parseInt(tail));
+                max = Integer.parseInt(maxCode.substring(prefix.length()));
             } catch (NumberFormatException ignored) {
                 // 非本规则生成的编码，跳过
             }
@@ -135,20 +134,11 @@ public class ProductionService {
         if (code == null || code.isBlank()) {
             return false;
         }
-        boolean excluded = excludeId != null && !excludeId.isBlank();
         return switch (kind) {
-            case GATEWAY -> gatewayRepository.findAll(Wrappers.<Gateway>lambdaQuery()
-                    .eq(Gateway::getDeviceId, code)
-                    .ne(excluded, Gateway::getId, excludeId)).isEmpty();
-            case NODE -> nodeRepository.findAll(Wrappers.<Node>lambdaQuery()
-                    .eq(Node::getNodeCode, code)
-                    .ne(excluded, Node::getId, excludeId)).isEmpty();
-            case SENSOR -> sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
-                    .eq(Sensor::getSensorCode, code)
-                    .ne(excluded, Sensor::getId, excludeId)).isEmpty();
-            case CTRL -> deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
-                    .eq(DeviceCtrl::getDeviceCode, code)
-                    .ne(excluded, DeviceCtrl::getId, excludeId)).isEmpty();
+            case GATEWAY -> !gatewayRepository.existsByCode(code, excludeId);
+            case NODE -> !nodeRepository.existsByCode(code, excludeId);
+            case SENSOR -> !sensorRepository.existsByCode(code, excludeId);
+            case CTRL -> !deviceCtrlRepository.existsByCode(code, excludeId);
         };
     }
 
@@ -179,27 +169,23 @@ public class ProductionService {
     /** 设备大类：仅决定编号所在表。 */
     public enum Kind {
         GATEWAY("GW") {
-            @Override List<String> codes(ProductionService svc, String prefix) {
-                return svc.gatewayRepository.findAll(Wrappers.<Gateway>lambdaQuery()
-                        .likeRight(Gateway::getDeviceId, prefix)).stream().map(Gateway::getDeviceId).toList();
+            @Override String maxCode(ProductionService svc, String prefix) {
+                return svc.gatewayRepository.maxCodeByPrefix(prefix);
             }
         },
         NODE("ND") {
-            @Override List<String> codes(ProductionService svc, String prefix) {
-                return svc.nodeRepository.findAll(Wrappers.<Node>lambdaQuery()
-                        .likeRight(Node::getNodeCode, prefix)).stream().map(Node::getNodeCode).toList();
+            @Override String maxCode(ProductionService svc, String prefix) {
+                return svc.nodeRepository.maxCodeByPrefix(prefix);
             }
         },
         SENSOR("SE") {
-            @Override List<String> codes(ProductionService svc, String prefix) {
-                return svc.sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
-                        .likeRight(Sensor::getSensorCode, prefix)).stream().map(Sensor::getSensorCode).toList();
+            @Override String maxCode(ProductionService svc, String prefix) {
+                return svc.sensorRepository.maxCodeByPrefix(prefix);
             }
         },
         CTRL("DE") {
-            @Override List<String> codes(ProductionService svc, String prefix) {
-                return svc.deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
-                        .likeRight(DeviceCtrl::getDeviceCode, prefix)).stream().map(DeviceCtrl::getDeviceCode).toList();
+            @Override String maxCode(ProductionService svc, String prefix) {
+                return svc.deviceCtrlRepository.maxCodeByPrefix(prefix);
             }
         };
 
@@ -209,7 +195,7 @@ public class ProductionService {
             this.prefix = prefix;
         }
 
-        abstract List<String> codes(ProductionService service, String prefix);
+        abstract String maxCode(ProductionService service, String prefix);
     }
 
     private String randomSecret() {

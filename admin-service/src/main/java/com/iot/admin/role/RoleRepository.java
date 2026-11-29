@@ -1,5 +1,6 @@
 package com.iot.admin.role;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,4 +16,6 @@ public interface RoleRepository {
     void delete(Role role);
 
     Optional<Role> findByCode(String code);
+
+    List<Role> findByCodes(Collection<String> codes);
 }

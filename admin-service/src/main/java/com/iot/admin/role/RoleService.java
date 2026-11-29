@@ -99,13 +99,7 @@ public class RoleService {
     }
 
     public List<Role> findByCodes(List<String> codes) {
-        List<Role> roles = new ArrayList<Role>();
-        for (Role role : roleRepository.findAll()) {
-            if (codes.contains(role.getCode())) {
-                roles.add(role);
-            }
-        }
-        return roles;
+        return roleRepository.findByCodes(codes);
     }
 
     /**

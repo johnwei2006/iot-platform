@@ -37,6 +37,14 @@ public class ProductOrgRepositoryImpl implements ProductOrgRepository {
     }
 
     @Override
+    public List<ProductOrg> findByOrgIds(Collection<String> orgIds) {
+        if (orgIds == null || orgIds.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<ProductOrg>lambdaQuery().in(ProductOrg::getOrgId, orgIds));
+    }
+
+    @Override
     public Optional<ProductOrg> findByProductIdAndOrgId(String productId, String orgId) {
         return Optional.ofNullable(mapper.selectOne(Wrappers.<ProductOrg>lambdaQuery()
                 .eq(ProductOrg::getProductId, productId).eq(ProductOrg::getOrgId, orgId)));

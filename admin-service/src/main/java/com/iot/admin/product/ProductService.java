@@ -121,9 +121,7 @@ public class ProductService {
     public List<Product> productsOfOrg(String orgId) {
         Set<String> ids = productOrgRepository.findByOrgId(orgId).stream()
                 .map(ProductOrg::getProductId).collect(Collectors.toCollection(LinkedHashSet::new));
-        return productRepository.findAll().stream()
-                .filter(p -> ids.contains(p.getId()) && "ENABLED".equals(p.getStatus()))
-                .collect(Collectors.toList());
+        return productRepository.findByIdInAndStatus(ids, "ENABLED");
     }
 
     @Transactional
@@ -132,7 +130,7 @@ public class ProductService {
             throw AppException.notFound("org not found: " + orgId);
         }
         List<String> target = productIds == null ? List.of() : productIds.stream().distinct().collect(Collectors.toList());
-        List<Product> products = productRepository.findAll();
+        List<Product> products = productRepository.findByIdIn(target);
         Set<String> known = products.stream().map(Product::getId).collect(Collectors.toSet());
         if (!known.containsAll(target)) {
             throw AppException.badRequest("product id not found");
@@ -154,14 +152,16 @@ public class ProductService {
         if (orgCode == null || orgCode.isEmpty()) {
             return Set.of();
         }
-        List<Org> candidates = orgRepository.findAll().stream()
-                .filter(o -> orgCode.equals(o.getCode())
-                        || o.getCode().startsWith(orgCode)
-                        || orgCode.startsWith(o.getCode()))
-                .collect(Collectors.toList());
+        List<Org> candidates = new ArrayList<>(orgRepository.findByCodeStartingWith(orgCode));
+        Set<String> ancestorCodes = new LinkedHashSet<>();
+        String prefix = orgCode;
+        while (prefix != null && prefix.length() > 4) {
+            prefix = prefix.substring(0, prefix.length() - 2);
+            ancestorCodes.add(prefix);
+        }
+        candidates.addAll(orgRepository.findByCodeIn(ancestorCodes));
         Set<String> orgIds = candidates.stream().map(Org::getId).collect(Collectors.toSet());
-        Set<String> productIds = productOrgRepository.findAll().stream()
-                .filter(r -> orgIds.contains(r.getOrgId()))
+        Set<String> productIds = productOrgRepository.findByOrgIds(orgIds).stream()
                 .map(ProductOrg::getProductId).collect(Collectors.toSet());
         return productMenuRepository.findByProductIds(productIds).stream()
                 .map(ProductMenu::getMenuId).collect(Collectors.toCollection(LinkedHashSet::new));
@@ -170,8 +170,7 @@ public class ProductService {
     /** 用户可见产品：平台超管看全部启用产品，其他用户只看到机构分配的产品。 */
     public List<Product> visibleProducts(String orgCode, boolean superAdmin) {
         if (superAdmin) {
-            return productRepository.findAll().stream()
-                    .filter(p -> "ENABLED".equals(p.getStatus())).collect(Collectors.toList());
+            return productRepository.findByStatus("ENABLED");
         }
         Optional<Org> org = orgRepository.findByCode(orgCode);
         return org.isPresent() ? productsOfOrg(org.get().getId()) : List.of();

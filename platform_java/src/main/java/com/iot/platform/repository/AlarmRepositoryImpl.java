@@ -36,6 +36,14 @@ public class AlarmRepositoryImpl implements AlarmRepository {
     }
 
     @Override
+    public boolean existsOpen(String deviceId, String rule) {
+        return mapper.selectCount(Wrappers.<Alarm>lambdaQuery()
+                .eq(Alarm::getDeviceId, deviceId)
+                .eq(Alarm::getRule, rule)
+                .eq(Alarm::getStatus, "OPEN")) > 0;
+    }
+
+    @Override
     public Optional<Alarm> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

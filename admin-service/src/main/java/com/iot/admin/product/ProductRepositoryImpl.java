@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.admin.mapper.ProductMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +30,32 @@ public class ProductRepositoryImpl implements ProductRepository {
 
     @Override
     public List<Product> findAll() {
-        List<Product> products = mapper.selectList(Wrappers.emptyWrapper());
+        return sorted(mapper.selectList(Wrappers.emptyWrapper()));
+    }
+
+    @Override
+    public List<Product> findByIdIn(Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Product>lambdaQuery().in(Product::getId, ids));
+    }
+
+    @Override
+    public List<Product> findByIdInAndStatus(Collection<String> ids, String status) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return sorted(mapper.selectList(Wrappers.<Product>lambdaQuery()
+                .in(Product::getId, ids).eq(Product::getStatus, status)));
+    }
+
+    @Override
+    public List<Product> findByStatus(String status) {
+        return sorted(mapper.selectList(Wrappers.<Product>lambdaQuery().eq(Product::getStatus, status)));
+    }
+
+    private List<Product> sorted(List<Product> products) {
         products.sort((a, b) -> {
             int left = parseSort(a.getSort());
             int right = parseSort(b.getSort());

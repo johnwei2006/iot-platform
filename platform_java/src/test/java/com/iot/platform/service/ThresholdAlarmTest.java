@@ -68,7 +68,7 @@ class ThresholdAlarmTest {
     @Test
     void evaluateCreatesAlarmAndNotifiesOwnerOnce() {
         when(thresholdRepository.findAll(any())).thenReturn(List.of(threshold(12, 34)));
-        when(alarmRepository.findAll()).thenReturn(List.of());
+        when(alarmRepository.existsOpen("GW1", "threshold:GW1:temp")).thenReturn(false);
         when(alarmRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(messageRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -81,7 +81,7 @@ class ThresholdAlarmTest {
         verify(messageRepository).save(any());
 
         // 已有未恢复同因告警时去重
-        when(alarmRepository.findAll()).thenReturn(List.of(captor.getValue()));
+        when(alarmRepository.existsOpen("GW1", "threshold:GW1:temp")).thenReturn(true);
         handler().evaluate("GW1", "temp", 37.0);
         verify(alarmRepository).save(any());
     }

@@ -9,24 +9,28 @@ spring:
   # 因缺少 spring-cloud-context(NamedContextFactory) 而启动失败。
   autoconfigure:
     exclude: org.springframework.cloud.openfeign.FeignAutoConfiguration
-  # 用户表 sys_user 在 MySQL；审计/SSO/refresh 仍在 MongoDB
+  # 用户表 sys_user、审计事件 sys_auth_event 在 MySQL；SSO/refresh 走 Redis
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:jwmhw5154}
+    password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
     driver-class-name: com.mysql.cj.jdbc.Driver
-  # sys_user 表结构由共享 Liquibase changelog 管理；审计/SSO 仍在 MongoDB
+    hikari:
+      maximum-pool-size: ${MYSQL_POOL_MAX:10}
+      minimum-idle: ${MYSQL_POOL_MIN:2}
+      connection-timeout: ${MYSQL_POOL_CONNECT_TIMEOUT:30000}
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  # sys_user / sys_auth_event 表结构由共享 Liquibase changelog 管理
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:true}
     change-log: classpath:db/changelog/db.changelog-master.yaml
     drop-first: false
   data:
-    mongodb:
-      uri: ${AUTH_MONGO_URI:mongodb://localhost:27017/auth_service}
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+      host: ${REDIS_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}
+      port: ${REDIS_PORT:6380}
+      password: ${REDIS_PASSWORD:Qwe123!@#}
       database: ${REDIS_DATABASE:0}
       timeout: ${REDIS_TIMEOUT:2000}
 
@@ -37,6 +41,14 @@ mybatis-plus:
     db-config:
       # 主键由应用层显式赋值（UUID 或迁移保留的历史 id）
       id-type: none
+
+# 审计异步写入：有界队列，队列满丢弃并告警，不阻塞登录
+app:
+  audit:
+    async:
+      core-size: ${AUDIT_ASYNC_CORE_SIZE:2}
+      max-size: ${AUDIT_ASYNC_MAX_SIZE:4}
+      queue-capacity: ${AUDIT_ASYNC_QUEUE_CAPACITY:200}
 
 management:
   endpoints:

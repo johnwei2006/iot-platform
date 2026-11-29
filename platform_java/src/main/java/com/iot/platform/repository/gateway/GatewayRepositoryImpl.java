@@ -41,6 +41,23 @@ public class GatewayRepositoryImpl implements GatewayRepository {
     }
 
     @Override
+    public boolean existsByCode(String code, String excludeId) {
+        boolean excluded = excludeId != null && !excludeId.isBlank();
+        return mapper.selectCount(Wrappers.<Gateway>lambdaQuery()
+                .eq(Gateway::getDeviceId, code)
+                .ne(excluded, Gateway::getId, excludeId)) > 0;
+    }
+
+    @Override
+    public String maxCodeByPrefix(String prefix) {
+        List<Gateway> rows = mapper.selectList(Wrappers.<Gateway>lambdaQuery()
+                .likeRight(Gateway::getDeviceId, prefix)
+                .orderByDesc(Gateway::getDeviceId)
+                .last("LIMIT 1"));
+        return rows.isEmpty() ? null : rows.get(0).getDeviceId();
+    }
+
+    @Override
     public Optional<Gateway> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

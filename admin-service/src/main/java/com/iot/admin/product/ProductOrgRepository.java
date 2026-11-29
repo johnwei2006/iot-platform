@@ -8,6 +8,7 @@ public interface ProductOrgRepository {
     List<ProductOrg> findAll();
     List<ProductOrg> findByOrgId(String orgId);
     List<ProductOrg> findByProductIds(Collection<String> productIds);
+    List<ProductOrg> findByOrgIds(Collection<String> orgIds);
     Optional<ProductOrg> findByProductIdAndOrgId(String productId, String orgId);
     ProductOrg save(ProductOrg relation);
     void delete(ProductOrg relation);

@@ -49,10 +49,10 @@ judgeSendFailedAferMinutes: 10
 
 # ===== RabbitMQ 连接参数（供上面 ${} 引用） =====
 mq_server_vhost: ${MQ_VHOST:/iot_host}
-mq_server_url: localhost
-mq_server_port: 5672
-mq_server_user: guest
-mq_server_password: guest
+mq_server_url: kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn
+mq_server_port: 5673
+mq_server_user: admin
+mq_server_password: admin
 
 #mq_server_vhost: /caipos_mqtt
 #mq_server_url: 47.104.160.158

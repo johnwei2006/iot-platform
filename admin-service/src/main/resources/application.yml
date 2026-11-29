@@ -6,10 +6,16 @@ spring:
     name: admin-service
   # 系统管理数据（机构/角色/菜单按钮）持久化到 MySQL；表结构见 sql/sys-management-mysql.sql
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:jwmhw5154}
+    password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${MYSQL_POOL_MAX:10}
+      minimum-idle: ${MYSQL_POOL_MIN:2}
+      connection-timeout: ${MYSQL_POOL_CONNECT_TIMEOUT:30000}
+      idle-timeout: 600000
+      max-lifetime: 1800000
   # 表结构由 Liquibase 管理（三服务共享同一 changelog，已有数据不受影响）
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:true}
@@ -17,9 +23,9 @@ spring:
     drop-first: false
   data:
     redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+      host: ${REDIS_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}
+      port: ${REDIS_PORT:6380}
+      password: ${REDIS_PASSWORD:Qwe123!@#}
       database: ${REDIS_DATABASE:0}
       timeout: ${REDIS_TIMEOUT:2000}
 

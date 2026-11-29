@@ -114,10 +114,7 @@ public class ThresholdAlarmHandler implements UplinkHandler {
                 continue;
             }
             String rule = METRIC_ALARM_PREFIX + deviceId + ":" + metric;
-            boolean hasOpen = alarmRepository.findAll().stream()
-                    .anyMatch(a -> deviceId.equals(a.getDeviceId())
-                            && rule.equals(a.getRule())
-                            && "OPEN".equals(a.getStatus()));
+            boolean hasOpen = alarmRepository.existsOpen(deviceId, rule);
             if (hasOpen) {
                 continue;
             }
@@ -188,10 +185,7 @@ public class ThresholdAlarmHandler implements UplinkHandler {
                 return true;
             }
             String rule = SENSOR_ALARM_PREFIX + s.getSensorCode();
-            boolean hasOpen = alarmRepository.findAll().stream()
-                    .anyMatch(a -> gatewayCode.equals(a.getDeviceId())
-                            && rule.equals(a.getRule())
-                            && "OPEN".equals(a.getStatus()));
+            boolean hasOpen = alarmRepository.existsOpen(gatewayCode, rule);
             if (!hasOpen) {
                 Alarm alarm = new Alarm();
                 alarm.setId(UUID.randomUUID().toString());
