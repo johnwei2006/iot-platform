@@ -37,13 +37,8 @@ public class GatewayConfigUplinkHandlerTest {
     public void persistsGatewayInfoReportSnapshot() throws Exception {
         MemorySnapshotRepository snapshots = new MemorySnapshotRepository();
         MemoryInfoHistoryRepository infoHistory = new MemoryInfoHistoryRepository();
-        MemoryGatewayRepository gateways = new MemoryGatewayRepository();
-        Gateway gateway = new Gateway();
-        gateway.setId("G1");
-        gateway.setDeviceId("GW1");
-        gateways.save(gateway);
         GatewayConfigUplinkHandler handler = new GatewayConfigUplinkHandler(snapshots,
-                new MemoryCommandRepository(), new MemoryTaskRepository(), gateways, infoHistory,
+                new MemoryCommandRepository(), new MemoryTaskRepository(), infoHistory,
                 new GatewayConfigService(snapshots));
         UplinkMessage message = new UplinkMessage();
         message.setDeviceId("GW1");
@@ -63,10 +58,8 @@ public class GatewayConfigUplinkHandlerTest {
         assertEquals("GW-009", infoHistory.items.get(0).getGatewayId());
         assertEquals(Integer.valueOf(60), infoHistory.items.get(0).getHeartbeatInterval());
         assertEquals(Integer.valueOf(1), infoHistory.items.get(0).getAdapterExists());
-        assertEquals(Integer.valueOf(3), gateway.getConfigVersion());
-        assertEquals("GW-009", gateway.getGatewayId());
-        assertEquals("010203", gateway.getFirmwareVersion());
-        assertEquals(new Date(1_700_000_000_000L), gateway.getInfoReportedAt());
+        assertEquals("010203", infoHistory.items.get(0).getFirmwareVersion());
+        assertEquals(new Date(1_700_000_000_000L), infoHistory.items.get(0).getReportedAt());
     }
 
     @Test
@@ -81,8 +74,7 @@ public class GatewayConfigUplinkHandlerTest {
         MemorySnapshotRepository snapshots = new MemorySnapshotRepository();
         GatewayConfigUplinkHandler handler = new GatewayConfigUplinkHandler(
                 snapshots, new MemoryCommandRepository(), tasks,
-                new MemoryGatewayRepository(), new MemoryInfoHistoryRepository(),
-                new GatewayConfigService(snapshots));
+                new MemoryInfoHistoryRepository(), new GatewayConfigService(snapshots));
         UplinkMessage message = new UplinkMessage();
         message.setDeviceId("GW1");
         message.setServiceType(GatewayProtocolConstants.GATEWAY_CONFIG_TASK_LIST_RESPONSE);
@@ -151,6 +143,15 @@ public class GatewayConfigUplinkHandlerTest {
         @Override
         public IPage<GatewayInfoHistory> findPage(Page<GatewayInfoHistory> page, Wrapper<GatewayInfoHistory> wrapper) {
             return page;
+        }
+
+        @Override
+        public GatewayInfoHistory findLatestByGatewayCode(String gatewayCode) {
+            return items.stream()
+                    .filter(item -> gatewayCode.equals(item.getGatewayCode()))
+                    .max(java.util.Comparator.comparing(GatewayInfoHistory::getReportedAt,
+                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                    .orElse(null);
         }
 
         @Override

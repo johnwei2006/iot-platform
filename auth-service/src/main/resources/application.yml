@@ -11,9 +11,11 @@ spring:
     exclude: org.springframework.cloud.openfeign.FeignAutoConfiguration
   # 用户表 sys_user、审计事件 sys_auth_event 在 MySQL；SSO/refresh 走 Redis
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    #url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
+    #password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
+    password: ${MYSQL_PASSWORD:jwmhw5154}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${MYSQL_POOL_MAX:10}
@@ -21,11 +23,9 @@ spring:
       connection-timeout: ${MYSQL_POOL_CONNECT_TIMEOUT:30000}
       idle-timeout: 600000
       max-lifetime: 1800000
-  # sys_user / sys_auth_event 表结构由共享 Liquibase changelog 管理
+  # sys_user / sys_auth_event 表结构基线由 sql/sys-mysql.sql 建立；项目已移除 Liquibase changelog。
   liquibase:
-    enabled: ${LIQUIBASE_ENABLED:true}
-    change-log: classpath:db/changelog/db.changelog-master.yaml
-    drop-first: false
+    enabled: false
   data:
     redis:
       host: ${REDIS_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}

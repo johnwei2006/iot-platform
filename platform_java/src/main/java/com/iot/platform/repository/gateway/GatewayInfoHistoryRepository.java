@@ -13,5 +13,8 @@ public interface GatewayInfoHistoryRepository {
 
     IPage<GatewayInfoHistory> findPage(Page<GatewayInfoHistory> page, Wrapper<GatewayInfoHistory> wrapper);
 
+    /** 网关最新一条信息上报（含最新信息值，iot_gateway 不再冗余保存这些字段）。 */
+    GatewayInfoHistory findLatestByGatewayCode(String gatewayCode);
+
     GatewayInfoHistory save(GatewayInfoHistory record);
 }

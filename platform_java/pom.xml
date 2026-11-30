@@ -68,7 +68,7 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- 表结构版本管理：三个 MySQL 服务共享仓库级 changelog -->
+        <!-- Liquibase 依赖保留（未在本次基线切换中移除）；changelog 已删除，配置中 liquibase.enabled=false -->
         <dependency>
             <groupId>org.liquibase</groupId>
             <artifactId>liquibase-core</artifactId>

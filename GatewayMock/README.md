@@ -56,8 +56,7 @@ Ctrl+C 触发 ShutdownHook：停止上报线程、关闭 Socket、状态迁移�
 ## 与 ProxyTcp / platform_java 联调
 
 ```powershell
-# 1) 启动 platform_java（本机联调可关闭 Liquibase；8081）
-$env:LIQUIBASE_ENABLED = 'false'
+# 1) 启动 platform_java（Liquibase 已移除，无需额外设置；8081）
 java -jar ..\platform_java\target\platform-java-0.0.1-SNAPSHOT.jar
 
 # 2) 启动 ProxyTcp（50001/8010），若用 master token 需注入同名环境变量

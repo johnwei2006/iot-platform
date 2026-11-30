@@ -4,8 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.common.ApiResponse;
 import com.iot.platform.constant.GatewayProtocolConstants;
 import com.iot.platform.model.GatewayCommandLog;
+import com.iot.platform.model.GatewayConfigSnapshot;
+import com.iot.platform.model.GatewayInfoHistory;
 import com.iot.platform.model.GatewayTask;
-import com.iot.platform.repository.gateway.GatewayRepository;
 import com.iot.platform.service.gateway.GatewayConfigDownlinkService;
 import com.iot.platform.service.gateway.GatewayConfigService;
 import com.iot.platform.service.gateway.GatewayInfoHistoryService;
@@ -29,7 +30,6 @@ public class GatewayManageController {
     private final GatewayInfoHistoryService infoHistoryService;
     private final GatewayConfigService configService;
     private final GatewayNodeService nodeService;
-    private final GatewayRepository gatewayRepository;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public GatewayManageController(GatewayReportService reportService,
@@ -37,15 +37,13 @@ public class GatewayManageController {
                                    GatewayTaskService taskService,
                                    GatewayInfoHistoryService infoHistoryService,
                                    GatewayConfigService configService,
-                                   GatewayNodeService nodeService,
-                                   GatewayRepository gatewayRepository) {
+                                   GatewayNodeService nodeService) {
         this.reportService = reportService;
         this.downlinkService = downlinkService;
         this.taskService = taskService;
         this.infoHistoryService = infoHistoryService;
         this.configService = configService;
         this.nodeService = nodeService;
-        this.gatewayRepository = gatewayRepository;
     }
 
     /** 网关下节点列表：编码/名称/类型/入网时间/上报频率 + 传感器与设备数量统计。 */
@@ -83,34 +81,36 @@ public class GatewayManageController {
         return ApiResponse.success(infoHistoryService.page(gatewayCode, page, size));
     }
 
-    /** 网关最新上报信息（仅返回 0x06 字段，避免暴露认证密钥等内部字段）。 */
+    /** 网关最新上报信息：配置字段来自 iot_gateway_config，0x06 字段来自 iot_gateway_info 最新记录。 */
     @GetMapping("/info")
     public ApiResponse<?> info(@RequestParam String gatewayCode) {
         Map<String, Object> result = new LinkedHashMap<>();
-        gatewayRepository.findByDeviceId(gatewayCode).ifPresent(g -> {
-            result.put("configVersion", g.getConfigVersion());
-            result.put("gatewayId", g.getGatewayId());
-            result.put("projectId", g.getProjectId());
-            result.put("heartbeatInterval", g.getHeartbeatInterval());
-            result.put("reportInterval", g.getReportInterval());
-            result.put("rtcTime", g.getRtcTime());
-            result.put("systemServerUrl", g.getSystemServerUrl());
-            result.put("systemServerPort", g.getSystemServerPort());
-            result.put("hardwareVersion", g.getHardwareVersion());
-            result.put("firmwareVersion", g.getFirmwareVersion());
-            result.put("gatewayMcuid", g.getGatewayMcuid());
-            result.put("memoryTotal", g.getMemoryTotal());
-            result.put("memoryUsed", g.getMemoryUsed());
-            result.put("flashTotal", g.getFlashTotal());
-            result.put("flashUsed", g.getFlashUsed());
-            result.put("uplinkMessageSize", g.getUplinkMessageSize());
-            result.put("downlinkMessageSize", g.getDownlinkMessageSize());
-            result.put("battery", g.getBattery());
-            result.put("adapterExists", g.getAdapterExists());
-            result.put("chargingEnabled", g.getChargingEnabled());
-            result.put("latestRebootTime", g.getLatestRebootTime());
-            result.put("reportedAt", g.getInfoReportedAt());
-        });
+        GatewayConfigSnapshot config = configService.latestSuccess(gatewayCode);
+        result.put("configVersion", config == null ? null : config.getConfigVersion());
+        result.put("gatewayId", config == null ? null : config.getGatewayId());
+        result.put("projectId", config == null ? null : config.getProjectId());
+        result.put("heartbeatInterval", config == null ? null : config.getHeartbeatInterval());
+        result.put("reportInterval", config == null ? null : config.getReportInterval());
+        result.put("systemServerUrl", config == null ? null : config.getSystemServerUrl());
+        result.put("systemServerPort", config == null ? null : config.getSystemServerPort());
+        GatewayInfoHistory info = infoHistoryService.latest(gatewayCode);
+        if (info != null) {
+            result.put("rtcTime", info.getRtcTime());
+            result.put("hardwareVersion", info.getHardwareVersion());
+            result.put("firmwareVersion", info.getFirmwareVersion());
+            result.put("gatewayMcuid", info.getGatewayMcuid());
+            result.put("memoryTotal", info.getMemoryTotal());
+            result.put("memoryUsed", info.getMemoryUsed());
+            result.put("flashTotal", info.getFlashTotal());
+            result.put("flashUsed", info.getFlashUsed());
+            result.put("uplinkMessageSize", info.getUplinkMessageSize());
+            result.put("downlinkMessageSize", info.getDownlinkMessageSize());
+            result.put("battery", info.getBattery());
+            result.put("adapterExists", info.getAdapterExists());
+            result.put("chargingEnabled", info.getChargingEnabled());
+            result.put("latestRebootTime", info.getLatestRebootTime());
+            result.put("reportedAt", info.getReportedAt());
+        }
         return ApiResponse.success(result);
     }
 

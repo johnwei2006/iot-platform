@@ -17,6 +17,11 @@ public class GatewayInfoHistoryService {
 
     public GatewayInfoHistoryService(GatewayInfoHistoryRepository repository) { this.repository = repository; }
 
+    /** 最新一条上报信息：iot_gateway 不再保存 0x06 字段，最新值即历史表最新记录。 */
+    public GatewayInfoHistory latest(String gatewayCode) {
+        return repository.findLatestByGatewayCode(gatewayCode);
+    }
+
     public Map<String, Object> page(String gatewayCode, int pageNo, int pageSize) {
         int safePage = Math.max(1, pageNo);
         int safeSize = Math.max(1, Math.min(pageSize, 200));

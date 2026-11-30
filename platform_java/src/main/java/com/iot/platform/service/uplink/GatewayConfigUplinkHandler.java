@@ -2,10 +2,8 @@ package com.iot.platform.service.uplink;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.constant.GatewayProtocolConstants;
 import com.iot.platform.mq.UplinkMessage;
-import com.iot.platform.model.Gateway;
 import com.iot.platform.model.GatewayCommandLog;
 import com.iot.platform.model.GatewayConfigSnapshot;
 import com.iot.platform.model.GatewayInfoHistory;
@@ -13,11 +11,8 @@ import com.iot.platform.model.GatewayTask;
 import com.iot.platform.repository.gateway.GatewayCommandLogRepository;
 import com.iot.platform.repository.gateway.GatewayConfigSnapshotRepository;
 import com.iot.platform.repository.gateway.GatewayInfoHistoryRepository;
-import com.iot.platform.repository.gateway.GatewayRepository;
 import com.iot.platform.repository.gateway.GatewayTaskRepository;
 import com.iot.platform.service.gateway.GatewayConfigService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -29,26 +24,20 @@ import java.util.UUID;
 @Order(8)
 public class GatewayConfigUplinkHandler implements UplinkHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GatewayConfigUplinkHandler.class);
-
     private final GatewayConfigSnapshotRepository snapshotRepository;
     private final GatewayCommandLogRepository commandLogRepository;
     private final GatewayTaskRepository taskRepository;
-    private final GatewayRepository gatewayRepository;
     private final GatewayInfoHistoryRepository infoHistoryRepository;
     private final GatewayConfigService configService;
-    private final ObjectMapper mapper = new ObjectMapper();
 
     public GatewayConfigUplinkHandler(GatewayConfigSnapshotRepository snapshotRepository,
                                       GatewayCommandLogRepository commandLogRepository,
                                       GatewayTaskRepository taskRepository,
-                                      GatewayRepository gatewayRepository,
                                       GatewayInfoHistoryRepository infoHistoryRepository,
                                       GatewayConfigService configService) {
         this.snapshotRepository = snapshotRepository;
         this.commandLogRepository = commandLogRepository;
         this.taskRepository = taskRepository;
-        this.gatewayRepository = gatewayRepository;
         this.infoHistoryRepository = infoHistoryRepository;
         this.configService = configService;
     }
@@ -93,17 +82,9 @@ public class GatewayConfigUplinkHandler implements UplinkHandler {
         }
     }
 
-    /** 0x06 网关信息上报：更新网关最新信息并追加一条上报历史。 */
+    /** 0x06 网关信息上报：全部上报字段（含最新值）只写入 iot_gateway_info。 */
     private void applyGatewayInfo(String gatewayCode, JsonNode decoded, Date reportedAt, String payload) {
         if (decoded == null || !decoded.isObject()) return;
-        Gateway gateway = gatewayRepository.findByDeviceId(gatewayCode).orElse(null);
-        if (gateway != null) {
-            copyInfoFields(decoded, gateway);
-            gateway.setInfoReportedAt(reportedAt);
-            gatewayRepository.save(gateway);
-        } else {
-            log.warn("0x06 info report for unknown gateway {}, skip iot_gateway update", gatewayCode);
-        }
         GatewayInfoHistory history = new GatewayInfoHistory();
         history.setId(UUID.randomUUID().toString());
         history.setGatewayCode(gatewayCode);
@@ -112,30 +93,6 @@ public class GatewayConfigUplinkHandler implements UplinkHandler {
         history.setReportedAt(reportedAt);
         history.setCreatedAt(new Date());
         infoHistoryRepository.save(history);
-    }
-
-    private static void copyInfoFields(JsonNode src, Gateway dst) {
-        dst.setConfigVersion(intOf(src, "configVersion"));
-        dst.setGatewayId(textOf(src, "gatewayId"));
-        dst.setProjectId(textOf(src, "projectId"));
-        dst.setHeartbeatInterval(intOf(src, "heartbeatInterval"));
-        dst.setReportInterval(intOf(src, "reportInterval"));
-        dst.setRtcTime(textOf(src, "rtcTime"));
-        dst.setSystemServerUrl(textOf(src, "systemServerUrl"));
-        dst.setSystemServerPort(intOf(src, "systemServerPort"));
-        dst.setHardwareVersion(textOf(src, "hardwareVersion"));
-        dst.setFirmwareVersion(textOf(src, "firmwareVersion"));
-        dst.setGatewayMcuid(textOf(src, "gatewayMcuid"));
-        dst.setMemoryTotal(intOf(src, "memoryTotal"));
-        dst.setMemoryUsed(intOf(src, "memoryUsed"));
-        dst.setFlashTotal(intOf(src, "flashTotal"));
-        dst.setFlashUsed(intOf(src, "flashUsed"));
-        dst.setUplinkMessageSize(intOf(src, "uplinkMessageSize"));
-        dst.setDownlinkMessageSize(intOf(src, "downlinkMessageSize"));
-        dst.setBattery(textOf(src, "battery"));
-        dst.setAdapterExists(intOf(src, "adapterExists"));
-        dst.setChargingEnabled(intOf(src, "chargingEnabled"));
-        dst.setLatestRebootTime(textOf(src, "latestRebootTime"));
     }
 
     private static void copyInfoFields(JsonNode src, GatewayInfoHistory dst) {

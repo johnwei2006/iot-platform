@@ -10,9 +10,11 @@ spring:
     exclude:
       - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    #url: jdbc:mysql://${MYSQL_HOST:kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn}:${MYSQL_PORT:3310}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
     username: ${MYSQL_USER:root}
-    password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
+    #password: ${MYSQL_PASSWORD:63f4dc510b999e178771b8c974df94fc}
+    password: ${MYSQL_PASSWORD:jwmhw5154}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${MYSQL_POOL_MAX:10}
@@ -21,10 +23,9 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1800000
   # 业务表结构由共享 Liquibase changelog 管理；TDengine 与 Redis 不受其管理
+  # 表结构基线由 sql/sys-mysql.sql + sql/iot-mysql.sql 建立；项目已移除 Liquibase changelog。
   liquibase:
-    enabled: ${LIQUIBASE_ENABLED:true}
-    change-log: classpath:db/changelog/db.changelog-master.yaml
-    drop-first: false
+    enabled: false
   data:
     # 设备实时状态缓存。Lettuce 为懒连接，未部署 Redis 时应用仍可启动。
     # （Spring Boot 3 起 Redis 连接属性由 spring.redis 迁移到 spring.data.redis）

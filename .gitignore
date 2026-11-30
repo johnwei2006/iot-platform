@@ -30,3 +30,8 @@ Thumbs.db
 # H2 文件数据库（ProxyTcp dbtype=h2 联调时生成，禁止提交）
 **/data/*.mv.db
 **/data/*.trace.db
+
+**/logs/*.*
+**/*.gz
+**/error*.*
+

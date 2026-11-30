@@ -6,7 +6,7 @@
 
 ## 功能
 
-- **设备管理**：注册、查询、状态维护（MySQL `iot_device`）。
+- **设备管理**：注册、查询、状态维护（MySQL `iot_gateway`；上报信息在 `iot_gateway_info`，配置在 `iot_gateway_config`）。
 - **上行接入**：直接消费 `proxy.uplink`（ProxyTcp 上行），进程内解码 `serviceData`，持久化 `iot_data_record`，刷新设备在线状态。
 - **业务转换**：上行按 `serviceType` 分派给业务转换器（扩展点 `UplinkBusinessConverter`），本期实现传感器配置元数据与实时读数。
 - **时序归档**：`0X18 GATEWAY_SENSOR_DATA_REPORT` 的多通道读数写入 TDengine 超级表 `sensordata`，按 `sensordata_{sensorcode}` 分表。

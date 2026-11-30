@@ -8,7 +8,7 @@
 | `admin_service.roles` | `sys_role` |
 | `admin_service.menus` | `sys_menu` |
 | `auth_service.users` | `sys_user` |
-| `iot_platform.devices` | `iot_device` |
+| `iot_platform.devices` | `iot_gateway` |
 | `iot_platform.data_records` | `iot_data_record` |
 | `iot_platform.alarms` | `iot_alarm` |
 
@@ -16,7 +16,7 @@
 
 ## 前置条件
 
-1. 已执行 `sql/sys-management-mysql.sql` 与 `sql/platform-mysql.sql`（库表已存在）。
+1. 已执行 `sql/sys-mysql.sql` 与 `sql/iot-mysql.sql`（库表已存在）。
 2. JDK 17+、Maven 3.9.9（本机：`C:\Programs\apache-maven-3.9.9\bin\mvn.cmd`）。注意 PATH 中的 `java` 可能是 JDK 8，运行时使用 `C:\Program Files\Java\jdk-17.0.11\bin\java.exe`。
 3. MongoDB 中三个源库可访问。
 
@@ -62,7 +62,7 @@ SELECT 'sys_org' t, COUNT(*) n FROM `iot-platform`.sys_org UNION ALL
 SELECT 'sys_role', COUNT(*) FROM `iot-platform`.sys_role UNION ALL
 SELECT 'sys_menu', COUNT(*) FROM `iot-platform`.sys_menu UNION ALL
 SELECT 'sys_user', COUNT(*) FROM `iot-platform`.sys_user UNION ALL
-SELECT 'iot_device', COUNT(*) FROM `iot-platform`.iot_device UNION ALL
+SELECT 'iot_gateway', COUNT(*) FROM `iot-platform`.iot_gateway UNION ALL
 SELECT 'iot_data_record', COUNT(*) FROM `iot-platform`.iot_data_record UNION ALL
 SELECT 'iot_alarm', COUNT(*) FROM `iot-platform`.iot_alarm;
 ```

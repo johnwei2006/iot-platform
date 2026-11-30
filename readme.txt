@@ -33,18 +33,20 @@ IoT 平台（iot-platform）
 - 机构/角色/菜单按钮在 admin-service，用户在 auth-service，现统一持久化到
   MySQL localhost:3306 / iot-platform（本地默认 root/jwmhw5154，可用
   MYSQL_HOST/PORT/DB/USER/PASSWORD 覆盖）。
-- 表结构：sql/sys-management-mysql.sql，表为 sys_org / sys_role / sys_menu / sys_user；
+- 表结构基线：sql/sys-mysql.sql（系统管理库），表为 sys_org / sys_role / sys_menu /
+  sys_user / sys_product(_menu/_org) / sys_auth_event，含基础种子数据（机构/角色/菜单/用户/产品）；
   按钮仍存 sys_menu 中 type=BUTTON 的节点；菜单/角色/用户的集合字段用 JSON 列。
 - 历史数据：scripts/mongo-to-mysql 一次性迁移工具，从 admin_service 的
   orgs/roles/menus 与 auth_service 的 users 导入，保留原始 id 与 BCrypt 哈希，
   可重复执行（详见该目录 README.md）。
-- platform_java 的设备/数据记录/告警也已迁到 MySQL：sql/platform-mysql.sql 定义
-  iot_device / iot_data_record / iot_alarm；传感器读数仍写 TDengine，实时状态仍用 Redis。
+- 物联网表结构基线：sql/iot-mysql.sql（21 张 iot_* 表 + 区域/设备分类/传感器分类字典数据）。
+  网关主表 iot_gateway 只存创建/管理信息，0x06 上报（含最新值）在 iot_gateway_info，
+  配置在 iot_gateway_config；传感器读数仍写 TDengine，实时状态仍用 Redis。
 - admin-service / auth-service / platform_java 统一用 MyBatis-Plus（3.5.7）访问 MySQL；
   迁移工具同时导入上述七个集合/表，重复执行不新增记录。
-- 表结构版本管理：db/changelog 下的 Liquibase changelog 由三个 MySQL 服务启动时
-  自动执行（同一份 changelog，共享 DATABASECHANGELOG，不重复执行）；sql/*.sql
-  仅作人工参考，后续结构变更一律追加 changeset（详见 db/changelog/README.md）。
+- 表结构基线管理：项目已移除 Liquibase changelog（db/changelog 全部删除），
+  三个 MySQL 服务的 application.yml 均设置 liquibase.enabled=false；
+  新库初始化依次执行 sql/sys-mysql.sql 与 sql/iot-mysql.sql，后续结构变更直接修改这两个基线文件。
 - auth-service 的审计日志/SSO/refresh token 仍在 MongoDB；ProxyTcp（JPA + H2）不在本次迁移范围。
 
 构建环境（2026-11 迁移后）
