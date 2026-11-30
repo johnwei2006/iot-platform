@@ -16,13 +16,20 @@ if [[ ! -f "$ENV_RAW" ]]; then
   exit 1
 fi
 # Strip CR so a Windows-edited .env cannot leak '\r' into systemd environment values.
-# 占位符 <填写服务器IP> / <生成> 会被 bash 当作输入重定向，source 前必须先替换。
+# 占位符 <填写...> / <生成> 会被 bash 当作输入重定向，source 前必须先替换。
 ENV_FILE="$(mktemp)"
-trap 'rm -f "$ENV_FILE"' EXIT
+ENV_CHECK="$(mktemp)"
+trap 'rm -f "$ENV_FILE" "$ENV_CHECK"' EXIT
 ENV_SERVER_IP="$(grep -E '^SERVER_IP=' "$ENV_RAW" | tail -1 | cut -d= -f2- | sed 's/\r$//')"
+sed -e 's/\r$//' -e "s|<填写服务器IP>|$ENV_SERVER_IP|g" "$ENV_RAW" >"$ENV_CHECK"
+if grep -q '<填写' "$ENV_CHECK"; then
+  echo "there are unfilled '<填写...>' placeholders in $ENV_RAW" >&2
+  exit 1
+fi
 sed -e 's/\r$//' \
     -e "s|<填写服务器IP>|$ENV_SERVER_IP|g" \
-    -e 's|=<生成>|=|g' "$ENV_RAW" >"$ENV_FILE"
+    -e 's|=<生成>|=|g' \
+    -e 's/<填写[^>]*>/__FILL__/g' "$ENV_RAW" >"$ENV_FILE"
 
 set -a
 . "$ENV_FILE"
@@ -36,11 +43,6 @@ if [[ "$SERVER_IP" != *.* ]] || [[ "$SERVER_IP" == *'填写'* ]]; then
   echo "SERVER_IP is not set in $ENV_FILE" >&2
   exit 1
 fi
-if sed 's|<填写服务器IP>|<IP>|g' "$ENV_FILE" | grep -q '<填写'; then
-  echo "there are unfilled '<填写...>' placeholders in $ENV_FILE" >&2
-  exit 1
-fi
-
 gen_hex() { openssl rand -hex 32; }
 gen_pass() { openssl rand -hex 16; }
 gen_token() { openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-10; }
@@ -86,7 +88,7 @@ wait_port() {
 }
 
 id -u iot >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin iot
-mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp,gatewaymock,web/dist,secrets,backups}
+mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp/data,gatewaymock,web/dist,secrets,backups}
 chmod 700 "$ROOT/secrets"
 
 LOG_PATH="${LOG_PATH:-/opt/iot-platform/log}"
@@ -101,6 +103,35 @@ echo "[install] environment"
 sed "s|<填写服务器IP>|$SERVER_IP|g" "$ENV_FILE" >"$ROOT/deploy.env"
 chmod 600 "$ROOT/deploy.env"
 chown iot:iot "$ROOT/deploy.env"
+
+if [[ "${INIT_DB:-0}" == "1" ]]; then
+  echo "[install] initialize database baseline"
+  if [[ ! -f "$REPO_DIR/sql/sys-mysql.sql" || ! -f "$REPO_DIR/sql/iot-mysql.sql" ]]; then
+    echo "baseline SQL missing in bundle; expected sql/sys-mysql.sql and sql/iot-mysql.sql" >&2
+    exit 1
+  fi
+  read -r -a MYSQL_CMD <<<"${MYSQL_CLI:-mysql}"
+  CLI_BIN="${MYSQL_CMD[0]##*/}"
+  if [[ "$CLI_BIN" == "mysql" || "$CLI_BIN" == "mariadb" ]]; then
+    # 目标机 MySQL 跑在 Docker 里，宿主机未必有 mysql 客户端；自动复用容器内的客户端。
+    if ! command -v "$CLI_BIN" >/dev/null 2>&1 && command -v docker >/dev/null 2>&1; then
+      MYSQL_CONTAINER="$(docker ps --format '{{.Names}}' | grep -i mysql | head -1 || true)"
+      if [[ -n "$MYSQL_CONTAINER" ]]; then
+        echo "  using mysql client in container: $MYSQL_CONTAINER"
+        MYSQL_CMD=(docker exec -e "MYSQL_PWD=${MYSQL_PASSWORD:-}" -i "$MYSQL_CONTAINER" mysql)
+        MYSQL_ARGS=(-u "${MYSQL_USER:-root}")
+      else
+        MYSQL_ARGS=(-h "${MYSQL_HOST:-127.0.0.1}" -P "${MYSQL_PORT:-3306}" -u "${MYSQL_USER:-root}")
+      fi
+    else
+      MYSQL_ARGS=(-h "${MYSQL_HOST:-127.0.0.1}" -P "${MYSQL_PORT:-3306}" -u "${MYSQL_USER:-root}")
+    fi
+  else
+    MYSQL_ARGS=(-u "${MYSQL_USER:-root}")
+  fi
+  MYSQL_PWD="${MYSQL_PASSWORD:-}" "${MYSQL_CMD[@]}" "${MYSQL_ARGS[@]}" <"$REPO_DIR/sql/sys-mysql.sql"
+  MYSQL_PWD="${MYSQL_PASSWORD:-}" "${MYSQL_CMD[@]}" "${MYSQL_ARGS[@]}" <"$REPO_DIR/sql/iot-mysql.sql"
+fi
 
 echo "[install] artifacts"
 copy_jar auth-service  "$ROOT/auth-service/auth-service.jar"
@@ -192,22 +223,22 @@ fi
 echo "[install] start services in dependency order"
 # 用 restart 而非 start：重复安装时强制重载新 env/jar（start 对已运行服务是空操作）
 systemctl restart auth-service
-wait_port "${AUTH_PORT:-8085}" auth-service
+wait_port "${AUTH_PORT:-9000}" auth-service
 systemctl restart admin-service
-wait_port "${ADMIN_PORT:-8086}" admin-service
+wait_port "${ADMIN_PORT:-9001}" admin-service
 systemctl restart platform-java
-wait_port 8081 platform-java
+wait_port "${PLATFORM_PORT:-9002}" platform-java
 systemctl restart proxytcp
-wait_port 50001 proxytcp
+wait_port "${PROXY_TCP_PORT:-50001}" proxytcp
 systemctl restart gatewaymock
 sleep 3
 systemctl is-active auth-service admin-service platform-java proxytcp gatewaymock
 
 echo
 echo "[install] done"
-echo "  UI:            http://$SERVER_IP:8080/"
-echo "  auth:          http://$SERVER_IP:8080/api/auth/login"
-echo "  admin:         http://$SERVER_IP:8080/admin-api/menus/tree"
-echo "  platform data: http://$SERVER_IP:8080/api/devices"
-echo "  gateway TCP:   $SERVER_IP:50001"
+echo "  UI:            http://$SERVER_IP:${WEB_PORT:-18080}/"
+echo "  auth:          http://$SERVER_IP:${WEB_PORT:-18080}/api/auth/login"
+echo "  admin:         http://$SERVER_IP:${WEB_PORT:-18080}/admin-api/menus/tree"
+echo "  platform data: http://$SERVER_IP:${WEB_PORT:-18080}/api/devices"
+echo "  gateway TCP:   $SERVER_IP:${PROXY_TCP_PORT:-50001}"
 echo "  logs:          journalctl -u gatewaymock -f"

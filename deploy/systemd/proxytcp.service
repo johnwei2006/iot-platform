@@ -1,5 +1,5 @@
 [Unit]
-Description=IoT Platform ProxyTcp (TCP 50001 / REST 8010)
+Description=IoT Platform ProxyTcp (TCP 50001 / REST 8010, H2 file store)
 After=network-online.target
 Wants=network-online.target
 
@@ -12,7 +12,7 @@ WorkingDirectory=/opt/iot-platform/proxytcp
 Environment=LOG_APP=proxytcp
 EnvironmentFile=/opt/iot-platform/deploy.env
 EnvironmentFile=/opt/iot-platform/secrets.env
-ExecStart=/usr/bin/java -jar /opt/iot-platform/proxytcp/proxytcp.jar
+ExecStart=/usr/bin/java -jar /opt/iot-platform/proxytcp/proxytcp.jar --dbtype=h2 --spring.profiles.active=h2
 Restart=always
 RestartSec=5
 TimeoutStopSec=20

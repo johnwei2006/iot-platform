@@ -11,6 +11,10 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${1:-$REPO_DIR/deploy/dist}"
+ENV_FILE="${2:-$REPO_DIR/deploy/.env}"
+if [[ ! -f "$ENV_FILE" ]]; then
+  ENV_FILE="$REPO_DIR/deploy/.env.prod"
+fi
 STAGE="$OUT_DIR/iot-platform-bundle"
 MODULES="auth-service admin-service platform_java ProxyTcp GatewayMock"
 
@@ -30,12 +34,14 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/deploy"
 
 cp "$REPO_DIR/deploy/install.sh" "$REPO_DIR/deploy/README.md" "$STAGE/deploy/"
-if [[ -f "$REPO_DIR/deploy/.env.prod" ]]; then
-  cp "$REPO_DIR/deploy/.env.prod" "$STAGE/deploy/.env"
+if [[ -f "$ENV_FILE" ]]; then
+  cp "$ENV_FILE" "$STAGE/deploy/.env"
 else
-  echo "warning: deploy/.env.prod missing; copy your env as bundle deploy/.env manually" >&2
+  echo "warning: env file missing; copy your env as bundle deploy/.env manually" >&2
 fi
 cp -r "$REPO_DIR/deploy/systemd" "$REPO_DIR/deploy/nginx" "$STAGE/deploy/"
+# 新服务器使用 sql/sys-mysql.sql + sql/iot-mysql.sql 建立空库基线，必须随包上传。
+cp -r "$REPO_DIR/sql" "$STAGE/sql"
 # 本机可能是 CRLF 换行，统一转 LF，避免服务器上 shebang/systemd/nginx 解析失败
 find "$STAGE/deploy" -type f -exec sed -i 's/\r$//' {} +
 

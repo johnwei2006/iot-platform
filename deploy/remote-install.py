@@ -22,6 +22,19 @@ def log(msg: str) -> None:
     print(f"[remote-install {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def read_env_value(path: str, key: str, default: str = "") -> str:
+    """Read one simple KEY=VALUE entry without executing/expanding the env file."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith(f"{key}="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return default
+
+
 def connect(host: str, user: str, password: str) -> paramiko.SSHClient:
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -97,21 +110,17 @@ def main() -> int:
         else:
             log(f"skip upload, using existing {remote_bundle}")
 
-        rc = run(client, "java -version 2>&1 | head -1; command -v nginx; command -v openssl", 60)
+        java_bin = read_env_value(args.env, "JAVA_BIN", "/usr/bin/java")
+        rc = run(client, f"{java_bin} -version 2>&1 | head -1; command -v nginx; command -v openssl", 60)
         if rc != 0:
             log("environment check failed")
             return rc
 
         bundle_dir = f"{args.remote_dir}/iot-platform-bundle"
-        rc = run(client,
-                 "command -v java || { "
-                 "if command -v apt-get >/dev/null 2>&1; then apt-get update -qq && apt-get install -y openjdk-17-jre-headless; "
-                 "elif yum list java-17-openjdk-headless >/dev/null 2>&1; then yum install -y java-17-openjdk-headless; "
-                 "else curl -fsSL -o /tmp/corretto17.tar.gz https://corretto.aws/downloads/latest/amazon-corretto-17-x64-linux-jdk.tar.gz "
-                 "&& mkdir -p /opt/jdk17 && tar -xzf /tmp/corretto17.tar.gz -C /opt/jdk17 --strip-components=1 "
-                 "&& ln -sf /opt/jdk17/bin/java /usr/bin/java && java -version; fi; }", 900)
+        # 目标服务器已自带 JDK17；只校验 env 中指定的路径，不再自动安装/替换系统 Java。
+        rc = run(client, f"test -x {java_bin} || {{ echo 'JAVA_BIN not found: {java_bin}' >&2; exit 1; }}", 60)
         if rc != 0:
-            log("failed to ensure JDK 17 on server")
+            log("failed to find configured JDK 17 on server")
             return rc
 
         rc = run(client, f"cd {args.remote_dir} && rm -rf iot-platform-bundle && tar -xzf {name}", 300)
@@ -125,7 +134,7 @@ def main() -> int:
             return rc
 
         run(client, "systemctl is-active auth-service admin-service platform-java proxytcp gatewaymock", 60)
-        run(client, "ss -lntp | grep -E ':(80|8081|8083|8084|8010|50001)\\b' || true", 60)
+        run(client, "ss -lntp | grep -E ':(18080|9000|9001|9002|8010|50001)\\b' || true", 60)
         log("all done")
         return 0
     finally:
