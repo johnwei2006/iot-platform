@@ -37,7 +37,7 @@ spring:
       timeout: ${REDIS_TIMEOUT:2000}
   rabbitmq:
     host: ${RABBITMQ_HOST:47.104.160.158}
-    port: ${RABBITMQ_PORT:45677}
+    port: ${RABBITMQ_PORT:35677}
     username: ${RABBITMQ_USERNAME:kebai}
     password: ${RABBITMQ_PASSWORD:Caipos010}
     # 与 ProxyTcp 统一到 /iot_host（dtm 已合并进平台，不再有跨服务中转）

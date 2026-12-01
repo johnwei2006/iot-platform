@@ -27,7 +27,7 @@ gateway:
     # 上行 token 校验总开关：默认 true（生产必须开启）。
     # 关闭后所有上行报文跳过 token/会话/IP 校验，直接放行，仅用于本地联调；
     # 可通过环境变量 GATEWAY_AUTH_TOKEN_CHECK_ENABLED=false 关闭。
-    token-check-enabled: ${GATEWAY_AUTH_TOKEN_CHECK_ENABLED:true}
+    token-check-enabled: ${GATEWAY_AUTH_TOKEN_CHECK_ENABLED:false}
     # 测试用万能 token：10 字符 ASCII 或 20 位十六进制；留空即关闭（默认关闭）。
     # 该 token 绕过密钥认证/会话/IP 校验，仅限联调测试；
     # 需要时通过环境变量 GATEWAY_AUTH_MASTER_TOKEN 注入，生产环境严禁设置！
@@ -48,17 +48,17 @@ onlineCheckJudgeMinutes: 3
 judgeSendFailedAferMinutes: 10
 
 # ===== RabbitMQ 连接参数（供上面 ${} 引用） =====
-mq_server_vhost: ${MQ_VHOST:/iot_host}
-mq_server_url: kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn
-mq_server_port: 5673
-mq_server_user: admin
-mq_server_password: admin
+#mq_server_vhost: ${MQ_VHOST:/iot_host}
+#mq_server_url: kebaimaster1.chinanorth2.cloudapp.chinacloudapi.cn
+#mq_server_port: 5673
+#mq_server_user: admin
+#mq_server_password: admin
 
-#mq_server_vhost: /caipos_mqtt
-#mq_server_url: 47.104.160.158
-#mq_server_port: 35677
-#mq_server_user: kebai
-#mq_server_password: Caipos010
+mq_server_vhost: ${MQ_VHOST:/iot_host}
+mq_server_url: 47.104.160.158
+mq_server_port: 35677
+mq_server_user: kebai
+mq_server_password: Caipos010
 
 # ===== MongoDB 备选 uri（按需取消注释切换） =====
 # spring.data.mongodb.uri=mongodb://40.73.2.172:27017/proxy
