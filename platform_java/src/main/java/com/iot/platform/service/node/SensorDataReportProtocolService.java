@@ -3,6 +3,8 @@ package com.iot.platform.service.node;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.config.TdEngineProperties;
+import com.iot.platform.model.Node;
+import com.iot.platform.model.Sensor;
 import com.iot.platform.model.SensorMetadata;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.mq.UplinkMessage;
@@ -54,10 +56,7 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
     @Override
     public ProcessResult process(UplinkMessage message) {
         JsonNode decoded = message.getServiceDataDecoded();
-        if (decoded == null || !decoded.isObject()) {
-            return ProcessResult.success(0, 1);
-        }
-        JsonNode sensors = decoded.get("sensors");
+        JsonNode sensors = decoded == null || !decoded.isObject() ? null : decoded.get("sensors");
         if (sensors == null || !sensors.isArray()) {
             log.warn("sensor data report without sensors array: deviceId={} serviceType={}",
                     message.getDeviceId(), message.getServiceType());
@@ -75,51 +74,39 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         int skipped = 0;
         int fallbackCount = 0;
         for (JsonNode sensor : sensors) {
-            if (sensor == null || !sensor.isObject()) {
+            if (!isValidSensor(sensor)) {
                 skipped++;
                 continue;
             }
-            int channel = sensor.path("channel").asInt(-1);
-            if (channel < 0 || sensor.path("channelResult").asInt(0) != 0) {
-                skipped++;
-                continue;
-            }
-            double sensorValue = sensor.path("sensorValue").asDouble(Double.NaN);
-            if (Double.isNaN(sensorValue) || Double.isInfinite(sensorValue)) {
-                skipped++;
-                continue;
-            }
-            SensorMetadata meta = registry.lookup(stationcode, nodecode, channel);
-            if (meta == null) {
-                meta = resolveFromDatabase(stationcode, nodecode, channel);
-            }
+            int channel = sensor.path("channel").asInt();
+            SensorMetadata meta = resolveMetadata(stationcode, nodecode, channel);
             if (meta.isFallback()) {
                 fallbackCount++;
             }
+            double sensorValue = sensor.path("sensorValue").asDouble();
             readings.add(new SensorReading(ts, meta.getSensorType(), stationcode, nodecode,
                     meta.getSensorCode(), properties.unitFor(meta.getSensorType()), sensorValue));
         }
 
-        int written = 0;
-        if (!readings.isEmpty()) {
-            try {
-                written = writer == null ? 0 : writer.write(readings);
-            } catch (Exception e) {
-                log.warn("sensor reading writer threw exception: deviceId={} count={} reason={}",
-                        stationcode, readings.size(), e.getMessage());
-            }
+        if (!readings.isEmpty() && writer != null) {
+            writer.write(readings);
         }
         if (fallbackCount > 0) {
             log.warn("sensor metadata missing, fallback to channel: deviceId={} nodecode={} count={}",
                     stationcode, nodecode, fallbackCount);
         }
-        if (readings.size() != written) {
-            log.warn("TDengine write incomplete: deviceId={} serviceType={} expected={} written={}",
-                    stationcode, message.getServiceType(), readings.size(), written);
-        }
         log.debug("sensor data converted: deviceId={} nodecode={} readings={} skipped={} ts={}",
                 stationcode, nodecode, readings.size(), skipped, ts);
         return ProcessResult.success(readings.size(), skipped);
+    }
+
+    private static boolean isValidSensor(JsonNode sensor) {
+        if (sensor == null || !sensor.isObject() || sensor.path("channel").asInt(-1) < 0
+                || sensor.path("channelResult").asInt(0) != 0) {
+            return false;
+        }
+        double value = sensor.path("sensorValue").asDouble(Double.NaN);
+        return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 
     private long fallbackMillis(UplinkMessage message) {
@@ -127,33 +114,41 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         return ts > 0 ? ts : System.currentTimeMillis();
     }
 
-    private SensorMetadata resolveFromDatabase(String stationcode, String nodecode, int channel) {
-        String sensorCode = null;
-        String sensorType = null;
+    private SensorMetadata resolveMetadata(String stationcode, String nodecode, int channel) {
+        SensorMetadata metadata = registry.lookup(stationcode, nodecode, channel);
+        if (metadata != null) {
+            return metadata;
+        }
+        SensorMetadata fromDb = lookupDatabase(stationcode, nodecode, channel);
+        if (fromDb != null) {
+            registry.register(stationcode, nodecode, channel,
+                    fromDb.getSensorCode(), fromDb.getSensorType());
+            return registry.lookup(stationcode, nodecode, channel);
+        }
+        return registry.resolve(stationcode, nodecode, channel);
+    }
+
+    private SensorMetadata lookupDatabase(String stationcode, String nodecode, int channel) {
+        if (sensorRepository == null || nodeRepository == null
+                || nodecode == null || nodecode.isEmpty()) {
+            return null;
+        }
         try {
-            if (sensorRepository != null && nodeRepository != null && nodecode != null && !nodecode.isEmpty()) {
-                com.iot.platform.model.Node node = nodeRepository.findByNodeCode(nodecode).orElse(null);
-                if (node != null && node.getGatewayCode() != null
-                        && node.getGatewayCode().equals(stationcode)) {
-                    for (com.iot.platform.model.Sensor s : sensorRepository.findByNodeCode(nodecode)) {
-                        if (String.valueOf(channel).equals(s.getChannel())) {
-                            sensorCode = s.getSensorCode();
-                            sensorType = s.getSensorClassType();
-                            break;
-                        }
-                    }
+            Node node = nodeRepository.findByNodeCode(nodecode).orElse(null);
+            if (node == null || !stationcode.equals(node.getGatewayCode())) {
+                return null;
+            }
+            for (Sensor sensor : sensorRepository.findByNodeCode(nodecode)) {
+                if (String.valueOf(channel).equals(sensor.getChannel())) {
+                    return new SensorMetadata(stationcode, nodecode, channel,
+                            sensor.getSensorCode(), sensor.getSensorClassType(), false);
                 }
             }
         } catch (Exception e) {
             log.warn("sensor metadata db lookup failed: station={} node={} channel={} reason={}",
                     stationcode, nodecode, channel, e.getMessage());
         }
-        if (sensorCode == null || sensorCode.isEmpty()) {
-            sensorCode = "CH" + channel;
-            sensorType = "";
-        }
-        registry.register(stationcode, nodecode, channel, sensorCode, sensorType);
-        return registry.lookup(stationcode, nodecode, channel);
+        return null;
     }
 
     static long resolveTimestamp(JsonNode collectTime, long fallbackMillis) {

@@ -30,10 +30,10 @@
 | POST | `/api/auth/login` | 兼容代理：转发到 auth-service 登录（白名单） |
 | POST | `/api/auth/refresh` | 兼容代理：转发到 auth-service 刷新令牌（白名单） |
 | POST | `/api/auth/logout` | 兼容代理：转发到 auth-service 登出（白名单） |
-| GET | `/api/devices` | 设备列表 |
+| GET | `/api/gateway` | 网关列表 |
 | GET | `/api/devices/realtime` | 实时状态列表（TTL 内在线的设备） |
 | GET | `/api/devices/realtime/{deviceId}` | 单设备实时状态，无 key 返回业务码 404 |
-| GET/PUT/DELETE | `/api/devices/{id}` | 设备详情/更新/删除 |
+| GET/PUT/DELETE | `/api/gateway/{id}` | 网关详情/更新/删除 |
 | POST | `/api/devices/{id}/downlink` | 下发下行指令 |
 | GET | `/api/data?deviceId=` | 设备数据查询 |
 | GET | `/api/data/latest?deviceId=` | 最新数据 |
@@ -81,6 +81,27 @@
 
 下行处理链集中在 `service/downlink/` 包。`DownlinkController` 通过 `ProtocolDownlinkServiceRegistry` 找到对应的 `*ProtocolService`，调用其 `process(DownlinkMessage)` 并把 `ProcessResult` 放入响应 `data`；协议 service 内部再调用 `DownlinkService.send()`；编码、发布与失败处理仍在既有下行管线中。
 
+### 网关配置与任务入口
+
+`controller/GatewayConfigController`（`/api/gateway-config`）承载配置记录、14 个下行配置协议和本地任务管理；`GatewayManageController` 只保留节点、上报、信息、命令日志和重启。所有发送端点复用 `GatewayConfigDownlinkService`，保留命令日志与 `requestId` 幂等。配置记录用 `GET/POST /configs`，任务 CRUD 用 `GET/POST /tasks` 与 `DELETE /tasks/{id}`。
+
+| 路径 | 协议 | serviceType |
+| --- | --- | --- |
+| `POST /query` | GATEWAY_CONFIG_QUERY | 7 |
+| `POST /radio` | GATEWAY_CONFIG | 9 |
+| `POST /node/query` | GATEWAY_CONFIG_NODE_QUERY | 11 |
+| `POST /node` | GATEWAY_CONFIG_NODE | 13 |
+| `POST /sensor/query` | GATEWAY_CONFIG_SENSOR_QUERY | 15 |
+| `POST /sensor` | GATEWAY_CONFIG_SENSOR | 17 |
+| `POST /device/query` | GATEWAY_CONFIG_DEVICE_QUERY | 19 |
+| `POST /device` | GATEWAY_CONFIG_DEVICE | 21 |
+| `POST /sensor-data-upload-notice` | GATEWAY_SENSOR_DATA_UPLOAD_NOTICE | 23 |
+| `POST /device-control` | GATEWAY_DEVICE_CONTROL | 25 |
+| `POST /device-control/batch` | GATEWAY_DEVICE_CONTROL_BATCH | 27 |
+| `POST /task/query` | GATEWAY_CONFIG_TASK_QUERY | 33 |
+| `POST /task` | GATEWAY_CONFIG_TASK | 35 |
+| `POST /tasks/deploy` | GATEWAY_CONFIG_TASK_LIST | 37 |
+
 ## 构建与运行
 
 ```bash
@@ -104,7 +125,7 @@ mvn spring-boot:run
 | `0X06`(6) | GATEWAY_INFO_REPORT | `GatewayInfoReportProtocolService` | 快照 + `iot_gateway_info` 历史 + 命令反馈 |
 | `0X08`(8) | GATEWAY_CONFIG_REPORT | `GatewayConfigReportProtocolService` | 确认待下发配置并记录快照 |
 | `0X10`(16) | GATEWAY_CONFIG_SENSOR_REPORT | `SensorConfigReportProtocolService` | 登记 `(stationcode, nodecode, channel) -> (sensorCode, sensorType)` |
-| `0X18`(24) | GATEWAY_SENSOR_DATA_REPORT | `SensorDataReportProtocolService` | 生成多通道读数并写入 TDengine |
+| `0X18`(24) | GATEWAY_SENSOR_DATA_REPORT | `SensorDataReportProtocolService` | 按注册表/数据库补全元数据，生成多通道读数并写入 TDengine；未命中仅临时兜底，不缓存 |
 | `0X1A`(26) | GATEWAY_DEVICE_CONTROL_RESPONSE | `DeviceControlResponseProtocolService` | 迁移控制记录状态 |
 | `0X26`(38) | GATEWAY_CONFIG_TASK_LIST_RESPONSE | `TaskListResponseProtocolService` | 回写网关任务部署状态 |
 | 其他 | — | 对应 `*ProtocolService` | 快照/命令反馈，或空报文协议只记录日志 |

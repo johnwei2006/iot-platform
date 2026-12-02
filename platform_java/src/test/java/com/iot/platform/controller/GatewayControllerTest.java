@@ -44,13 +44,13 @@ public class GatewayControllerTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any())).thenReturn(null);
         when(deviceService.listByCriteria(null)).thenReturn(Collections.emptyList());
-        mvc.perform(get("/api/devices")).andExpect(status().isOk());
+        mvc.perform(get("/api/gateway")).andExpect(status().isOk());
     }
 
     @Test
     public void getMissingReturnsNotFoundBody() throws Exception {
         when(deviceService.get("missing")).thenReturn(java.util.Optional.empty());
-        mvc.perform(get("/api/devices/missing"))
+        mvc.perform(get("/api/gateway/missing"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(404));
     }

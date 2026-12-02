@@ -1,6 +1,7 @@
 package com.iot.platform.service.gateway;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.constant.GatewayProtocolConstants;
 import com.iot.platform.mq.DownlinkMessage;
 import com.iot.platform.model.GatewayCommandLog;
@@ -38,7 +39,8 @@ public class GatewayConfigDownlinkService {
         if (gatewayCode == null || gatewayCode.isEmpty()) {
             throw new IllegalArgumentException("gatewayCode 不能为空");
         }
-        if (decoded == null || decoded.isEmpty()) {
+        ServiceType type = ServiceType.of(serviceType);
+        if (decoded == null || (decoded.isEmpty() && (type == null || !type.isEmpty()))) {
             throw new IllegalArgumentException("serviceDataDecoded 不能为空");
         }
         if (requestId != null && !requestId.isEmpty()) {

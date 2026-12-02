@@ -138,11 +138,11 @@ export function listGatewayInfoHistory(params: { gatewayCode?: string; page?: nu
 }
 
 export function listGatewayConfigs(params: { gatewayCode?: string; limit?: number }) {
-  return request<GatewayConfigRecord[]>({ url: '/api/gateway-manage/configs', method: 'GET', params });
+  return request<GatewayConfigRecord[]>({ url: '/api/gateway-config/configs', method: 'GET', params });
 }
 
 export function saveGatewayConfig(data: Record<string, unknown>) {
-  return request<GatewayConfigRecord>({ url: '/api/gateway-manage/configs', method: 'POST', data });
+  return request<GatewayConfigRecord>({ url: '/api/gateway-config/configs', method: 'POST', data });
 }
 
 export function getGatewayInfo(gatewayCode: string) {
@@ -166,7 +166,7 @@ export function listGatewayNodes(gatewayCode: string) {
 }
 
 function sendConfig(path: string, data: Record<string, unknown>): Promise<ApiResponse<GatewayCommandRecord>> {
-  return request<GatewayCommandRecord>({ url: `/api/gateway-manage/config/${path}`, method: 'POST', data });
+  return request<GatewayCommandRecord>({ url: `/api/gateway-config/${path}`, method: 'POST', data });
 }
 
 export const configRadio = (data: Record<string, unknown>) => sendConfig('radio', data);
@@ -179,17 +179,17 @@ export function rebootGateway(data: Record<string, unknown>) {
 }
 
 export function listGatewayTasks(gatewayCode?: string) {
-  return request<GatewayTaskEntity[]>({ url: '/api/gateway-manage/tasks', method: 'GET', params: { gatewayCode } });
+  return request<GatewayTaskEntity[]>({ url: '/api/gateway-config/tasks', method: 'GET', params: { gatewayCode } });
 }
 
 export function saveGatewayTask(data: GatewayTaskEntity) {
-  return request<GatewayTaskEntity>({ url: '/api/gateway-manage/tasks', method: 'POST', data });
+  return request<GatewayTaskEntity>({ url: '/api/gateway-config/tasks', method: 'POST', data });
 }
 
 export function deleteGatewayTask(id: string) {
-  return request<boolean>({ url: `/api/gateway-manage/tasks/${encodeURIComponent(id)}`, method: 'DELETE' });
+  return request<boolean>({ url: `/api/gateway-config/tasks/${encodeURIComponent(id)}`, method: 'DELETE' });
 }
 
 export function deployGatewayTasks(data: Record<string, unknown>) {
-  return request<GatewayCommandRecord>({ url: '/api/gateway-manage/tasks/deploy', method: 'POST', data });
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/tasks/deploy', method: 'POST', data });
 }

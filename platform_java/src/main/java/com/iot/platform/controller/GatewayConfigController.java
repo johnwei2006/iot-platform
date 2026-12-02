@@ -1,0 +1,185 @@
+package com.iot.platform.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.iot.platform.codec.protocol.ServiceType;
+import com.iot.platform.common.ApiResponse;
+import com.iot.platform.model.GatewayCommandLog;
+import com.iot.platform.model.GatewayTask;
+import com.iot.platform.service.gateway.GatewayConfigDownlinkService;
+import com.iot.platform.service.gateway.GatewayConfigService;
+import com.iot.platform.service.gateway.GatewayTaskService;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 网关配置与任务入口：配置记录、14 个下行配置协议、本地任务管理。 */
+@RestController
+@RequestMapping("/api/gateway-config")
+public class GatewayConfigController {
+
+    private final GatewayConfigService configService;
+    private final GatewayConfigDownlinkService downlinkService;
+    private final GatewayTaskService taskService;
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    public GatewayConfigController(GatewayConfigService configService,
+                                   GatewayConfigDownlinkService downlinkService,
+                                   GatewayTaskService taskService) {
+        this.configService = configService;
+        this.downlinkService = downlinkService;
+        this.taskService = taskService;
+    }
+
+    @GetMapping("/configs")
+    public ApiResponse<?> configs(@RequestParam(required = false) String gatewayCode,
+                                  @RequestParam(defaultValue = "100") int limit) {
+        return ApiResponse.success(configService.list(gatewayCode, limit));
+    }
+
+    /** 保存待下发配置（每个网关最多一条未下发或下发失败记录）。 */
+    @PostMapping("/configs")
+    public ApiResponse<?> saveConfig(@RequestBody Map<String, Object> body) {
+        String gatewayCode = str(body, "gatewayCode");
+        Map<String, Object> decoded = new LinkedHashMap<>(body);
+        decoded.remove("gatewayCode");
+        return ApiResponse.success(configService.savePending(gatewayCode, decoded));
+    }
+
+    @PostMapping("/query")
+    public ApiResponse<?> queryConfig(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_QUERY, "CONFIG_QUERY");
+    }
+
+    @PostMapping("/radio")
+    public ApiResponse<?> configRadio(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG, "RADIO");
+    }
+
+    @PostMapping("/node/query")
+    public ApiResponse<?> queryNode(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_NODE_QUERY, "NODE_QUERY");
+    }
+
+    @PostMapping("/node")
+    public ApiResponse<?> configNode(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_NODE, "NODE");
+    }
+
+    @PostMapping("/sensor/query")
+    public ApiResponse<?> querySensor(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_SENSOR_QUERY, "SENSOR_QUERY");
+    }
+
+    @PostMapping("/sensor")
+    public ApiResponse<?> configSensor(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_SENSOR, "SENSOR");
+    }
+
+    @PostMapping("/device/query")
+    public ApiResponse<?> queryDevice(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_DEVICE_QUERY, "DEVICE_QUERY");
+    }
+
+    @PostMapping("/device")
+    public ApiResponse<?> configDevice(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_DEVICE, "DEVICE");
+    }
+
+    @PostMapping("/sensor-data-upload-notice")
+    public ApiResponse<?> sensorDataUploadNotice(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_SENSOR_DATA_UPLOAD_NOTICE, "SENSOR_UPLOAD_NOTICE");
+    }
+
+    @PostMapping("/device-control")
+    public ApiResponse<?> deviceControl(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_DEVICE_CONTROL, "DEVICE_CONTROL");
+    }
+
+    @PostMapping("/device-control/batch")
+    public ApiResponse<?> deviceControlBatch(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_DEVICE_CONTROL_BATCH, "DEVICE_CONTROL_BATCH");
+    }
+
+    @PostMapping("/task/query")
+    public ApiResponse<?> queryTask(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_TASK_QUERY, "TASK_QUERY");
+    }
+
+    @PostMapping("/task")
+    public ApiResponse<?> configTask(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_CONFIG_TASK, "TASK");
+    }
+
+    @GetMapping("/tasks")
+    public ApiResponse<?> tasks(@RequestParam(required = false) String gatewayCode) {
+        return ApiResponse.success(taskService.list(gatewayCode));
+    }
+
+    @PostMapping("/tasks")
+    public ApiResponse<?> saveTask(@RequestBody Map<String, Object> body) {
+        GatewayTask task = mapper.convertValue(body, GatewayTask.class);
+        return ApiResponse.success(taskService.save(task));
+    }
+
+    @DeleteMapping("/tasks/{id}")
+    public ApiResponse<?> deleteTask(@PathVariable String id) {
+        taskService.delete(id);
+        return ApiResponse.success(true);
+    }
+
+    @PostMapping("/tasks/deploy")
+    public ApiResponse<?> deployTasks(@RequestBody Map<String, Object> body) {
+        String gatewayCode = str(body, "gatewayCode");
+        List<GatewayTask> tasks = taskService.list(gatewayCode);
+        Map<String, Object> payload = taskService.buildTaskListPayload(tasks);
+        GatewayCommandLog record = downlinkService.send(gatewayCode, str(body, "deviceId"),
+                ServiceType.GATEWAY_CONFIG_TASK_LIST.getCode(), "TASK", payload,
+                str(body, "requestId"), str(body, "createdBy"));
+        return ApiResponse.success(record);
+    }
+
+    private ApiResponse<?> send(Map<String, Object> body, ServiceType serviceType, String commandType) {
+        String gatewayCode = str(body, "gatewayCode");
+        Object decoded = body.get("serviceDataDecoded");
+        Map<String, Object> payload;
+        if (decoded == null) {
+            if (!serviceType.isEmpty()) {
+                return ApiResponse.fail(400, "serviceDataDecoded 必须是 JSON 对象");
+            }
+            payload = Collections.emptyMap();
+        } else if (decoded instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> casted = (Map<String, Object>) decoded;
+            payload = casted;
+        } else {
+            return ApiResponse.fail(400, "serviceDataDecoded 必须是 JSON 对象");
+        }
+
+        boolean radioConfig = serviceType == ServiceType.GATEWAY_CONFIG;
+        if (radioConfig) {
+            configService.savePending(gatewayCode, payload);
+        }
+        GatewayCommandLog record = downlinkService.send(gatewayCode, str(body, "deviceId"),
+                serviceType.getCode(), commandType, payload,
+                str(body, "requestId"), str(body, "createdBy"));
+        if (radioConfig) {
+            configService.markSent(gatewayCode);
+        }
+        return ApiResponse.success(record);
+    }
+
+    private String str(Map<String, Object> body, String key) {
+        Object v = body.get(key);
+        return v == null ? null : v.toString();
+    }
+}

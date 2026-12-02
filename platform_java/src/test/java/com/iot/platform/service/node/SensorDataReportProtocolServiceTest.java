@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.LongNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.iot.platform.config.TdEngineProperties;
+import com.iot.platform.model.Node;
+import com.iot.platform.model.Sensor;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.mq.UplinkMessage;
+import com.iot.platform.repository.node.NodeRepository;
+import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
 import com.iot.platform.timeseries.SensorReadingWriter;
@@ -15,12 +19,14 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,6 +90,7 @@ public class SensorDataReportProtocolServiceTest {
         assertEquals("", fallback.getSensortype());
         assertEquals("", fallback.getUnit());
         assertEquals(42.0, fallback.getSenval(), 0.0001);
+        assertEquals(1, registry.size());
     }
 
     @Test
@@ -140,8 +147,8 @@ public class SensorDataReportProtocolServiceTest {
     }
 
     @Test
-    public void writerFailureDoesNotFailConversion() throws Exception {
-        doThrow(new RuntimeException("tdengine down")).when(writer).write(any());
+    public void writerReturningZeroDoesNotFailConversion() throws Exception {
+        doReturn(0).when(writer).write(any());
         UplinkMessage up = message(
                 "{\"nodeId\":\"NODE1\",\"sensors\":[{\"channel\":1,"
                         + "\"channelResult\":0,\"sensorValue\":1}]}");
@@ -150,6 +157,34 @@ public class SensorDataReportProtocolServiceTest {
 
         assertEquals(ProcessResult.STATUS_OK, result.getStatus());
         assertEquals(1, result.getProcessed());
+    }
+
+    @Test
+    public void resolvesMetadataFromDatabaseWhenRegistryMisses() throws Exception {
+        SensorMetadataRegistry emptyRegistry = new SensorMetadataRegistry();
+        NodeRepository nodeRepository = mock(NodeRepository.class);
+        SensorRepository sensorRepository = mock(SensorRepository.class);
+        Node node = new Node();
+        node.setNodeCode("NODE1");
+        node.setGatewayCode("GW1");
+        when(nodeRepository.findByNodeCode("NODE1")).thenReturn(Optional.of(node));
+        Sensor sensor = new Sensor();
+        sensor.setChannel("1");
+        sensor.setSensorCode("DB_TEMP");
+        sensor.setSensorClassType("2");
+        when(sensorRepository.findByNodeCode("NODE1")).thenReturn(Collections.singletonList(sensor));
+        properties.getUnitBySensorType().put("2", "K");
+        service = new SensorDataReportProtocolService(
+                emptyRegistry, properties, writer, sensorRepository, nodeRepository);
+
+        service.process(message("{\"nodeId\":\"NODE1\",\"sensors\":[{\"channel\":1,"
+                + "\"channelResult\":0,\"sensorValue\":1}]}"));
+
+        SensorReading reading = capturedReadings().get(0);
+        assertEquals("DB_TEMP", reading.getSensorcode());
+        assertEquals("2", reading.getSensortype());
+        assertEquals("K", reading.getUnit());
+        assertEquals(1, emptyRegistry.size());
     }
 
     @SuppressWarnings("unchecked")

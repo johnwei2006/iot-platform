@@ -23,11 +23,11 @@ import java.util.Map;
 import java.util.Optional;
 
 @RestController
-@RequestMapping("/api/devices")
+@RequestMapping("/api/gateway")
 public class GatewayController {
 
     @Autowired
-    private GatewayService deviceService;
+    private GatewayService gatewayService;
 
     @Autowired
     private DataScopeRegistry dataScopeRegistry;
@@ -36,7 +36,7 @@ public class GatewayController {
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String areaId, HttpServletRequest request) {
         ScopeContext ctx = scopeContext(request);
-        List<Gateway> devices = deviceService.listByCriteria(
+        List<Gateway> devices = gatewayService.listByCriteria(
                 dataScopeRegistry.criteriaFor("device", ctx.subject, ctx.orgCode, ctx.dataScopes), areaId);
         devices.forEach(this::maskSecret);
         return ApiResponse.success(devices);
@@ -44,7 +44,7 @@ public class GatewayController {
 
     @GetMapping("/{id}")
     public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
-        Optional<Gateway> d = deviceService.get(id);
+        Optional<Gateway> d = gatewayService.get(id);
         if (d.isPresent()) {
             ScopeContext ctx = scopeContext(request);
             if (!dataScopeRegistry.canRead("device", d.get(), ctx.subject, ctx.orgCode, ctx.dataScopes)) {
@@ -63,7 +63,7 @@ public class GatewayController {
                                        @RequestBody(required = false) Map<String, String> body) {
         try {
             String secret = body == null ? null : body.get("authSecret");
-            return ApiResponse.success(deviceService.updateSecret(id, secret));
+            return ApiResponse.success(gatewayService.updateSecret(id, secret));
         } catch (RuntimeException e) {
             return ApiResponse.fail(400, e.getMessage());
         }
@@ -96,7 +96,7 @@ public class GatewayController {
     @PostMapping
     public ApiResponse<?> create(@RequestBody Gateway d, HttpServletRequest request) {
         ScopeContext ctx = scopeContext(request);
-        return ApiResponse.success(deviceService.create(d, ctx.subject, ctx.orgCode));
+        return ApiResponse.success(gatewayService.create(d, ctx.subject, ctx.orgCode));
     }
 
     /** 更新设备，仅 ADMIN。 */
@@ -104,7 +104,7 @@ public class GatewayController {
     @PutMapping("/{id}")
     public ApiResponse<?> update(@PathVariable String id, @RequestBody Gateway d) {
         try {
-            return ApiResponse.success(deviceService.update(id, d));
+            return ApiResponse.success(gatewayService.update(id, d));
         } catch (RuntimeException e) {
             return ApiResponse.fail(404, e.getMessage());
         }
@@ -114,7 +114,7 @@ public class GatewayController {
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
     public ApiResponse<?> delete(@PathVariable String id) {
-        deviceService.delete(id);
+        gatewayService.delete(id);
         return ApiResponse.success(null);
     }
 }
