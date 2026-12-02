@@ -19,20 +19,20 @@ export default defineConfig({
     port: 5173,
     open: true,
     proxy: {
-      // 开发环境接口代理：将 /api 转发到 platform_java 后台（端口 8081）
+      // 开发环境接口代理：将 /api 转发到 platform_java 后台（端口 9002）
       '/api': {
-        target: 'http://localhost:8081',
+        target: 'http://localhost:9002',
         changeOrigin: true,
       },
       // 鉴权接口代理到独立 auth-service；rewrite 去掉 /auth-api 前缀后再转发
       '/auth-api': {
-        target: 'http://localhost:8083',
+        target: 'http://localhost:9000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/auth-api/, ''),
       },
       // 系统管理接口代理到独立 admin-service；rewrite 去掉 /admin-api 前缀
       '/admin-api': {
-        target: 'http://localhost:8084',
+        target: 'http://localhost:9001',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/admin-api/, ''),
       },

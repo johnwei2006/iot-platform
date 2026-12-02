@@ -1,0 +1,4 @@
+$env:Path = "C:\Programs\nodejs22.231;$env:Path"
+node -v
+cd C:\KeBai\5_Codes_Github\2_codes\iot-platform\web_vue3
+npm run dev

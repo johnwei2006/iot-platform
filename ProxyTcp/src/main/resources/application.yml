@@ -55,10 +55,10 @@ judgeSendFailedAferMinutes: 10
 #mq_server_password: admin
 
 mq_server_vhost: ${MQ_VHOST:/iot_host}
-mq_server_url: 47.104.160.158
-mq_server_port: 35677
-mq_server_user: kebai
-mq_server_password: Caipos010
+mq_server_url: localhost
+mq_server_port: 5672
+mq_server_user: guest
+mq_server_password: guest
 
 # ===== MongoDB 备选 uri（按需取消注释切换） =====
 # spring.data.mongodb.uri=mongodb://40.73.2.172:27017/proxy

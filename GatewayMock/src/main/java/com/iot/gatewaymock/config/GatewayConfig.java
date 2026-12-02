@@ -9,7 +9,8 @@ public final class GatewayConfig {
     private String nodeId = "";
     private String authSecret;
     private String masterToken;
-    private int reportIntervalMs = 30_000;
+    private int heartbeatIntervalMs = 180_000;
+    private int sensorIntervalMs = 300_000;
     private int connectTimeoutMs = 5_000;
     private int authTimeoutMs = 5_000;
     private int resendIntervalMs = 60_000;
@@ -41,7 +42,14 @@ public final class GatewayConfig {
                 case "--node-id": config.nodeId = value(args, i, inline, key); break;
                 case "--auth-secret": config.authSecret = value(args, i, inline, key); break;
                 case "--token": config.masterToken = value(args, i, inline, key); break;
-                case "--interval": config.reportIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--heartbeat-interval": config.heartbeatIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--sensor-interval": config.sensorIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
+                // 兼容旧参数：同时设置心跳与传感器周期，不再表示“全部 37 类协议”。
+                case "--interval":
+                    int legacyInterval = Integer.parseInt(value(args, i, inline, key));
+                    config.heartbeatIntervalMs = legacyInterval;
+                    config.sensorIntervalMs = legacyInterval;
+                    break;
                 case "--resend-interval": config.resendIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
                 case "--max-resend": config.maxResendCount = Integer.parseInt(value(args, i, inline, key)); break;
                 case "--reconnect-base": config.reconnectBaseMs = Integer.parseInt(value(args, i, inline, key)); break;
@@ -81,8 +89,8 @@ public final class GatewayConfig {
         if (authSecret != null && authSecret.getBytes(java.nio.charset.StandardCharsets.US_ASCII).length > 32) {
             throw new IllegalArgumentException("auth secret exceeds 32 bytes");
         }
-        if (reportIntervalMs < 1_000) {
-            throw new IllegalArgumentException("report interval must be >= 1000ms");
+        if (heartbeatIntervalMs < 1_000 || sensorIntervalMs < 1_000) {
+            throw new IllegalArgumentException("heartbeat/sensor interval must be >= 1000ms");
         }
         if (resendIntervalMs < 1_000 || maxResendCount < 0) {
             throw new IllegalArgumentException("invalid resend settings");
@@ -101,7 +109,9 @@ public final class GatewayConfig {
                 "  --node-id=                  optional node id",
                 "  --auth-secret=SECRET        pre-shared key, 0x69/0x6A handshake",
                 "  --token=MASTER0001          master token: 10 ASCII chars or 20 hex chars",
-                "  --interval=30000            uplink cycle in ms (37 protocols per cycle)",
+                "  --heartbeat-interval=180000 gateway heartbeat (0x01) period in ms",
+                "  --sensor-interval=300000    sensor data (0x18) period in ms",
+                "  --interval=MS               deprecated alias setting both periods",
                 "  --resend-interval=60000     resend interval for unacked uplinks",
                 "  --max-resend=8              max resend attempts per uplink",
                 "  --reconnect-base=1000       reconnect backoff base ms",
@@ -112,7 +122,14 @@ public final class GatewayConfig {
     public void setAuthSecret(String authSecret) { this.authSecret = authSecret; }
     public void setAuthTimeoutMs(int authTimeoutMs) { this.authTimeoutMs = authTimeoutMs; }
     public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
-    public void setReportIntervalMs(int reportIntervalMs) { this.reportIntervalMs = reportIntervalMs; }
+    public void setHeartbeatIntervalMs(int heartbeatIntervalMs) { this.heartbeatIntervalMs = heartbeatIntervalMs; }
+    public void setSensorIntervalMs(int sensorIntervalMs) { this.sensorIntervalMs = sensorIntervalMs; }
+    /** @deprecated 旧参数同时设置两个周期，仅用于兼容调用方。 */
+    @Deprecated
+    public void setReportIntervalMs(int reportIntervalMs) {
+        this.heartbeatIntervalMs = reportIntervalMs;
+        this.sensorIntervalMs = reportIntervalMs;
+    }
     public void setResendIntervalMs(int resendIntervalMs) { this.resendIntervalMs = resendIntervalMs; }
     public void setMaxResendCount(int maxResendCount) { this.maxResendCount = maxResendCount; }
     public void setReconnectBaseMs(int reconnectBaseMs) { this.reconnectBaseMs = reconnectBaseMs; }
@@ -124,7 +141,11 @@ public final class GatewayConfig {
     public String getNodeId() { return nodeId; }
     public String getAuthSecret() { return authSecret; }
     public String getMasterToken() { return masterToken; }
-    public int getReportIntervalMs() { return reportIntervalMs; }
+    public int getHeartbeatIntervalMs() { return heartbeatIntervalMs; }
+    public int getSensorIntervalMs() { return sensorIntervalMs; }
+    /** @deprecated 返回传感器周期以兼容旧调用方。 */
+    @Deprecated
+    public int getReportIntervalMs() { return sensorIntervalMs; }
     public int getConnectTimeoutMs() { return connectTimeoutMs; }
     public int getAuthTimeoutMs() { return authTimeoutMs; }
     public int getResendIntervalMs() { return resendIntervalMs; }

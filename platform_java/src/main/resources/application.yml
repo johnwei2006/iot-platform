@@ -30,16 +30,23 @@ spring:
     # 设备实时状态缓存。Lettuce 为懒连接，未部署 Redis 时应用仍可启动。
     # （Spring Boot 3 起 Redis 连接属性由 spring.redis 迁移到 spring.data.redis）
     redis:
-      host: ${REDIS_HOST:47.104.160.158}
-      port: ${REDIS_PORT:36384}
-      password: ${REDIS_PASSWORD:Caipos010}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:iot123456}
+    #  host: ${REDIS_HOST:47.104.160.158}
+    #  port: ${REDIS_PORT:36384}
+    #  password: ${REDIS_PASSWORD:Caipos010}
       database: ${REDIS_DATABASE:0}
       timeout: ${REDIS_TIMEOUT:2000}
   rabbitmq:
-    host: ${RABBITMQ_HOST:47.104.160.158}
-    port: ${RABBITMQ_PORT:35677}
-    username: ${RABBITMQ_USERNAME:kebai}
-    password: ${RABBITMQ_PASSWORD:Caipos010}
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}  
+    #host: ${RABBITMQ_HOST:47.104.160.158}
+    #port: ${RABBITMQ_PORT:35677}
+    #username: ${RABBITMQ_USERNAME:kebai}
+    #password: ${RABBITMQ_PASSWORD:Caipos010}
     # 与 ProxyTcp 统一到 /iot_host（dtm 已合并进平台，不再有跨服务中转）
     virtual-host: ${RABBITMQ_VHOST:/iot_host}
     # 发布确认：下行指令等待 broker confirm 后才视为发送成功

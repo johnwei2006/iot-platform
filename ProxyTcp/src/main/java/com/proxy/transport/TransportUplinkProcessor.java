@@ -162,15 +162,15 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			err.printStackTrace();
 			logger.error(err.getMessage());
 		}
-
-		logger.debug("Device  Id      : " + decodedUplinkTransportMessage.getDeviceId());
-		logger.debug("Node    Id      : " + decodedUplinkTransportMessage.getNodeId());
-		logger.debug("Service type    : " + decodedUplinkTransportMessage.getServiceType());
-		logger.debug("Service version : " + decodedUplinkTransportMessage.getServiceVersion());
-		logger.debug("Message Id      : " + decodedUplinkTransportMessage.getMessageId());
-		logger.debug("Event   Id      : " + decodedUplinkTransportMessage.getEventId());		
-		logger.debug("Message size    : " + completeMessage.length);
-		logger.debug("ServiceData size: " + decodedUplinkTransportMessage.getServiceDataSize());
+		logger.info("Received message from " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort() + " size:" + completeMessage.length + "&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&");
+		logger.info("Device  Id      : " + decodedUplinkTransportMessage.getDeviceId());
+		logger.info("Node    Id      : " + decodedUplinkTransportMessage.getNodeId());
+		logger.info("Service type    : " + decodedUplinkTransportMessage.getServiceType());
+		logger.info("Service version : " + decodedUplinkTransportMessage.getServiceVersion());
+		logger.info("Message Id      : " + decodedUplinkTransportMessage.getMessageId());
+		logger.info("Event   Id      : " + decodedUplinkTransportMessage.getEventId());		
+		logger.info("Message size    : " + completeMessage.length);
+		logger.info("ServiceData size: " + decodedUplinkTransportMessage.getServiceDataSize());
 		//logger.info("Event Id: " + decodedUplinkTransportMessage.getEventId());
 		
 		// ===== 网关认证（传输版本 2）=====

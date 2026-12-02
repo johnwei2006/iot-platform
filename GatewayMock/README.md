@@ -1,6 +1,6 @@
 # GatewayMock — 常驻网关模拟器
 
-完全自包含的 Java 网关模拟器，基于 `DeviceMockTCP.java` 的协议编解码实现，用于**全量模拟网关上下行通讯及网关侧报文处理**。它作为 TCP 客户端连接 ProxyTcp（默认 `127.0.0.1:50001`），按周期上报全部 37 类平台-网关协议，接收并解码下行、回 `SERVICE_ACK(0x00)`，并实现断线重连、重新认证与上行重发队列。
+完全自包含的 Java 网关模拟器，基于 `DeviceMockTCP.java` 的协议编解码实现，用于**全量模拟网关上下行通讯及网关侧报文处理**。它作为 TCP 客户端连接 ProxyTcp（默认 `127.0.0.1:50001`），周期上报心跳（`0x01`，默认 3 分钟）与传感器数据（`0x18`，默认 5 分钟），其它 35 类业务报文不再周期上报（仍可响应下行触发）；同时接收并解码下行、回 `SERVICE_ACK(0x00)`，并实现断线重连、重新认证与上行重发队列。
 
 ## 构建
 
@@ -37,7 +37,9 @@ java -jar target/gateway-mock.jar --auth-secret=<网关预共享密钥>
 | `--node-id` | 空 | 节点 ID |
 | `--auth-secret` | 无 | 预共享密钥（≤32 字节），与 `--token` 二选一 |
 | `--token` | 无 | master token，联调用 |
-| `--interval` | `30000` | 上报周期（ms），每轮发送全部 37 类 |
+| `--heartbeat-interval` | `180000` | 心跳 `0x01` 上报周期（ms） |
+| `--sensor-interval` | `300000` | 传感器数据 `0x18` 上报周期（ms） |
+| `--interval` | — | 已废弃；兼容旧配置，同时设置上面两个周期 |
 | `--resend-interval` | `60000` | 未确认上行的重发间隔（ms） |
 | `--max-resend` | `8` | 单条上行最大重发次数 |
 | `--reconnect-base` / `--reconnect-max` | `1000` / `30000` | 断线重连的指数退避上下限（ms） |
@@ -47,7 +49,7 @@ Ctrl+C 触发 ShutdownHook：停止上报线程、关闭 Socket、状态迁移�
 ## 模拟了什么
 
 - **帧与传输层**：`FF EE + 2 字节小端长度 + payload`，payload 为 `4 字节传输头 + 51 字节定长段 + serviceData + 1 字节 XOR CRC`。messageId/eventId/长度字段均为小端，token 位于定长段末尾偏移 41（与 ProxyTcp V3、固件逐字节兼容）；同时兼容旧版 41 字节无 token 的下行解析。
-- **周期上行**：每轮遍历 schema 中全部 37 个 serviceType，按字段类型生成样例并编码；无字段定义的 `0x60 GATEWAY_GNSS` 走原始字节透传。每条报文携带递增 messageId/eventId 与当前 token。
+- **周期上行**：只发送 `0x01 GATEWAY_HEART_BEAT`（默认 3 分钟）与 `0x18 GATEWAY_SENSOR_DATA_REPORT`（默认 5 分钟），按 schema 生成样例并编码；其它业务报文不进入周期上报。每条报文携带递增 messageId/eventId 与当前 token；心跳不入重发队列，传感器数据按 ACK 重发。
 - **网关侧下行处理**：校验 CRC、解析 transport、按 schema 解码业务字段并打印摘要；对业务下行回 `SERVICE_ACK`（空 serviceData、回带 messageId）；按 messageId 去重，重复下行仍回 ACK（与固件一致）。
 - **ACK/NAK**：收到普通 ACK 后按 messageId 从重发队列删除；NAK（code=1/2）记录告警并触发重新认证。ACK 自身不再回 ACK。
 - **重发与状态机**：`DISCONNECTED → CONNECTING → AUTHENTICATING → ONLINE → RECONNECTING/OFFLINE`；上行按 messageId 入有界队列（512 条），超时按间隔与次数上限重发，超限丢弃并告警；心跳(0x01)与 ACK(0x00)不入队。断线按指数退避重连并重走认证。
@@ -65,10 +67,10 @@ java -jar ..\ProxyTcp\target\proxytcp-0.0.1-SNAPSHOT.jar
 Remove-Item Env:\GATEWAY_AUTH_MASTER_TOKEN
 
 # 3) 启动网关模拟器
-java -jar target\gateway-mock.jar --token=MASTER0001 --interval=30000
+java -jar target\gateway-mock.jar --token=MASTER0001 --heartbeat-interval=180000 --sensor-interval=300000
 ```
 
-观察：ProxyTcp 日志应显示上行解码并发布 `proxy.uplink`；platform_java 日志应出现 `uplink decode: ... status=OK` 与 `ingested uplink from ...`，`proxy.uplink` 的 ack 计数随周期增长，DLQ 为 0。
+观察：ProxyTcp 日志应显示心跳/传感器上行解码并发布 `proxy.uplink`；platform_java 日志应出现 `uplink decode: ... status=OK` 与 `ingested uplink from ...`。GatewayMock 日志会打印 `uplink schedule #... type=1 (0x01) heartbeat` 与 `type=24 (0x18) sensor data`，不应再看到其它 serviceType 的周期上行；DLQ 为 0。
 
 要验证业务下行，调用 `POST http://localhost:8081/api/devices/{id}/downlink`（需 Bearer token），随后模拟器日志会打印 `downlink messageId=... type=0x.. ...` 并回 ACK。完整报文契约见 `platform_java/docs/local-integration.md` 与 `platform_java/docs/protocol-mapping.md`。
 

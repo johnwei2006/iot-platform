@@ -1,6 +1,8 @@
 package com.iot.gatewaymock.uplink;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -11,16 +13,20 @@ import org.slf4j.LoggerFactory;
 
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
-import com.iot.gatewaymock.codec.ServiceCase;
 import com.iot.gatewaymock.config.GatewayConfig;
 import com.iot.gatewaymock.net.GatewayConnection;
 import com.iot.gatewaymock.uplink.UplinkResendQueue.PendingUplink;
 
-/** 常驻周期上报：每轮遍历全部 37 类协议，并驱动待确认上行的重发。 */
+/** 常驻周期上报：心跳与传感器数据各自计时，其它业务报文不再周期发送。 */
 public final class PeriodicUplinkReporter {
 
     private static final Logger log = LoggerFactory.getLogger(PeriodicUplinkReporter.class);
-    private static final byte[] UNSUPPORTED_RAW = { 1, 2, 3 };
+
+    public static final int HEARTBEAT_SERVICE_TYPE = 0x01;
+    public static final int SENSOR_DATA_SERVICE_TYPE = 0x18;
+
+    private static final List<Integer> SCHEDULED_SERVICE_TYPES = Collections.unmodifiableList(
+            Arrays.asList(HEARTBEAT_SERVICE_TYPE, SENSOR_DATA_SERVICE_TYPE));
     private static final long TICK_MS = 1_000L;
 
     private final GatewayConfig config;
@@ -33,9 +39,12 @@ public final class PeriodicUplinkReporter {
     private final AtomicInteger messageSequence = new AtomicInteger(1_000);
     private final AtomicInteger eventSequence = new AtomicInteger(2_000);
     private final AtomicInteger cycle = new AtomicInteger();
+    private final AtomicInteger heartbeatCount = new AtomicInteger();
+    private final AtomicInteger sensorCount = new AtomicInteger();
 
     private volatile boolean running;
-    private volatile long lastReportMs;
+    private volatile long lastHeartbeatMs;
+    private volatile long lastSensorMs;
     private Thread thread;
 
     public PeriodicUplinkReporter(GatewayConfig config, ProtocolCodec codec,
@@ -49,12 +58,19 @@ public final class PeriodicUplinkReporter {
         this.canSend = canSend;
     }
 
+    /** 周期上报只允许心跳(0x01)与传感器数据(0x18)。 */
+    public static List<Integer> scheduledServiceTypes() {
+        return SCHEDULED_SERVICE_TYPES;
+    }
+
     public void start() {
         if (running) {
             return;
         }
         running = true;
-        lastReportMs = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        lastHeartbeatMs = now;
+        lastSensorMs = now;
         thread = new Thread(this::loop, "gateway-mock-report");
         thread.setDaemon(true);
         thread.start();
@@ -83,12 +99,17 @@ public final class PeriodicUplinkReporter {
             if (expired > 0) {
                 log.warn("discarded {} stale pending uplinks (max resend/age reached)", expired);
             }
-            if (canSend.getAsBoolean()) {
-                resendDue(now);
-                if (now - lastReportMs >= config.getReportIntervalMs()) {
-                    reportCycle(now);
-                    lastReportMs = now;
-                }
+            if (!canSend.getAsBoolean()) {
+                continue;
+            }
+            resendDue(now);
+            if (now - lastHeartbeatMs >= config.getHeartbeatIntervalMs()) {
+                sendScheduled(HEARTBEAT_SERVICE_TYPE, "heartbeat", now, false);
+                lastHeartbeatMs = now;
+            }
+            if (now - lastSensorMs >= config.getSensorIntervalMs()) {
+                sendScheduled(SENSOR_DATA_SERVICE_TYPE, "sensor data", now, true);
+                lastSensorMs = now;
             }
         }
     }
@@ -107,39 +128,44 @@ public final class PeriodicUplinkReporter {
         }
     }
 
-    private void reportCycle(long now) {
+    private void sendScheduled(int serviceType, String label, long now, boolean trackResend) {
         int sequence = cycle.incrementAndGet();
-        List<ServiceCase> cases = codec.allCases();
-        int sent = 0;
-        int failed = 0;
-        for (ServiceCase testCase : cases) {
-            int serviceType = testCase.getServiceType();
-            try {
-                byte[] serviceData = testCase.isUnsupported()
-                        ? UNSUPPORTED_RAW
-                        : codec.encode(serviceType, testCase.getSample());
-                int messageId = messageSequence.getAndIncrement();
-                int eventId = eventSequence.getAndIncrement();
-                byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
-                        config.getNodeId(), serviceType, GatewayFrameCodec.SERVICE_VERSION,
-                        ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
-                        ProtocolCodec.ENCRYPTION_NONE, eventId, messageId,
-                        tokenSupplier.get(), serviceData);
-                connection.send(payload);
+        try {
+            byte[] serviceData = codec.encode(serviceType, codec.sample(serviceType));
+            int messageId = messageSequence.getAndIncrement();
+            int eventId = eventSequence.getAndIncrement();
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
+                    config.getNodeId(), serviceType, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, messageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (trackResend) {
                 resendQueue.track(messageId, serviceType, payload, now);
-                sent++;
-            } catch (RuntimeException | IOException e) {
-                failed++;
-                log.warn("uplink cycle {} type={} (0x{}) {} failed: {}",
-                        sequence, serviceType, String.format("%02X", serviceType),
-                        testCase.getName(), e.getMessage());
             }
+            if (serviceType == HEARTBEAT_SERVICE_TYPE) {
+                heartbeatCount.incrementAndGet();
+            } else if (serviceType == SENSOR_DATA_SERVICE_TYPE) {
+                sensorCount.incrementAndGet();
+            }
+            log.info("uplink schedule #{}: type={} (0x{}) {} sent messageId={} pending={}",
+                    sequence, serviceType, String.format("%02X", serviceType), label,
+                    messageId, resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("uplink schedule #{} type={} (0x{}) {} failed: {}",
+                    sequence, serviceType, String.format("%02X", serviceType), label, e.getMessage());
         }
-        log.info("uplink cycle #{}: sent={} failed={} pending={}",
-                sequence, sent, failed, resendQueue.size());
     }
 
     public int getCycleCount() {
         return cycle.get();
+    }
+
+    public int getHeartbeatCount() {
+        return heartbeatCount.get();
+    }
+
+    public int getSensorCount() {
+        return sensorCount.get();
     }
 }
