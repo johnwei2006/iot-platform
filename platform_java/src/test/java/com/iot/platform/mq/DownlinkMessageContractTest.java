@@ -18,7 +18,7 @@ public class DownlinkMessageContractTest {
     public void structuredPayloadIsSerializedForDtmEncoding() throws Exception {
         DownlinkMessage dm = new DownlinkMessage();
         dm.setDeviceId("30410007102");
-        dm.setServiceType(101);
+        dm.setServiceType(99);
         dm.setServiceDataEncoding(2);
         dm.setServiceDataProtocolVersion(1);
         ObjectNode decoded = mapper.createObjectNode();
@@ -28,7 +28,7 @@ public class DownlinkMessageContractTest {
 
         JsonNode json = mapper.readTree(mapper.writeValueAsBytes(dm));
         assertEquals("30410007102", json.path("deviceId").asText());
-        assertEquals(101, json.path("serviceType").asInt());
+        assertEquals(99, json.path("serviceType").asInt());
         assertEquals(9, json.path("serviceDataDecoded").path("action").asInt());
         assertFalse(json.has("serviceData"), "null serviceData 不应序列化");
     }
@@ -37,7 +37,7 @@ public class DownlinkMessageContractTest {
     public void legacyBase64PayloadStillSupported() throws Exception {
         DownlinkMessage dm = new DownlinkMessage();
         dm.setDeviceId("g1");
-        dm.setServiceType(101);
+        dm.setServiceType(99);
         dm.setServiceData("AQI=");
 
         JsonNode json = mapper.readTree(mapper.writeValueAsBytes(dm));

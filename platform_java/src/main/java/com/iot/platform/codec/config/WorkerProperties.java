@@ -23,6 +23,17 @@ public class WorkerProperties {
     /** DeviceProfile 内存缓存上限，超过后清空重建，避免设备数无界增长。 */
     private int profileCacheMax = 10000;
 
+    /** 上行 handler 并行线程池核心线程数。 */
+    private int handlerCoreSize = 8;
+    /** 上行 handler 并行线程池最大线程数。 */
+    private int handlerMaxSize = 32;
+    /** 上行 handler 并行线程池有界队列容量。 */
+    private int handlerQueueCapacity = 1024;
+    /** 上行 handler 并行线程池空闲线程存活秒数。 */
+    private int handlerKeepAliveSeconds = 60;
+    /** 等待上行 handler 全部完成的最长时间（毫秒）。 */
+    private long handlerAwaitTimeoutMs = 30000L;
+
     public int getCoreSize() { return coreSize; }
     public void setCoreSize(int coreSize) { this.coreSize = coreSize; }
 
@@ -43,4 +54,19 @@ public class WorkerProperties {
 
     public int getProfileCacheMax() { return profileCacheMax; }
     public void setProfileCacheMax(int profileCacheMax) { this.profileCacheMax = profileCacheMax; }
+
+    public int getHandlerCoreSize() { return handlerCoreSize; }
+    public void setHandlerCoreSize(int handlerCoreSize) { this.handlerCoreSize = handlerCoreSize; }
+
+    public int getHandlerMaxSize() { return handlerMaxSize; }
+    public void setHandlerMaxSize(int handlerMaxSize) { this.handlerMaxSize = handlerMaxSize; }
+
+    public int getHandlerQueueCapacity() { return handlerQueueCapacity; }
+    public void setHandlerQueueCapacity(int handlerQueueCapacity) { this.handlerQueueCapacity = handlerQueueCapacity; }
+
+    public int getHandlerKeepAliveSeconds() { return handlerKeepAliveSeconds; }
+    public void setHandlerKeepAliveSeconds(int handlerKeepAliveSeconds) { this.handlerKeepAliveSeconds = handlerKeepAliveSeconds; }
+
+    public long getHandlerAwaitTimeoutMs() { return handlerAwaitTimeoutMs; }
+    public void setHandlerAwaitTimeoutMs(long handlerAwaitTimeoutMs) { this.handlerAwaitTimeoutMs = handlerAwaitTimeoutMs; }
 }

@@ -101,7 +101,7 @@ uplink decode: device=30410007102 serviceType=101 protocol=GATEWAY_REBOOT status
 ingested uplink from 30410007102 serviceType=101 protocol=GATEWAY_REBOOT decodeStatus=OK transactionType=downlink
 ```
 
-随后处理链按 `@Order` 执行（入库 `iot_data_record` → 设备在线 → 告警规则 → 业务转换 → 实时状态 → 规则/控制反馈等），`proxy.uplink` 的 `message_stats.ack` +1。
+随后处理链并行执行（入库 `iot_data_record`、设备在线、告警规则、业务转换、实时状态、规则/控制反馈等由 `uplink-handler-*` 线程并发完成，不保证顺序），`proxy.uplink` 的 `message_stats.ack` +1。
 
 解码结果已不再经过第二个队列，直接体现在：
 
@@ -161,7 +161,8 @@ ProxyTcp 的 `PlatformDownlinkReceiver` 用 `JsonUtils.gson()` 把 `AQk=` 还原
 proxy.uplink 消息 -> mq/ProxyUplinkConsumer（listener 线程，手动 ACK）
   -> 提交 uplinkWorkerExecutor（线程名 uplink-worker-N）
   -> codec/service/UplinkDecodeService.decode：base64 -> 结构化字段
-  -> UplinkProcessingService.process：按 @Order 执行 UplinkHandler
+  -> UplinkProcessingService.process：提交 uplinkHandlerExecutor（线程名 uplink-handler-N）并行执行全部 UplinkHandler，不保证顺序
+  -> 等待全部 handler 结束（critical 失败此时才抛出，非 critical 失败只告警降级）
   -> 全部完成 -> listener 线程 basicAck
   -> 提交失败 / 中断 / 超时 -> basicNack(requeue=true)，稍后重新投递
   -> 信封非法 / fail-close 解码失败 / critical 处理器失败 -> basicNack(requeue=false) -> iot.dlx -> iot.dlq

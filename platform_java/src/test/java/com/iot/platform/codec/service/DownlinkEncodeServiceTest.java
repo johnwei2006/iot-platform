@@ -37,7 +37,7 @@ public class DownlinkEncodeServiceTest {
 
     @Test
     public void encodesStructuredPayloadAndStripsDecodedField() {
-        DownlinkMessage dm = message(101);
+        DownlinkMessage dm = message(99);
         ObjectNode decoded = mapper.createObjectNode();
         decoded.put("appType", 1);
         decoded.put("action", 2);
@@ -52,7 +52,7 @@ public class DownlinkEncodeServiceTest {
 
     @Test
     public void legacyBase64PayloadIsKept() {
-        DownlinkMessage dm = message(101);
+        DownlinkMessage dm = message(99);
         dm.setServiceData("AQI=");
 
         assertEquals("AQI=", service.encode(dm).getServiceData());
@@ -60,7 +60,7 @@ public class DownlinkEncodeServiceTest {
 
     @Test
     public void emptyPayloadBecomesEmptyString() {
-        assertEquals("", service.encode(message(101)).getServiceData());
+        assertEquals("", service.encode(message(99)).getServiceData());
     }
 
     @Test
@@ -76,7 +76,7 @@ public class DownlinkEncodeServiceTest {
 
     @Test
     public void nonObjectDecodedPayloadIsRejected() {
-        DownlinkMessage dm = message(101);
+        DownlinkMessage dm = message(99);
         dm.setServiceDataDecoded(mapper.createObjectNode().numberNode(1));
         try {
             service.encode(dm);
@@ -89,7 +89,7 @@ public class DownlinkEncodeServiceTest {
     @Test
     public void disabledCodecPassesThroughUntouched() {
         properties.setEnabled(false);
-        DownlinkMessage dm = message(101);
+        DownlinkMessage dm = message(99);
         ObjectNode decoded = mapper.createObjectNode();
         decoded.put("action", 2);
         dm.setServiceDataDecoded(decoded);

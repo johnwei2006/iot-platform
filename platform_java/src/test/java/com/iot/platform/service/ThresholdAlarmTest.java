@@ -6,7 +6,7 @@ import com.iot.platform.repository.AlarmRepository;
 import com.iot.platform.repository.MetricThresholdRepository;
 import com.iot.platform.repository.MessageRepository;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
-import com.iot.platform.service.uplink.ThresholdAlarmHandler;
+import com.iot.platform.service.handler.ThresholdAlarmHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

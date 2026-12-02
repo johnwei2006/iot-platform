@@ -79,7 +79,7 @@ public class DownlinkHandlersTest {
     public void publishEncodesLocallyAndSendsDirectlyToProxy() throws Exception {
         ConfirmMessagePublisher publisher = mock(ConfirmMessagePublisher.class);
         DownlinkMessage dm = message("D5");
-        dm.setServiceType(101);
+        dm.setServiceType(99);
         dm.setServiceVersion(1);
         dm.setServiceDataEncoding(2);
         dm.setServiceDataProtocolVersion(1);
@@ -95,7 +95,7 @@ public class DownlinkHandlersTest {
         verify(publisher).publish(eq("iot.exchange"), eq("proxy.downlink"), captor.capture());
         com.fasterxml.jackson.databind.JsonNode json = mapper.readTree(captor.getValue().getBody());
         assertEquals("D5", json.path("deviceId").asText());
-        assertEquals(101, json.path("serviceType").asInt());
+        assertEquals(99, json.path("serviceType").asInt());
         assertEquals(false, json.has("serviceDataDecoded"), "发给 ProxyTcp 的报文不应带结构化字段");
         assertEquals(true, json.path("serviceData").asText().length() > 0, "serviceData 应已编码为二进制 base64");
         assertEquals(1, dm.getServiceDataDecoded().path("appType").asInt(), "入参不应被修改");
@@ -107,7 +107,7 @@ public class DownlinkHandlersTest {
         doThrow(new RuntimeException("confirm timeout"))
                 .when(publisher).publish(eq("iot.exchange"), eq("proxy.downlink"), any(Message.class));
         DownlinkMessage dm = message("D6");
-        dm.setServiceType(101);
+        dm.setServiceType(99);
 
         try {
             new ProxyDownlinkPublisher(publisher, encodeService(), mapper, "iot.exchange", "proxy.downlink")

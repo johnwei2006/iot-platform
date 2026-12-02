@@ -78,19 +78,19 @@ public class TransportEncoderManagerTest {
     @Test
     public void encryptedOrVersionOrEncodingIsUnsupported() {
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                manager.decode(ProtocolTestSupport.profile(2, 1, 1), 101, new byte[]{1, 2}).getStatus());
+                manager.decode(ProtocolTestSupport.profile(2, 1, 1), 99, new byte[]{1, 2}).getStatus());
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                manager.decode(ProtocolTestSupport.profile(2, 2, 0), 101, new byte[]{1, 2}).getStatus());
+                manager.decode(ProtocolTestSupport.profile(2, 2, 0), 99, new byte[]{1, 2}).getStatus());
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                manager.decode(ProtocolTestSupport.profile(9, 1, 0), 101, new byte[]{1, 2}).getStatus());
+                manager.decode(ProtocolTestSupport.profile(9, 1, 0), 99, new byte[]{1, 2}).getStatus());
     }
 
     @Test
     public void jsonEncodingPassesThroughWithoutBinarySchema() {
         DeviceProfile json = ProtocolTestSupport.profile(1, 1, 0);
         ObjectNode sample = ProtocolTestSupport.sample(registry.get(ServiceType.GATEWAY_REBOOT).getFields());
-        byte[] bytes = manager.encode(json, 101, sample);
-        DecodeResult r = manager.decode(json, 101, bytes);
+        byte[] bytes = manager.encode(json, 99, sample);
+        DecodeResult r = manager.decode(json, 99, bytes);
         assertEquals(DecodeResult.Status.OK, r.getStatus());
         assertEquals(1, r.getDecoded().path("appType").asInt());
         assertEquals(1, r.getDecoded().path("action").asInt());

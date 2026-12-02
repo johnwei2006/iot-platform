@@ -1472,7 +1472,7 @@
       ]
     },
     {
-      "hex": "0X5C",
+      "hex": "0X5B",
       "ordinal": 91,
       "name": "GATEWAY_UPGRADE",
       "cn": "网关OTA指令下发",
@@ -1520,7 +1520,7 @@
       ]
     },
     {
-      "hex": "0X5D",
+      "hex": "0X5C",
       "ordinal": 92,
       "name": "GATEWAY_UPGRADE_STATUS",
       "cn": "网关OTA状态上报",
@@ -1571,7 +1571,7 @@
       "fields": []
     },
     {
-      "hex": "0X65",
+      "hex": "0X63",
       "ordinal": 99,
       "name": "GATEWAY_REBOOT",
       "cn": "网关远程重启",

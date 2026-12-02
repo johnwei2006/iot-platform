@@ -55,27 +55,27 @@ public class CodecFailureTest {
 
     @Test
     public void truncatedPayloadIsFailed() {
-        DecodeResult r = manager.decode(binaryProfile, 0x65, new byte[]{1});
+        DecodeResult r = manager.decode(binaryProfile, 0x63, new byte[]{1});
         assertEquals(DecodeResult.Status.FAILED, r.getStatus());
         assertTrue(r.getReason().contains("truncated"));
     }
 
     @Test
     public void encryptedPayloadIsUnsupported() {
-        DecodeResult r = manager.decode(ProtocolTestSupport.profile(2, 1, 1), 0x65, new byte[]{1, 2});
+        DecodeResult r = manager.decode(ProtocolTestSupport.profile(2, 1, 1), 0x63, new byte[]{1, 2});
         assertEquals(DecodeResult.Status.UNSUPPORTED, r.getStatus());
         assertTrue(r.getReason().contains("encrypted"));
     }
 
     @Test
     public void unsupportedProtocolVersionIsRejected() {
-        DecodeResult r = manager.decode(ProtocolTestSupport.profile(2, 2, 0), 0x65, new byte[]{1, 2});
+        DecodeResult r = manager.decode(ProtocolTestSupport.profile(2, 2, 0), 0x63, new byte[]{1, 2});
         assertEquals(DecodeResult.Status.UNSUPPORTED, r.getStatus());
     }
 
     @Test
     public void unsupportedEncodingIsRejected() {
-        DecodeResult r = manager.decode(ProtocolTestSupport.profile(9, 1, 0), 0x65, new byte[]{1, 2});
+        DecodeResult r = manager.decode(ProtocolTestSupport.profile(9, 1, 0), 0x63, new byte[]{1, 2});
         assertEquals(DecodeResult.Status.UNSUPPORTED, r.getStatus());
     }
 
@@ -84,7 +84,7 @@ public class CodecFailureTest {
         CodecProperties props = new CodecProperties();
         props.setMaxPayloadBytes(4);
         TransportEncoderManager limited = ProtocolTestSupport.manager(registry, props);
-        DecodeResult r = limited.decode(binaryProfile, 0x65, new byte[]{1, 2, 3, 4, 5});
+        DecodeResult r = limited.decode(binaryProfile, 0x63, new byte[]{1, 2, 3, 4, 5});
         assertEquals(DecodeResult.Status.FAILED, r.getStatus());
         assertTrue(r.getReason().contains("exceeds limit"));
     }

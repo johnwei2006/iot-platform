@@ -8,11 +8,11 @@
 
 - **设备管理**：注册、查询、状态维护（MySQL `iot_gateway`；上报信息在 `iot_gateway_info`，配置在 `iot_gateway_config`）。
 - **上行接入**：直接消费 `proxy.uplink`（ProxyTcp 上行），进程内解码 `serviceData`，持久化 `iot_data_record`，刷新设备在线状态。
-- **业务转换**：上行按 `serviceType` 分派给业务转换器（扩展点 `UplinkBusinessConverter`），本期实现传感器配置元数据与实时读数。
+- **业务转换**：上行按 `serviceType` 分派给协议 service（`service/{gateway,node,device,task}` 下 37 个 `*ProtocolService`），实现传感器配置元数据、实时读数、网关/节点/设备/任务上报处理。
 - **时序归档**：`0X18 GATEWAY_SENSOR_DATA_REPORT` 的多通道读数写入 TDengine 超级表 `sensordata`，按 `sensordata_{sensorcode}` 分表。
 - **实时状态**：上行旁路把「在线状态 + 最新业务数据」写入 Redis（String JSON + TTL），提供只读 REST 查询。
 - **规则/告警**：简单规则示例（serviceType=99 生成 ERROR 告警），可扩展。
-- **下行指令**：`POST /api/devices/{id}/downlink` → 进程内编码后发布到 `proxy.downlink`（ProxyTcp 透传至网关）。
+- **下行指令**：`POST /api/devices/{id}/downlink` → 按 `serviceType` 路由到协议 service → 进程内编码后发布到 `proxy.downlink`（ProxyTcp 透传至网关）。
 - **鉴权**：不本地签发/校验令牌；`JwtFilter` 调用独立 auth-service 的 `/api/auth/verify` 远程验签，认证服务统一负责签名、过期、黑名单与 tokenVersion。
 
 ## 技术栈
@@ -58,16 +58,16 @@
 
 ### 上行接收链路
 
-上行链路按职责拆为四层，处理器集中在 `service/uplink/` 包（与下行的 `service/downlink/` 对称）。新增处理步骤只需注册一个 `UplinkHandler` Bean 并标注 `@Order`，无需改动监听与编排代码：
+上行链路按职责拆为四层，处理器集中在 `service/handler/` 包（与下行的 `service/downlink/` 对称）。新增处理步骤只需注册一个 `UplinkHandler` Bean，无需标注 `@Order`，也无需改动监听与编排代码：
 
 | 层 | 组件 | 职责 | 失败语义 |
 | --- | --- | --- | --- |
-| MQ 接入 | `mq/ProxyUplinkConsumer` | 唯一 `@RabbitListener`（`proxy.uplink`，手动 ACK）：把任务提交到 `uplinkWorkerExecutor` 线程池，`codec/service/UplinkDecodeService` 进程内解码后交给处理链 | 成功 ack；提交失败 / 超时 requeue；解码拒绝或处理链失败 nack 不重入队 → `iot.dlq` |
-| 队列处理 | `mq/UplinkProcessingService` | 按 `@Order` 执行处理器，统一记录步骤、耗时与失败位置 | 由处理器的 `critical()` 决定 |
-| 上行处理器（主链路） | `service/uplink/`：`DataRecordPersistHandler`(1)、`DeviceOnlineHandler`(2)、`AlarmRuleHandler`(3) | Mongo 记录、设备 ONLINE 刷新、serviceType=99 告警 | `critical=true`：失败抛异常，中止后续步骤 |
-| 上行处理器（旁路） | `service/uplink/`：`BusinessConversionHandler`(4)、`RealtimeStatusHandler`(5) | 业务转换 → TDengine 归档、Redis 实时状态快照 | `critical=false`：失败只告警降级，继续后续步骤并 ACK |
+| MQ 接入 | `mq/ProxyUplinkConsumer` | 唯一 `@RabbitListener`（`proxy.uplink`，手动 ACK）：把任务提交到 `uplinkWorkerExecutor` 线程池，`codec/service/UplinkDecodeService` 进程内解码后交给并行处理链 | 成功 ack；提交失败 / 超时 requeue；解码拒绝或处理链失败 nack 不重入队 → `iot.dlq` |
+| 队列处理 | `mq/UplinkProcessingService` | 并行执行处理器，统一记录步骤、耗时与失败位置；不保证顺序 | 由处理器的 `critical()` 决定；critical 失败等待全部 handler 结束后抛错 |
+| 上行处理器（主链路） | `service/handler/`：`DataRecordPersistHandler`、`GatewayOnlineHandler`、`AlarmRuleHandler` | MySQL 记录、设备 ONLINE 刷新、serviceType=99 告警 | `critical=true`：失败在所有 handler 结束后抛异常 |
+| 上行处理器（旁路） | `service/handler/`：`BusinessDispatcherHandler`、`RealtimeStatusHandler`、`ConditionRuleEvaluateHandler`、`ThresholdAlarmHandler` | 业务分派 → `service/{gateway,node,device,task}` 下的 37 个协议 service；Redis 实时状态、规则评估、阈值告警 | `critical=false`：失败只告警降级，消息仍 ACK |
 
-队列层集中在 `mq/` 与 `codec/` 包：`mq/ProxyUplinkConsumer` 负责接入边界（手动 ACK + `uplinkWorkerExecutor` 线程池 + `codec/service/UplinkDecodeService` 进程内解码），`mq/UplinkProcessingService` 负责队列处理编排；协议 schema、字段编解码与设备画像在 `codec/protocol`、`codec/profile`。业务处理器集中在 `service/uplink/` 包。`service/converter/`、`timeseries/`、`realtime/` 分别是业务转换、时序写入、缓存存储层，由旁路处理器委托，不反向依赖 MQ 层。`service/DataIngestionService` 保留为 deprecated 兼容入口，仅反序列化后委托编排服务，后续版本将移除。
+队列层集中在 `mq/` 与 `codec/` 包：`mq/ProxyUplinkConsumer` 负责接入边界（手动 ACK + `uplinkWorkerExecutor` 线程池 + `codec/service/UplinkDecodeService` 进程内解码），`mq/UplinkProcessingService` 负责队列处理编排，并通过独立的 `uplinkHandlerExecutor` 并行执行各 handler；协议 schema、字段编解码与设备画像在 `codec/protocol`、`codec/profile`。协议级业务集中在 `service/{gateway,node,device,task}` 的 `*ProtocolService`，由 `BusinessDispatcherHandler` 按 `serviceType` 调用；横切处理器集中在 `service/handler/`。`service/converter/` 保留扩展点、结果类型和字段读取辅助，`timeseries/`、`realtime/` 分别是时序写入、缓存存储层，由协议 service 委托，不反向依赖 MQ 层。`service/DataIngestionService` 保留为 deprecated 兼容入口，仅反序列化后委托编排服务，后续版本将移除。
 
 ### 下行发送链路
 
@@ -75,11 +75,11 @@
 
 | 层 | 组件 | 职责 | 失败语义 |
 | --- | --- | --- | --- |
-| REST 接入 | `controller/DownlinkController` | 绑定路径参数 `deviceId`、解析 `DownlinkMessage` | 由 Spring MVC 转换为 4xx |
+| REST 接入 | `controller/DownlinkController` | 绑定路径参数 `deviceId`、解析 `DownlinkMessage`，按 `serviceType` 路由到协议 service；未知类型返回 400 | 由 Spring MVC 转换为 4xx |
 | 编排 | `service/DownlinkService` | 按 `@Order` 执行处理器，统一记录步骤、耗时与失败位置 | 任一步骤失败抛异常，转换为 5xx |
 | 下行处理器 | `DownlinkValidationHandler`(1)、`DownlinkNormalizationHandler`(2)、`ProxyDownlinkPublisher`(3) | deviceId 校验、空载荷规范化、`codec/service/DownlinkEncodeService` 进程内编码后发布到 `proxy.downlink`（等待 broker confirm） | 全部为必须成功步骤，失败中止后续；发布失败先进 `iot.dlq` 再抛异常 |
 
-下行处理链集中在 `service/downlink/` 包，REST 接入仅调用 `DownlinkService.send()`，没有额外的 facade 层。
+下行处理链集中在 `service/downlink/` 包。`DownlinkController` 通过 `ProtocolDownlinkServiceRegistry` 找到对应的 `*ProtocolService`，调用其 `process(DownlinkMessage)` 并把 `ProcessResult` 放入响应 `data`；协议 service 内部再调用 `DownlinkService.send()`；编码、发布与失败处理仍在既有下行管线中。
 
 ## 构建与运行
 
@@ -97,16 +97,19 @@ mvn spring-boot:run
 
 ### 分派与转换
 
-上行由 `mq/ProxyUplinkConsumer` 接入并进程内解码，`UplinkProcessingService` 按 `@Order` 编排各 `UplinkHandler`。主链路（记录 / 设备在线 / 告警）完成后，`BusinessConversionHandler` 把 `UplinkMessage` 交给 `UplinkBusinessDispatcher`。分派器按 `serviceType` 选择 `UplinkBusinessConverter` Bean：
+上行由 `mq/ProxyUplinkConsumer` 接入并进程内解码，`UplinkProcessingService` 并行执行各 `UplinkHandler`，不保证顺序。`BusinessDispatcherHandler` 按 `serviceType` 唯一映射到一个协议 service，直接返回其 `ProcessResult`，不再聚合多个 service 结果：
 
-| serviceType | 协议 | 转换器 | 行为 |
+| serviceType | 协议 | 协议 service | 行为 |
 | --- | --- | --- | --- |
-| `0X10`(16) | GATEWAY_CONFIG_SENSOR_REPORT | `SensorConfigConverter` | 登记 `(stationcode, nodecode, channel) -> (sensorCode, sensorType)` |
-| `0X11`(17) | GATEWAY_CONFIG_SENSOR | `SensorConfigConverter` | 同上 |
-| `0X18`(24) | GATEWAY_SENSOR_DATA_REPORT | `SensorDataConverter` | 生成多通道读数并写入 TDengine |
-| 其他 | — | 无 | 保持原有入库 / 在线 / 告警行为 |
+| `0X06`(6) | GATEWAY_INFO_REPORT | `GatewayInfoReportProtocolService` | 快照 + `iot_gateway_info` 历史 + 命令反馈 |
+| `0X08`(8) | GATEWAY_CONFIG_REPORT | `GatewayConfigReportProtocolService` | 确认待下发配置并记录快照 |
+| `0X10`(16) | GATEWAY_CONFIG_SENSOR_REPORT | `SensorConfigReportProtocolService` | 登记 `(stationcode, nodecode, channel) -> (sensorCode, sensorType)` |
+| `0X18`(24) | GATEWAY_SENSOR_DATA_REPORT | `SensorDataReportProtocolService` | 生成多通道读数并写入 TDengine |
+| `0X1A`(26) | GATEWAY_DEVICE_CONTROL_RESPONSE | `DeviceControlResponseProtocolService` | 迁移控制记录状态 |
+| `0X26`(38) | GATEWAY_CONFIG_TASK_LIST_RESPONSE | `TaskListResponseProtocolService` | 回写网关任务部署状态 |
+| 其他 | — | 对应 `*ProtocolService` | 快照/命令反馈，或空报文协议只记录日志 |
 
-新增业务类型只需实现 `UplinkBusinessConverter` 并声明为 Spring Bean，分派器与接入服务无需改动。只有 `decodeStatus` 为 `OK`（或老消息未携带该字段）且 `serviceDataDecoded` 为对象时才做业务转换。
+新增协议只需创建实现 `UplinkProtocolService` 的 Spring Bean，分派器无需改动；同一个 `serviceType` 注册多个 service 会在构造分派器时失败。`decodeStatus` 非 `OK` 的消息直接跳过；是否需要 `serviceDataDecoded` 由各协议 service 自己判断，因此 1/4/96 等空报文协议也会被分派到自己的 service。`AlarmRuleHandler` 仍保留 legacy `serviceType=99` 告警语义；当前 schema 中 `0X63`(99) 是网关远程重启，两者同码，后续需确认是否改为独立告警码。
 
 ### 表结构
 
@@ -152,7 +155,7 @@ CREATE TABLE IF NOT EXISTS iot.sensordata_{sensorcode}
 
 ### 写入链路
 
-`UplinkProcessingService` 执行完主链路处理器（Mongo 记录、设备在线、告警）后，再执行两个旁路处理器：`BusinessConversionHandler`（委托 `UplinkBusinessDispatcher` 做业务转换 / TDengine）和 `RealtimeStatusHandler`（委托 `DeviceRealtimeStatusService` 更新 Redis 实时状态）。每收到一条上行就刷新一次状态，因此 key 的 TTL 就是「最近活跃窗口」：TTL 内存在即 `ONLINE`，过期后 key 自动消失，查询方视为 `OFFLINE`，无需定时扫描或显式下线。
+`UplinkProcessingService` 并行执行主链路处理器（MySQL 记录、设备在线、告警）与旁路处理器：`BusinessDispatcherHandler`（在 handler 内按 `serviceType` 分派业务转换 / TDengine）和 `RealtimeStatusHandler`（委托 `GatewayRealtimeStatusService` 更新 Redis 实时状态）。每收到一条上行就刷新一次状态，因此 key 的 TTL 就是「最近活跃窗口」：TTL 内存在即 `ONLINE`，过期后 key 自动消失，查询方视为 `OFFLINE`，无需定时扫描或显式下线。
 
 Redis 采用一个设备一个 String key：`<prefix><deviceId>`，值为 `DeviceRealtimeStatus` 的 JSON：
 
@@ -209,7 +212,7 @@ Lettuce 为懒连接，未部署 Redis 时应用与单元测试仍可启动。�
 | `codec/service/DownlinkEncodeService` | 结构化字段 → base64，返回副本不改入参 |
 | `codec/mq/AckConsumerSupport` | 手动 ACK 语义：成功 ack；提交失败 / 中断 / 超时 requeue；处理异常 nack 不重入队 |
 | `codec/mq/ConfirmMessagePublisher` | 下行发布等待 broker confirm（`publisher-confirm-type: correlated`），nack / 超时 / 不可路由均抛异常 |
-| `codec/config/ExecutorConfig` | `uplinkWorkerExecutor` 线程池，线程名前缀 `uplink-worker-` |
+| `codec/config/ExecutorConfig` | `uplinkWorkerExecutor` 线程池，线程名前缀 `uplink-worker-`；`uplinkHandlerExecutor` 线程池，线程名前缀 `uplink-handler-` |
 
 失败语义与合并前一致：解码失败按 `fail-open` 透传原报文（`decodeStatus=FAILED`），`fail-open=false` 时拒绝进 `iot.dlq`；下行编码 / 发布失败先进 `iot.dlq` 再抛异常。
 
@@ -217,8 +220,10 @@ Lettuce 为懒连接，未部署 Redis 时应用与单元测试仍可启动。�
 | --- | --- | --- | --- |
 | `app.codec.enabled` | `CODEC_ENABLED` | `true` | `false` 回退为纯字节透传 |
 | `app.codec.fail-open` | `CODEC_FAIL_OPEN` | `true` | 解码失败仍继续处理原报文；`false` 时拒绝进死信 |
-| `app.codec.worker.core-size` / `max-size` / `queue-capacity` | `CODEC_WORKER_CORE` / `CODEC_WORKER_MAX` / `CODEC_WORKER_QUEUE` | `8` / `32` / `1024` | 上行处理线程池 |
-| `app.codec.worker.await-timeout-ms` | `CODEC_WORKER_AWAIT_TIMEOUT_MS` | `60000` | 超时 requeue（可能重复处理） |
+| `app.codec.worker.core-size` / `max-size` / `queue-capacity` | `CODEC_WORKER_CORE` / `CODEC_WORKER_MAX` / `CODEC_WORKER_QUEUE` | `8` / `32` / `1024` | 外层上行 worker 线程池 |
+| `app.codec.worker.await-timeout-ms` | `CODEC_WORKER_AWAIT_TIMEOUT_MS` | `60000` | 外层 worker 超时 requeue（可能重复处理） |
+| `app.codec.worker.handler-core-size` / `handler-max-size` / `handler-queue-capacity` | `CODEC_HANDLER_CORE` / `CODEC_HANDLER_MAX` / `CODEC_HANDLER_QUEUE` | `8` / `32` / `1024` | 上行 handler 并行线程池（与外层 worker 隔离） |
+| `app.codec.worker.handler-await-timeout-ms` | `CODEC_HANDLER_AWAIT_TIMEOUT_MS` | `30000` | 等待所有 handler 结束的上限，超时进死信 |
 | `app.codec.worker.confirm-timeout-ms` | `CODEC_CONFIRM_TIMEOUT_MS` | `10000` | 下行发布等待 confirm 的上限 |
 | `app.codec.worker.profile-cache-max` | `CODEC_PROFILE_CACHE_MAX` | `10000` | 设备画像缓存上限 |
 | `spring.rabbitmq.listener.simple.prefetch` / `concurrency` / `max-concurrency` | `UPLINK_PREFETCH` / `UPLINK_CONCURRENCY` / `UPLINK_MAX_CONCURRENCY` | `32` / `8` / `32` | `proxy.uplink` 消费者 |

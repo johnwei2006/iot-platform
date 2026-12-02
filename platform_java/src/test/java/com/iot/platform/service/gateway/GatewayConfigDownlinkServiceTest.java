@@ -55,7 +55,7 @@ public class GatewayConfigDownlinkServiceTest {
 
         assertSame(first, second);
         assertEquals(1, handler.messages.size());
-        assertEquals(101, handler.messages.get(0).getServiceType());
+        assertEquals(99, handler.messages.get(0).getServiceType());
         assertTrue(handler.messages.get(0).getServiceDataDecoded().path("action").asInt() == 1);
     }
 

@@ -1,0 +1,56 @@
+package com.iot.platform.service.gateway;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.iot.platform.model.GatewayInfoHistory;
+import com.iot.platform.mq.UplinkMessage;
+import com.iot.platform.repository.gateway.GatewayInfoHistoryRepository;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.Date;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+public class GatewayInfoReportProtocolServiceTest {
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    @Test
+    public void persistsInfoHistoryAndRecordsSnapshot() throws Exception {
+        GatewayInfoHistoryRepository historyRepository = mock(GatewayInfoHistoryRepository.class);
+        when(historyRepository.save(any(GatewayInfoHistory.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        GatewayUplinkFeedbackService feedback = mock(GatewayUplinkFeedbackService.class);
+        GatewayInfoReportProtocolService service =
+                new GatewayInfoReportProtocolService(historyRepository, feedback);
+
+        UplinkMessage message = new UplinkMessage();
+        message.setDeviceId("GW1");
+        message.setServiceType(6);
+        message.setTimestamp(1_700_000_000_000L);
+        JsonNode decoded = mapper.readTree("{\"configVersion\":3,\"gatewayId\":\"GW-009\","
+                + "\"heartbeatInterval\":60,\"firmwareVersion\":\"010203\",\"adapterExists\":1}");
+        message.setServiceDataDecoded(decoded);
+
+        service.process(message);
+
+        ArgumentCaptor<GatewayInfoHistory> captor = ArgumentCaptor.forClass(GatewayInfoHistory.class);
+        verify(historyRepository).save(captor.capture());
+        GatewayInfoHistory saved = captor.getValue();
+        assertEquals("GW1", saved.getGatewayCode());
+        assertEquals(Integer.valueOf(3), saved.getConfigVersion());
+        assertEquals("GW-009", saved.getGatewayId());
+        assertEquals(Integer.valueOf(60), saved.getHeartbeatInterval());
+        assertEquals("010203", saved.getFirmwareVersion());
+        assertEquals(Integer.valueOf(1), saved.getAdapterExists());
+        assertEquals(new Date(1_700_000_000_000L), saved.getReportedAt());
+        verify(feedback).recordSnapshot(eq("GW1"), eq(6), eq("INFO"), eq(decoded), any(Date.class));
+        verify(feedback).markCommandFeedback(eq("GW1"), eq(6), eq(decoded));
+    }
+}

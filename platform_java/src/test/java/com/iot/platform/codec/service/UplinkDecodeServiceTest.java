@@ -38,7 +38,7 @@ public class UplinkDecodeServiceTest {
 
     @Test
     public void decodesStructuredUplink() {
-        UplinkMessage up = service.decode(uplinkJson(101, "AQI=", 2));
+        UplinkMessage up = service.decode(uplinkJson(99, "AQI=", 2));
 
         assertEquals("GATEWAY_REBOOT", up.getProtocolName());
         assertEquals("OK", up.getDecodeStatus());
@@ -96,9 +96,9 @@ public class UplinkDecodeServiceTest {
     public void disabledCodecPassesEnvelopeThroughWithoutDecoding() {
         properties.setEnabled(false);
 
-        UplinkMessage up = service.decode(uplinkJson(101, "AQI=", 2));
+        UplinkMessage up = service.decode(uplinkJson(99, "AQI=", 2));
 
-        assertEquals(101, up.getServiceType());
+        assertEquals(99, up.getServiceType());
         assertNull(up.getDecodeStatus());
         assertNull(up.getServiceDataDecoded());
     }

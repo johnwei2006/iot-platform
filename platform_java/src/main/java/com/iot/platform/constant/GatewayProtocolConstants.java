@@ -20,7 +20,7 @@ public final class GatewayProtocolConstants {
     public static final int GATEWAY_CONFIG_DEVICE = 21;
     public static final int GATEWAY_CONFIG_TASK_LIST = 37;
     public static final int GATEWAY_CONFIG_TASK_LIST_RESPONSE = 38;
-    public static final int GATEWAY_REBOOT = 101;
+    public static final int GATEWAY_REBOOT = 99;
 
     private GatewayProtocolConstants() { }
 }

@@ -43,7 +43,7 @@ public class CodecGoldenVectorTest {
 
     @Test
     public void rebootIsTwoBytes() {
-        DecodeResult r = decode(0x65, new byte[]{0x01, 0x02});
+        DecodeResult r = decode(0x63, new byte[]{0x01, 0x02});
         assertEquals(DecodeResult.Status.OK, r.getStatus());
         assertEquals(1, r.getDecoded().path("appType").asInt());
         assertEquals(2, r.getDecoded().path("action").asInt());
@@ -84,7 +84,7 @@ public class CodecGoldenVectorTest {
     @Test
     public void upgradeCommandPackageSizeIsLittleEndian() {
         ObjectNode sample = ProtocolTestSupport.sample(registry.get(ServiceType.GATEWAY_UPGRADE).getFields());
-        byte[] bytes = encode(0x5C, sample);
+        byte[] bytes = encode(0x5B, sample);
         assertEquals(391, bytes.length);
         assertArrayEquals(new byte[]{0x04, 0x03, 0x02, 0x01}, Arrays.copyOfRange(bytes, 354, 358));
     }
@@ -92,7 +92,7 @@ public class CodecGoldenVectorTest {
     @Test
     public void upgradeStatusIs78Bytes() {
         ObjectNode sample = ProtocolTestSupport.sample(registry.get(ServiceType.GATEWAY_UPGRADE_STATUS).getFields());
-        byte[] bytes = encode(0x5D, sample);
+        byte[] bytes = encode(0x5C, sample);
         assertEquals(78, bytes.length);
         assertEquals(1, bytes[64] & 0xFF);
         assertEquals(1, bytes[65] & 0xFF);

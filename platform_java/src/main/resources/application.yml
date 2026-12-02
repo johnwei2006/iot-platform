@@ -125,6 +125,12 @@ app:
       await-timeout-ms: ${CODEC_WORKER_AWAIT_TIMEOUT_MS:60000}
       confirm-timeout-ms: ${CODEC_CONFIRM_TIMEOUT_MS:10000}
       profile-cache-max: ${CODEC_PROFILE_CACHE_MAX:10000}
+      # 上行 handler 并行线程池（与外层 worker 隔离）
+      handler-core-size: ${CODEC_HANDLER_CORE:8}
+      handler-max-size: ${CODEC_HANDLER_MAX:32}
+      handler-queue-capacity: ${CODEC_HANDLER_QUEUE:1024}
+      handler-keep-alive-seconds: 60
+      handler-await-timeout-ms: ${CODEC_HANDLER_AWAIT_TIMEOUT_MS:30000}
 
 # 传感器时序数据（TDengine）。连接参数直接在配置文件中提供默认值，
 # 需要时可用同名环境变量覆盖；口令不写日志。

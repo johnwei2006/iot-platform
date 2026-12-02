@@ -47,8 +47,8 @@ public class TransportEncoderRoundTripTest {
     public void jsonEncodedPayloadStaysStructured() {
         DeviceProfile jsonProfile = ProtocolTestSupport.profile(1, 1, 0);
         ObjectNode sample = ProtocolTestSupport.sample(registry.get(ServiceType.GATEWAY_REBOOT).getFields());
-        byte[] bytes = manager.encode(jsonProfile, 101, sample);
-        DecodeResult result = manager.decode(jsonProfile, 101, bytes);
+        byte[] bytes = manager.encode(jsonProfile, 99, sample);
+        DecodeResult result = manager.decode(jsonProfile, 99, bytes);
         assertEquals(DecodeResult.Status.OK, result.getStatus());
         assertEquals(1, result.getDecoded().path("appType").asInt());
     }

@@ -1,26 +1,29 @@
 package com.iot.platform.mq;
 
-import com.iot.platform.service.uplink.UplinkHandler;
+import com.iot.platform.service.handler.UplinkHandler;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class UplinkProcessingServiceTest {
 
     @Test
-    public void executesHandlersInOrder() {
+    public void invokesAllHandlers() {
         UplinkHandler first = handler("first", false);
         UplinkHandler second = handler("second", false);
         UplinkProcessingService service = new UplinkProcessingService(Arrays.asList(first, second));
@@ -28,13 +31,12 @@ public class UplinkProcessingServiceTest {
 
         service.process(up);
 
-        InOrder order = inOrder(first, second);
-        order.verify(first).handle(up);
-        order.verify(second).handle(up);
+        verify(first).handle(up);
+        verify(second).handle(up);
     }
 
     @Test
-    public void criticalFailurePropagatesAndStopsChain() {
+    public void criticalFailurePropagatesAfterAllHandlersFinish() {
         UplinkHandler critical = handler("critical", true);
         doThrow(new RuntimeException("db down")).when(critical).handle(any(UplinkMessage.class));
         UplinkHandler next = handler("next", false);
@@ -47,7 +49,7 @@ public class UplinkProcessingServiceTest {
         } catch (RuntimeException e) {
             assertEquals("db down", e.getMessage());
         }
-        verify(next, never()).handle(any(UplinkMessage.class));
+        verify(next).handle(any(UplinkMessage.class));
     }
 
     @Test
@@ -55,7 +57,8 @@ public class UplinkProcessingServiceTest {
         UplinkHandler side = handler("side", false);
         doThrow(new IllegalStateException("redis down")).when(side).handle(any(UplinkMessage.class));
         UplinkHandler next = handler("next", true);
-        UplinkProcessingService service = new UplinkProcessingService(Arrays.asList(side, next));
+        UplinkProcessingService service =
+                new UplinkProcessingService(Arrays.asList(side, next));
 
         service.process(new UplinkMessage());
 
@@ -66,6 +69,38 @@ public class UplinkProcessingServiceTest {
     public void emptyHandlerListIsNoOp() {
         new UplinkProcessingService(Collections.<UplinkHandler>emptyList())
                 .process(new UplinkMessage());
+    }
+
+    @Test
+    public void runsHandlersInParallel() {
+        final CountDownLatch latch = new CountDownLatch(2);
+        UplinkHandler first = handler("first", false);
+        UplinkHandler second = handler("second", false);
+        doAnswer(invocation -> {
+            latch.countDown();
+            latch.await(2, TimeUnit.SECONDS);
+            return null;
+        }).when(first).handle(any(UplinkMessage.class));
+        doAnswer(invocation -> {
+            latch.countDown();
+            latch.await(2, TimeUnit.SECONDS);
+            return null;
+        }).when(second).handle(any(UplinkMessage.class));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            UplinkProcessingService service =
+                    new UplinkProcessingService(Arrays.asList(first, second), pool);
+            long start = System.currentTimeMillis();
+            service.process(new UplinkMessage());
+            long cost = System.currentTimeMillis() - start;
+
+            assertTrue(cost < 1500L, "handlers should run in parallel, costMs=" + cost);
+            verify(first).handle(any(UplinkMessage.class));
+            verify(second).handle(any(UplinkMessage.class));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private UplinkHandler handler(String name, boolean critical) {

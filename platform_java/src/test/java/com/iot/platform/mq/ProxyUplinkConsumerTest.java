@@ -3,7 +3,7 @@ package com.iot.platform.mq;
 import com.iot.platform.codec.config.WorkerProperties;
 import com.iot.platform.codec.exception.CodecRejectException;
 import com.iot.platform.codec.service.UplinkDecodeService;
-import com.iot.platform.service.uplink.UplinkHandler;
+import com.iot.platform.service.handler.UplinkHandler;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

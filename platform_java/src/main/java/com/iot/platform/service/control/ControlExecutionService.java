@@ -25,7 +25,7 @@ import java.util.UUID;
  *   <li>PENDING：指令已投递 MQ，等待设备 0x1A 回报；</li>
  *   <li>TIMEOUT：由 {@link ControlLogStateMachine} 定时扫描判定（超时未回报）；</li>
  *   <li>FAILED：下发同步失败（MQ 不可用等）直接落败；</li>
- *   <li>SUCCESS / FAILED（回报）：由 ControlFeedbackHandler 按 0x1A 更新。</li>
+ *   <li>SUCCESS / FAILED（回报）：由 DeviceControlResponseProtocolService 按 0x1A 更新。</li>
  * </ul>
  */
 @Service

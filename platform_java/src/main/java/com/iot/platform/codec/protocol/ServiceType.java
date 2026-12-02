@@ -42,10 +42,10 @@ public enum ServiceType {
     GATEWAY_CONFIG_TASK_RESPONSE(36, "GATEWAY_CONFIG_TASK_RESPONSE", "uplink", "uplink", false, false),
     GATEWAY_CONFIG_TASK_LIST(37, "GATEWAY_CONFIG_TASK_LIST", "downlink_callback", "downlink_callback", false, false),
     GATEWAY_CONFIG_TASK_LIST_RESPONSE(38, "GATEWAY_CONFIG_TASK_LIST_RESPONSE", "uplink", "uplink", false, false),
-    GATEWAY_UPGRADE(92, "GATEWAY_UPGRADE", "downlink_callback", "downlink_callback", false, false),
-    GATEWAY_UPGRADE_STATUS(93, "GATEWAY_UPGRADE_STATUS", "uplink", "uplink", false, false),
+    GATEWAY_UPGRADE(91, "GATEWAY_UPGRADE", "downlink_callback", "downlink_callback", false, false),
+    GATEWAY_UPGRADE_STATUS(92, "GATEWAY_UPGRADE_STATUS", "uplink", "uplink", false, false),
     GATEWAY_GNSS(96, "GATEWAY_GNSS", "uplink", "uplink", false, true),
-    GATEWAY_REBOOT(101, "GATEWAY_REBOOT", "downlink", "downlink", false, false);
+    GATEWAY_REBOOT(99, "GATEWAY_REBOOT", "downlink", "downlink", false, false);
 
     private final int code;
     private final String protocolName;

@@ -32,7 +32,7 @@ public class UplinkMessageContractTest {
             + "\"deviceId\":\"30410007102\","
             + "\"nodeId\":\"\","
             + "\"eventId\":2774,"
-            + "\"serviceType\":101,"
+            + "\"serviceType\":99,"
             + "\"serviceVersion\":1,"
             + "\"serviceDataEncoding\":2,"
             + "\"serviceDataProtocolVersion\":1,"
@@ -66,7 +66,7 @@ public class UplinkMessageContractTest {
     public void dtmStructuredFieldsAreConsumed() throws Exception {
         UplinkMessage up = mapper().readValue(DTM_ENRICHED_JSON, UplinkMessage.class);
 
-        assertEquals(101, up.getServiceType());
+        assertEquals(99, up.getServiceType());
         assertEquals("AQI=", up.getServiceData());
         assertEquals("GATEWAY_REBOOT", up.getProtocolName());
         assertEquals("downlink", up.getTransactionType());
