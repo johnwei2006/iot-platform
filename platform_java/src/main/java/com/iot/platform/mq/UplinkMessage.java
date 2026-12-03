@@ -17,6 +17,8 @@ public class UplinkMessage {
     private int serviceDataProtocolVersion;
     private int serviceDataEncoding;
     private int serviceEncryption;
+    /** ProxyTcp 透传的链路 messageId，用于与下行命令日志关联。 */
+    private int messageId;
     private long eventId;
     /** 设备事件创建时间（保留原始 JSON 节点，ProxyTcp 侧序列化格式不固定）。 */
     private JsonNode eventCreationTime;
@@ -86,6 +88,9 @@ public class UplinkMessage {
     public void setServiceEncryption(int serviceEncryption) {
         this.serviceEncryption = serviceEncryption;
     }
+
+    public int getMessageId() { return messageId; }
+    public void setMessageId(int messageId) { this.messageId = messageId; }
 
     public long getEventId() {
         return eventId;

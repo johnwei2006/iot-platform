@@ -165,16 +165,9 @@ public class GatewayConfigController {
             return ApiResponse.fail(400, "serviceDataDecoded 必须是 JSON 对象");
         }
 
-        boolean radioConfig = serviceType == ServiceType.GATEWAY_CONFIG;
-        if (radioConfig) {
-            configService.savePending(gatewayCode, payload);
-        }
         GatewayCommandLog record = downlinkService.send(gatewayCode, str(body, "deviceId"),
                 serviceType.getCode(), commandType, payload,
                 str(body, "requestId"), str(body, "createdBy"));
-        if (radioConfig) {
-            configService.markSent(gatewayCode);
-        }
         return ApiResponse.success(record);
     }
 

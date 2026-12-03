@@ -19,6 +19,7 @@ public class UplinkMessageContractTest {
             + "\"deviceId\":\"30410007102\","
             + "\"nodeId\":null,"
             + "\"eventId\":123,"
+            + "\"messageId\":5762,"
             + "\"eventCreationTime\":null,"
             + "\"serviceType\":2,"
             + "\"serviceVersion\":0,"
@@ -32,6 +33,7 @@ public class UplinkMessageContractTest {
             + "\"deviceId\":\"30410007102\","
             + "\"nodeId\":\"\","
             + "\"eventId\":2774,"
+            + "\"messageId\":5762,"
             + "\"serviceType\":99,"
             + "\"serviceVersion\":1,"
             + "\"serviceDataEncoding\":2,"
@@ -57,6 +59,7 @@ public class UplinkMessageContractTest {
 
         assertEquals("30410007102", up.getDeviceId(), "deviceId 应正确映射");
         assertEquals(2, up.getServiceType(), "serviceType 应正确映射");
+        assertEquals(5762, up.getMessageId(), "messageId 应正确映射");
         assertEquals("QUJD", up.getServiceData(), "serviceData(base64) 应原样透传");
         assertEquals(1, up.getServiceEncryption(), "serviceEncryption 应正确映射（对齐 ServiceRequest）");
         assertNull(up.getServiceDataDecoded(), "旧版透传报文没有结构化字段");
@@ -67,6 +70,7 @@ public class UplinkMessageContractTest {
         UplinkMessage up = mapper().readValue(DTM_ENRICHED_JSON, UplinkMessage.class);
 
         assertEquals(99, up.getServiceType());
+        assertEquals(5762, up.getMessageId());
         assertEquals("AQI=", up.getServiceData());
         assertEquals("GATEWAY_REBOOT", up.getProtocolName());
         assertEquals("downlink", up.getTransactionType());

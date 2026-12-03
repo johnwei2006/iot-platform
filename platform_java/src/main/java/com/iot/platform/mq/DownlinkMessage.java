@@ -21,6 +21,16 @@ public class DownlinkMessage {
     private int serviceDataEncoding;
     private int serviceDataProtocolVersion;
     private int serviceEncryption;
+    /** 平台生成的 TCP 链路关联 ID；ProxyTcp 优先用它作为帧 messageId。 */
+    private int messageId;
+    /** Web/调用方幂等键，同时作为端到端关联 ID透传到 MQ。 */
+    private String requestId;
+    /** 配置/控制命令类型，例如 RADIO、NODE、REBOOT。 */
+    private String commandType;
+    /** 业务归属网关编码；为空时回退到 deviceId。 */
+    private String gatewayCode;
+    /** 操作人，写入命令日志。 */
+    private String createdBy;
     private long eventId;
     /** 设备事件创建时间（保留原始 JSON 节点，发布时原样透传）。 */
     private JsonNode eventCreationTime;
@@ -90,6 +100,21 @@ public class DownlinkMessage {
     public void setServiceEncryption(int serviceEncryption) {
         this.serviceEncryption = serviceEncryption;
     }
+
+    public int getMessageId() { return messageId; }
+    public void setMessageId(int messageId) { this.messageId = messageId; }
+
+    public String getRequestId() { return requestId; }
+    public void setRequestId(String requestId) { this.requestId = requestId; }
+
+    public String getCommandType() { return commandType; }
+    public void setCommandType(String commandType) { this.commandType = commandType; }
+
+    public String getGatewayCode() { return gatewayCode; }
+    public void setGatewayCode(String gatewayCode) { this.gatewayCode = gatewayCode; }
+
+    public String getCreatedBy() { return createdBy; }
+    public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
 
     public long getEventId() {
         return eventId;

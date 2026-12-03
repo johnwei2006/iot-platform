@@ -27,6 +27,7 @@ public class PlatformDownlinkReceiverTest {
             + "\"deviceId\":\"30410007102\","
             + "\"nodeId\":\"node01\","
             + "\"eventId\":7,"
+            + "\"messageId\":5762,"
             + "\"serviceType\":3,"
             + "\"serviceVersion\":1,"
             + "\"serviceDataEncoding\":0,"
@@ -55,6 +56,7 @@ public class PlatformDownlinkReceiverTest {
         assertEquals("30410007102", captured[0].getDeviceId(), "deviceId 应映射");
         assertEquals("node01", captured[0].getNodeId(), "nodeId 应映射");
         assertEquals(3, captured[0].getServiceType(), "serviceType 应映射");
+        assertEquals(5762, captured[0].getMessageId(), "platform messageId 应原样透传");
         assertEquals((short) 1, captured[0].getServiceVersion(), "serviceVersion 应映射");
         assertNotNull(captured[0].getServiceData(), "serviceData 应反序列化为 byte[]");
         assertEquals("ABC", new String(captured[0].getServiceData(), "UTF-8"),

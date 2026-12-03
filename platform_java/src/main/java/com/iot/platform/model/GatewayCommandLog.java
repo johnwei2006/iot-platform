@@ -25,6 +25,9 @@ public class GatewayCommandLog {
     private String commandType;
     @TableField("request_id")
     private String requestId;
+    /** 与 ProxyTcp/GatewayMock 日志中的 messageId 对应，便于端到端追踪。 */
+    @TableField("message_id")
+    private Integer messageId;
     private String payload;
     private String status;
     private String result;
@@ -48,6 +51,8 @@ public class GatewayCommandLog {
     public void setCommandType(String commandType) { this.commandType = commandType; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
+    public Integer getMessageId() { return messageId; }
+    public void setMessageId(Integer messageId) { this.messageId = messageId; }
     public String getPayload() { return payload; }
     public void setPayload(String payload) { this.payload = payload; }
     public String getStatus() { return status; }

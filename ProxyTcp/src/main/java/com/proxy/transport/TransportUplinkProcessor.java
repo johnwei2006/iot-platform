@@ -248,7 +248,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 				ServiceRequest serviceRequest = new ServiceRequest();
 				serviceRequest.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
 				serviceRequest.setNodeId(decodedUplinkTransportMessage.getNodeId());
-				//serviceRequest.setMessageId(decodedUplinkTransportMessage.getMessageId());
+				serviceRequest.setMessageId(decodedUplinkTransportMessage.getMessageId());
 				//serviceRequest.setEventCreationTime(decodedUplinkTransportMessage.getMessageCreationTime());
 				serviceRequest.setEventId(decodedUplinkTransportMessage.getEventId());
 				serviceRequest.setServiceDataEncoding(decodedUplinkTransportMessage.getServiceDataEncoding());

@@ -23,7 +23,7 @@ public class SensorConfigResponseProtocolService extends AbstractUplinkProtocolS
     public ProcessResult process(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         feedbackService.markCommandFeedback(message == null ? null : message.getDeviceId(),
-                serviceType().getCode(), decoded);
+                serviceType().getCode(), decoded, message == null ? 0 : message.getMessageId());
         return ProcessResult.success(1, 0);
     }
 }

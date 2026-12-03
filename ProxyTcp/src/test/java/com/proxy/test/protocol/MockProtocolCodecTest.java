@@ -29,9 +29,9 @@ public class MockProtocolCodecTest {
         assertEquals(37, codec.size());
         assertNotNull(codec.protocol(1));
         assertNotNull(codec.protocol(3));
-        assertNotNull(codec.protocol(101));
-        assertEquals(codec.name(101), "GATEWAY_REBOOT");
-        assertEquals(codec.direction(101), "downlink");
+        assertNotNull(codec.protocol(99));
+        assertEquals(codec.name(99), "GATEWAY_REBOOT");
+        assertEquals(codec.direction(99), "downlink");
     }
 
     @Test
@@ -94,9 +94,9 @@ public class MockProtocolCodecTest {
     @Test
     public void jsonEncodingPassesThrough() throws Exception {
         MockProtocolCodec codec = new MockProtocolCodec();
-        JsonNode sample = codec.sample(101);
+        JsonNode sample = codec.sample(99);
         byte[] json = MAPPER.writeValueAsBytes(sample);
-        MockDecodeResult decoded = codec.decode(101, MockProtocolCodec.ENCODING_JSON,
+        MockDecodeResult decoded = codec.decode(99, MockProtocolCodec.ENCODING_JSON,
                 MockProtocolCodec.PROTOCOL_VERSION_1, MockProtocolCodec.ENCRYPTION_NONE, json);
         assertEquals(MockDecodeResult.Status.OK, decoded.getStatus());
         assertEquals(1, decoded.getBusiness().path("appType").asInt());
@@ -106,13 +106,13 @@ public class MockProtocolCodecTest {
     @Test
     public void unsupportedEncodingVersionAndEncryptionAreReported() {
         MockProtocolCodec codec = new MockProtocolCodec();
-        byte[] sample = codec.encode(101, codec.sample(101));
+        byte[] sample = codec.encode(99, codec.sample(99));
         assertEquals(MockDecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 9, 1, 0, sample).getStatus());
+                codec.decode(99, 9, 1, 0, sample).getStatus());
         assertEquals(MockDecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 2, 2, 0, sample).getStatus());
+                codec.decode(99, 2, 2, 0, sample).getStatus());
         assertEquals(MockDecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 2, 1, 1, sample).getStatus());
+                codec.decode(99, 2, 1, 1, sample).getStatus());
     }
 
     @Test
@@ -144,8 +144,8 @@ public class MockProtocolCodecTest {
     @Test
     public void frameRoundTripAndCorruptionAreRejected() throws Exception {
         MockProtocolCodec codec = new MockProtocolCodec();
-        byte[] serviceData = codec.encode(101, codec.sample(101));
-        byte[] payload = MockFrameCodec.buildPayload("30410007102", 101, serviceData, 7, 9);
+        byte[] serviceData = codec.encode(99, codec.sample(99));
+        byte[] payload = MockFrameCodec.buildPayload("30410007102", 99, serviceData, 7, 9);
         byte[] frame = MockFrameCodec.wrapFrame(payload);
 
         ByteArrayInputStream in = new ByteArrayInputStream(concat(frame, frame));
@@ -157,7 +157,7 @@ public class MockProtocolCodecTest {
 
         MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
         assertEquals(message.getDeviceId(), "30410007102");
-        assertEquals(101, message.getServiceType());
+        assertEquals(99, message.getServiceType());
         assertEquals(7, message.getEventId());
         assertEquals(9, message.getMessageId());
         assertEquals(1, message.getBusiness().getBusiness().path("appType").asInt());
@@ -183,11 +183,11 @@ public class MockProtocolCodecTest {
     @Test
     public void jsonFrameCarriesEncodingOne() throws Exception {
         MockProtocolCodec codec = new MockProtocolCodec();
-        byte[] json = MAPPER.writeValueAsBytes(codec.sample(101));
-        byte[] payload = MockFrameCodec.buildPayload("30410007102", 101, json,
+        byte[] json = MAPPER.writeValueAsBytes(codec.sample(99));
+        byte[] payload = MockFrameCodec.buildPayload("30410007102", 99, json,
                 MockProtocolCodec.ENCODING_JSON, 11, 22);
         MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
-        assertEquals(101, message.getServiceType());
+        assertEquals(99, message.getServiceType());
         assertEquals(MockProtocolCodec.ENCODING_JSON, message.getServiceDataEncoding());
         assertEquals(MockDecodeResult.Status.OK, message.getBusiness().getStatus());
         assertEquals(1, message.getBusiness().getBusiness().path("appType").asInt());

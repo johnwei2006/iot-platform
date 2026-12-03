@@ -205,6 +205,7 @@ CREATE TABLE IF NOT EXISTS `iot_gateway_command_log` (
   `service_type` int NOT NULL COMMENT '下发服务类型（9/13/17/21/37/101）',
   `command_type` varchar(32) NOT NULL COMMENT 'RADIO/NODE/SENSOR/DEVICE/TASK/REBOOT',
   `request_id` varchar(64) DEFAULT NULL COMMENT '幂等键',
+  `message_id` int DEFAULT NULL COMMENT 'ProxyTcp/GatewayMock 链路消息ID',
   `payload` json NOT NULL COMMENT '下发的解码内容',
   `status` varchar(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/SUCCESS/FAILED/TIMEOUT',
   `result` varchar(16) DEFAULT NULL COMMENT '网关反馈结果',
@@ -215,6 +216,7 @@ CREATE TABLE IF NOT EXISTS `iot_gateway_command_log` (
   `created_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_gw_cmd_request` (`request_id`),
+  KEY `idx_gw_cmd_message` (`message_id`),
   KEY `idx_gw_cmd_gateway_type_time` (`gateway_code`,`service_type`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='网关配置下发命令日志';
 CREATE TABLE IF NOT EXISTS `iot_gateway_config` (

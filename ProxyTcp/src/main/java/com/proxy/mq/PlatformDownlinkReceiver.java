@@ -76,7 +76,8 @@ public class PlatformDownlinkReceiver {
             transportMessage.setEventId(req.getEventId());
 
             ShowFlakeIdGanerator snowFlake = new ShowFlakeIdGanerator(2, 3);
-            transportMessage.setMessageId(snowFlake.nextRandId(4));
+            int messageId = req.getMessageId() > 0 ? req.getMessageId() : snowFlake.nextRandId(4);
+            transportMessage.setMessageId(messageId);
             transportMessage.setMessageCreationTime(new Date());
             transportMessage.setServiceData(req.getServiceData());
             transportMessage.setServiceDataEncoding(req.getServiceDataEncoding());

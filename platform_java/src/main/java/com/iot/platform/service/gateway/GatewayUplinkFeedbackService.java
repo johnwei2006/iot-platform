@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -50,25 +51,42 @@ public class GatewayUplinkFeedbackService {
         snapshotRepository.save(snapshot);
     }
 
-    /**
-     * 按 serviceType - 1 找到最近一条 PENDING 命令并回写结果。
-     * 这是原有 GatewayConfigUplinkHandler 的语义，协议 service 保持不变。
-     */
+    /** 上报链路沿用 serviceType - 1 的最近 PENDING 命令匹配。 */
     public void markCommandFeedback(String gatewayCode, int serviceType, JsonNode decoded) {
+        markCommandFeedback(gatewayCode, serviceType, decoded, 0);
+    }
+
+    /**
+     * 响应类上行优先按 messageId / payload.requestId 关联命令，未命中时回退 serviceType - 1。
+     * 这样 GatewayMock 只回链路 ACK 时仍保持原有行为；一旦 0x0A 等响应携带关联 ID 即可精确回写。
+     */
+    public void markCommandFeedback(String gatewayCode, int serviceType, JsonNode decoded, int messageId) {
         if (gatewayCode == null || gatewayCode.isEmpty()) {
             return;
         }
-        var q = Wrappers.<GatewayCommandLog>lambdaQuery()
-                .eq(GatewayCommandLog::getGatewayCode, gatewayCode)
-                .eq(GatewayCommandLog::getServiceType, serviceType - 1)
-                .eq(GatewayCommandLog::getStatus, GatewayCommandLog.PENDING)
-                .orderByDesc(GatewayCommandLog::getCreatedAt)
-                .last("LIMIT 1");
-        List<GatewayCommandLog> pending = commandLogRepository.findAll(q);
-        if (pending.isEmpty()) {
+        GatewayCommandLog record = null;
+        if (messageId > 0) {
+            record = pendingOf(commandLogRepository.findByMessageId(messageId), gatewayCode);
+        }
+        if (record == null && decoded != null) {
+            String requestId = textOf(decoded, "requestId");
+            if (requestId != null && !requestId.isEmpty()) {
+                record = pendingOf(commandLogRepository.findByRequestId(requestId), gatewayCode);
+            }
+        }
+        if (record == null) {
+            var q = Wrappers.<GatewayCommandLog>lambdaQuery()
+                    .eq(GatewayCommandLog::getGatewayCode, gatewayCode)
+                    .eq(GatewayCommandLog::getServiceType, serviceType - 1)
+                    .eq(GatewayCommandLog::getStatus, GatewayCommandLog.PENDING)
+                    .orderByDesc(GatewayCommandLog::getCreatedAt)
+                    .last("LIMIT 1");
+            List<GatewayCommandLog> pending = commandLogRepository.findAll(q);
+            record = pending.isEmpty() ? null : pending.get(0);
+        }
+        if (record == null) {
             return;
         }
-        GatewayCommandLog record = pending.get(0);
         String result = resultOf(decoded);
         record.setResult(result);
         record.setReason(reasonOf(decoded));
@@ -77,9 +95,17 @@ public class GatewayUplinkFeedbackService {
         record.setFinishedAt(new Date());
         commandLogRepository.save(record);
         if (GatewayCommandLog.FAILED.equals(record.getStatus())
-                && record.getServiceType() == com.iot.platform.constant.GatewayProtocolConstants.GATEWAY_CONFIG) {
+                && Integer.valueOf(com.iot.platform.constant.GatewayProtocolConstants.GATEWAY_CONFIG)
+                        .equals(record.getServiceType())) {
             configService.markFailed(gatewayCode);
         }
+    }
+
+    private static GatewayCommandLog pendingOf(GatewayCommandLog record, String gatewayCode) {
+        if (record == null || !GatewayCommandLog.PENDING.equals(record.getStatus())) {
+            return null;
+        }
+        return gatewayCode.equals(record.getGatewayCode()) ? record : null;
     }
 
     /** 0x06 网关信息上报字段映射。 */
@@ -89,7 +115,7 @@ public class GatewayUplinkFeedbackService {
         dst.setProjectId(textOf(src, "projectId"));
         dst.setHeartbeatInterval(intOf(src, "heartbeatInterval"));
         dst.setReportInterval(intOf(src, "reportInterval"));
-        dst.setRtcTime(textOf(src, "rtcTime"));
+        dst.setRtcTime(time6Of(src, "rtcTime"));
         dst.setSystemServerUrl(textOf(src, "systemServerUrl"));
         dst.setSystemServerPort(intOf(src, "systemServerPort"));
         dst.setHardwareVersion(textOf(src, "hardwareVersion"));
@@ -104,7 +130,36 @@ public class GatewayUplinkFeedbackService {
         dst.setBattery(textOf(src, "battery"));
         dst.setAdapterExists(intOf(src, "adapterExists"));
         dst.setChargingEnabled(intOf(src, "chargingEnabled"));
-        dst.setLatestRebootTime(textOf(src, "latestRebootTime"));
+        dst.setLatestRebootTime(time6Of(src, "latestRebootTime"));
+    }
+
+    /** time6 解码为对象，按固件 _config_time_to_str 的 "20YY-MM-DD HH:mm:ss" 格式落库。 */
+    private static String time6Of(JsonNode src, String key) {
+        JsonNode value = src.get(key);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        JsonNode year = value.get("year");
+        JsonNode month = value.get("month");
+        JsonNode date = value.get("date");
+        JsonNode hour = value.get("hour");
+        JsonNode minute = value.get("minute");
+        JsonNode second = value.get("second");
+        if (year != null && month != null && date != null
+                && hour != null && minute != null && second != null) {
+            int y = year.asInt();
+            String yearText = y >= 100
+                    ? String.format(Locale.ROOT, "%04d", y)
+                    : String.format(Locale.ROOT, "20%02d", y);
+            return yearText + String.format(Locale.ROOT, "-%02d-%02d %02d:%02d:%02d",
+                    month.asInt(), date.asInt(), hour.asInt(), minute.asInt(), second.asInt());
+        }
+        JsonNode hex = value.get("hex");
+        if (hex != null && !hex.isNull()) {
+            String text = hex.asText();
+            return text.isEmpty() ? null : text;
+        }
+        return textOf(src, key);
     }
 
     private static String resultOf(JsonNode decoded) {

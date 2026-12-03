@@ -27,6 +27,14 @@ public class GatewayCommandLogRepositoryImpl implements GatewayCommandLogReposit
     }
 
     @Override
+    public GatewayCommandLog findByMessageId(int messageId) {
+        return mapper.selectOne(Wrappers.<GatewayCommandLog>lambdaQuery()
+                .eq(GatewayCommandLog::getMessageId, messageId)
+                .orderByDesc(GatewayCommandLog::getCreatedAt)
+                .last("LIMIT 1"));
+    }
+
+    @Override
     public GatewayCommandLog save(GatewayCommandLog log) {
         if (log.getId() == null || log.getId().isEmpty()) log.setId(UUID.randomUUID().toString());
         if (log.getCreatedAt() == null) log.setCreatedAt(new java.util.Date());

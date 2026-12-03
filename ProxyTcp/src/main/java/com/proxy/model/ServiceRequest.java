@@ -5,6 +5,7 @@ import java.util.Date;
 public class ServiceRequest {
 	private String 	deviceId;
 	private String 	nodeId;
+	private int 	messageId;
 	private int 	eventId;
 	private Date 	eventCreationTime;
 	private int 	serviceType;
@@ -25,6 +26,12 @@ public class ServiceRequest {
 	}
 	public synchronized void setNodeId(String nodeId) {
 		this.nodeId = nodeId;
+	}
+	public int getMessageId() {
+		return messageId;
+	}
+	public void setMessageId(int messageId) {
+		this.messageId = messageId;
 	}
 	public int getServiceType() {
 		return serviceType;

@@ -35,7 +35,11 @@ public class GatewayInfoReportProtocolServiceTest {
         message.setServiceType(6);
         message.setTimestamp(1_700_000_000_000L);
         JsonNode decoded = mapper.readTree("{\"configVersion\":3,\"gatewayId\":\"GW-009\","
-                + "\"heartbeatInterval\":60,\"firmwareVersion\":\"010203\",\"adapterExists\":1}");
+                + "\"heartbeatInterval\":60,\"firmwareVersion\":\"010203\",\"adapterExists\":1,"
+                + "\"rtcTime\":{\"hex\":\"1a0102030405\",\"year\":26,\"month\":1,\"date\":2,"
+                + "\"hour\":3,\"minute\":4,\"second\":5},"
+                + "\"latestRebootTime\":{\"hex\":\"1a0b1e0b270a\",\"year\":26,\"month\":11,\"date\":30,"
+                + "\"hour\":11,\"minute\":39,\"second\":10}}");
         message.setServiceDataDecoded(decoded);
 
         service.process(message);
@@ -49,8 +53,24 @@ public class GatewayInfoReportProtocolServiceTest {
         assertEquals(Integer.valueOf(60), saved.getHeartbeatInterval());
         assertEquals("010203", saved.getFirmwareVersion());
         assertEquals(Integer.valueOf(1), saved.getAdapterExists());
+        assertEquals("2026-01-02 03:04:05", saved.getRtcTime());
+        assertEquals("2026-11-30 11:39:10", saved.getLatestRebootTime());
+        assertEquals(19, saved.getRtcTime().length());
+        assertEquals(19, saved.getLatestRebootTime().length());
         assertEquals(new Date(1_700_000_000_000L), saved.getReportedAt());
         verify(feedback).recordSnapshot(eq("GW1"), eq(6), eq("INFO"), eq(decoded), any(Date.class));
         verify(feedback).markCommandFeedback(eq("GW1"), eq(6), eq(decoded));
+    }
+
+    @Test
+    public void keepsUsableTime6TextWhenComponentFieldsAreMissing() throws Exception {
+        GatewayInfoHistory dst = new GatewayInfoHistory();
+        JsonNode decoded = mapper.readTree("{\"rtcTime\":{\"hex\":\"1a0102030405\"},"
+                + "\"latestRebootTime\":\"2026-01-02 03:04:05\"}");
+
+        GatewayUplinkFeedbackService.applyInfoFields(decoded, dst);
+
+        assertEquals("1a0102030405", dst.getRtcTime());
+        assertEquals("2026-01-02 03:04:05", dst.getLatestRebootTime());
     }
 }

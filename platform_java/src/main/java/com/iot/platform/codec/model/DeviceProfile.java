@@ -29,6 +29,11 @@ public class DeviceProfile {
     public Integer getServiceEncryption() { return serviceEncryption; }
     public void setServiceEncryption(Integer serviceEncryption) { this.serviceEncryption = serviceEncryption; }
 
+    /** 当前下行传输层版本为 1。 */
+    public int effectiveServiceVersion() {
+        return serviceVersion == null ? 1 : serviceVersion;
+    }
+
     /** 默认 2 = BINARY；1 = JSON 文本。 */
     public int effectiveServiceDataEncoding() {
         return serviceDataEncoding == null ? 2 : serviceDataEncoding;

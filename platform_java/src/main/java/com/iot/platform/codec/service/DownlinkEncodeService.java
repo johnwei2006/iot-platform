@@ -46,6 +46,10 @@ public class DownlinkEncodeService {
         }
         DownlinkMessage out = copyOf(source);
         DeviceProfile profile = profileCache.merge(out.getDeviceId(), profileOf(out));
+        out.setServiceVersion(profile.effectiveServiceVersion());
+        out.setServiceDataEncoding(profile.effectiveServiceDataEncoding());
+        out.setServiceDataProtocolVersion(profile.effectiveServiceDataProtocolVersion());
+        out.setServiceEncryption(profile.effectiveServiceEncryption());
         JsonNode decoded = out.getServiceDataDecoded();
         if (decoded != null && !decoded.isNull()) {
             if (!decoded.isObject()) {
@@ -58,8 +62,9 @@ public class DownlinkEncodeService {
                 throw new CodecRejectException("encode serviceDataDecoded failed: " + e.getMessage(), e);
             }
             out.setServiceData(Base64.getEncoder().encodeToString(bytes));
-            log.info("downlink encode: device={} serviceType={} bytes={}",
-                    out.getDeviceId(), out.getServiceType(), bytes.length);
+            log.info("downlink encode: device={} serviceType={} bytes={} sv={} encoding={} protocolVersion={} encryption={}",
+                    out.getDeviceId(), out.getServiceType(), bytes.length, out.getServiceVersion(),
+                    out.getServiceDataEncoding(), out.getServiceDataProtocolVersion(), out.getServiceEncryption());
         } else if (isBlank(out.getServiceData())) {
             // 空载荷协议也必须给出字符串：ProxyTcp 的 base64 适配器不接受 JSON null
             out.setServiceData("");
@@ -92,6 +97,11 @@ public class DownlinkEncodeService {
         copy.setServiceDataEncoding(source.getServiceDataEncoding());
         copy.setServiceDataProtocolVersion(source.getServiceDataProtocolVersion());
         copy.setServiceEncryption(source.getServiceEncryption());
+        copy.setMessageId(source.getMessageId());
+        copy.setRequestId(source.getRequestId());
+        copy.setCommandType(source.getCommandType());
+        copy.setGatewayCode(source.getGatewayCode());
+        copy.setCreatedBy(source.getCreatedBy());
         copy.setEventId(source.getEventId());
         copy.setEventCreationTime(source.getEventCreationTime());
         copy.setServiceDataDecoded(source.getServiceDataDecoded());

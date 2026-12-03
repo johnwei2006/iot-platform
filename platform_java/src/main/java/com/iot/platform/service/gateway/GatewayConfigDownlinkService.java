@@ -1,35 +1,42 @@
 package com.iot.platform.service.gateway;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.constant.GatewayProtocolConstants;
 import com.iot.platform.mq.DownlinkMessage;
 import com.iot.platform.model.GatewayCommandLog;
 import com.iot.platform.repository.gateway.GatewayCommandLogRepository;
-import com.iot.platform.service.DownlinkService;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.iot.platform.service.converter.ProcessResult;
+import com.iot.platform.service.protocol.DownlinkProtocolService;
+import com.iot.platform.service.protocol.ProtocolDownlinkServiceRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
-/** 网关配置/任务/重启命令下发：复用现有 DownlinkService 链路并记录命令日志。 */
+/** 网关命令下发统一入口：幂等、命令日志、配置快照与协议注册表派发。 */
 @Service
 public class GatewayConfigDownlinkService {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayConfigDownlinkService.class);
 
-    private final DownlinkService downlinkService;
     private final GatewayCommandLogRepository commandLogRepository;
+    private final ProtocolDownlinkServiceRegistry protocolRegistry;
+    private final GatewayConfigService configService;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public GatewayConfigDownlinkService(DownlinkService downlinkService,
-                                        GatewayCommandLogRepository commandLogRepository) {
-        this.downlinkService = downlinkService;
+    public GatewayConfigDownlinkService(GatewayCommandLogRepository commandLogRepository,
+                                        ProtocolDownlinkServiceRegistry protocolRegistry,
+                                        GatewayConfigService configService) {
         this.commandLogRepository = commandLogRepository;
+        this.protocolRegistry = protocolRegistry;
+        this.configService = configService;
     }
 
     /** 下发配置命令；requestId 相同视为幂等，直接返回已有记录。 */
@@ -43,11 +50,20 @@ public class GatewayConfigDownlinkService {
         if (decoded == null || (decoded.isEmpty() && (type == null || !type.isEmpty()))) {
             throw new IllegalArgumentException("serviceDataDecoded 不能为空");
         }
+        DownlinkProtocolService protocol = protocolRegistry.find(serviceType);
+        if (protocol == null) {
+            throw new IllegalArgumentException("unsupported serviceType: " + serviceType);
+        }
+        // 幂等判定必须在配置快照变更前完成，避免重复请求覆盖配置。
         if (requestId != null && !requestId.isEmpty()) {
             GatewayCommandLog existing = commandLogRepository.findByRequestId(requestId);
             if (existing != null) {
                 return existing;
             }
+        }
+        boolean radioConfig = serviceType == GatewayProtocolConstants.GATEWAY_CONFIG;
+        if (radioConfig) {
+            configService.savePending(gatewayCode, decoded);
         }
         String json;
         try {
@@ -61,6 +77,7 @@ public class GatewayConfigDownlinkService {
         record.setServiceType(serviceType);
         record.setCommandType(commandType);
         record.setRequestId(requestId);
+        record.setMessageId(nextMessageId());
         record.setPayload(json);
         record.setStatus(GatewayCommandLog.PENDING);
         record.setCreatedBy(createdBy);
@@ -71,15 +88,55 @@ public class GatewayConfigDownlinkService {
         message.setDeviceId(deviceId != null && !deviceId.isEmpty() ? deviceId : gatewayCode);
         message.setServiceType(serviceType);
         message.setServiceDataDecoded(mapper.valueToTree(decoded));
-        downlinkService.send(message);
-        record.setSentAt(new Date());
-        commandLogRepository.save(record);
-        log.info("gateway config downlink sent: gateway={} serviceType={} command={} requestId={}",
-                gatewayCode, serviceType, commandType, requestId);
-        return record;
+        message.setMessageId(record.getMessageId());
+        message.setRequestId(requestId);
+        message.setCommandType(commandType);
+        message.setGatewayCode(gatewayCode);
+        message.setCreatedBy(createdBy);
+        try {
+            ProcessResult result = protocol.process(message);
+            if (result != null && ProcessResult.STATUS_ERROR.equals(result.getStatus())) {
+                throw new IllegalStateException(result.getError() == null
+                        ? "downlink protocol failed" : result.getError());
+            }
+            record.setSentAt(new Date());
+            commandLogRepository.save(record);
+            if (radioConfig) {
+                configService.markSent(gatewayCode);
+            }
+            log.info("gateway command downlink sent: gateway={} serviceType={} command={} requestId={} messageId={}",
+                    gatewayCode, serviceType, commandType, requestId, record.getMessageId());
+            return record;
+        } catch (RuntimeException e) {
+            record.setStatus(GatewayCommandLog.FAILED);
+            record.setReason(reasonOf(e));
+            record.setFinishedAt(new Date());
+            commandLogRepository.save(record);
+            if (radioConfig) {
+                configService.markFailed(gatewayCode);
+            }
+            log.error("gateway command downlink failed: gateway={} serviceType={} command={} requestId={} messageId={}",
+                    gatewayCode, serviceType, commandType, requestId, record.getMessageId(), e);
+            throw e;
+        }
     }
 
-    public java.util.List<GatewayCommandLog> logs(String gatewayCode, Integer serviceType, int limit) {
+    private int nextMessageId() {
+        for (int i = 0; i < 10; i++) {
+            int candidate = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
+            if (commandLogRepository.findByMessageId(candidate) == null) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("无法生成唯一 messageId");
+    }
+
+    private static String reasonOf(Throwable e) {
+        String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return reason.length() > 255 ? reason.substring(0, 255) : reason;
+    }
+
+    public List<GatewayCommandLog> logs(String gatewayCode, Integer serviceType, int limit) {
         var q = Wrappers.<GatewayCommandLog>lambdaQuery();
         if (gatewayCode != null && !gatewayCode.isEmpty()) q.eq(GatewayCommandLog::getGatewayCode, gatewayCode);
         if (serviceType != null) q.eq(GatewayCommandLog::getServiceType, serviceType);

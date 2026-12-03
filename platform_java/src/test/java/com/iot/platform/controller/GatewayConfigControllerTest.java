@@ -121,6 +121,20 @@ public class GatewayConfigControllerTest {
     }
 
     @Test
+    public void passesCorrelationFieldsAndLeavesSnapshotToDownlinkService() throws Exception {
+        mvc.perform(post("/api/gateway-config/radio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"gatewayCode\":\"GW1\",\"requestId\":\"req-9\",\"createdBy\":\"tester\","
+                                + "\"serviceDataDecoded\":{\"loraFreqGroup\":2}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(downlinkService).send(eq("GW1"), isNull(), eq(9), eq("RADIO"),
+                any(), eq("req-9"), eq("tester"));
+        verifyNoInteractions(configService);
+    }
+
+    @Test
     public void rejectsNonObjectServiceDataDecoded() throws Exception {
         mvc.perform(post("/api/gateway-config/radio")
                         .contentType(MediaType.APPLICATION_JSON)

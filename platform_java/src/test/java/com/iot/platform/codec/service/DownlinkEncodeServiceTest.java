@@ -51,6 +51,26 @@ public class DownlinkEncodeServiceTest {
     }
 
     @Test
+    public void resolvedProfileDefaultsAreWrittenBackToOutboundMessage() {
+        DownlinkMessage dm = new DownlinkMessage();
+        dm.setDeviceId("D2");
+        dm.setServiceType(99);
+        ObjectNode decoded = mapper.createObjectNode();
+        decoded.put("appType", 1);
+        decoded.put("action", 1);
+        dm.setServiceDataDecoded(decoded);
+
+        DownlinkMessage out = service.encode(dm);
+
+        assertEquals(1, out.getServiceVersion());
+        assertEquals(2, out.getServiceDataEncoding());
+        assertEquals(1, out.getServiceDataProtocolVersion());
+        assertEquals(0, out.getServiceEncryption());
+        assertEquals(0, dm.getServiceVersion(), "source message must not be mutated");
+        assertEquals(0, dm.getServiceDataEncoding(), "source message must not be mutated");
+    }
+
+    @Test
     public void legacyBase64PayloadIsKept() {
         DownlinkMessage dm = message(99);
         dm.setServiceData("AQI=");
