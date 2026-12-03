@@ -1,5 +1,6 @@
 package com.iot.admin.role;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.config.AdminProperties;
 import com.iot.admin.product.ProductService;
@@ -53,16 +54,21 @@ public class RoleController {
             throw com.iot.admin.common.AppException.badRequest("role code is required");
         }
         enforceProductCap(request, http);
-        return ApiResponse.success(roleService.create(request.getCode(), request.getName(),
-                request.getMenuIds(), request.getDataScopes()));
+        Role role = roleService.create(request.getCode(), request.getName(),
+                request.getMenuIds(), request.getDataScopes());
+        AdminAuditLogger.success(http, "role.create", role.getId(), "code=" + request.getCode());
+        return ApiResponse.success(role);
     }
 
     @PutMapping("/{id}")
     public ApiResponse<Role> update(@PathVariable String id, @RequestBody SaveRoleRequest request,
                                     HttpServletRequest http) {
         enforceProductCap(request, http);
-        return ApiResponse.success(roleService.update(id, request.getName(),
-                request.getMenuIds(), request.getDataScopes(), request.getStatus()));
+        Role role = roleService.update(id, request.getName(),
+                request.getMenuIds(), request.getDataScopes(), request.getStatus());
+        AdminAuditLogger.success(http, "role.update", id,
+                "name=" + request.getName() + ", status=" + request.getStatus());
+        return ApiResponse.success(role);
     }
 
     /** 机构管理员不能勾选机构产品范围外的菜单，也不能配置全域数据权限。 */
@@ -88,8 +94,9 @@ public class RoleController {
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> delete(@PathVariable String id) {
+    public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
         roleService.delete(id);
+        AdminAuditLogger.success(http, "role.delete", id, "");
         return ApiResponse.success(null);
     }
 

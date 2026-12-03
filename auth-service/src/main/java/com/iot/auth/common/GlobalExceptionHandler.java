@@ -11,6 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 /** 全局错误处理：业务异常按约定格式返回，未知异常只记录日志不暴露堆栈。 */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -18,15 +20,20 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(AppException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAppException(AppException e) {
+    public ResponseEntity<ApiResponse<Void>> handleAppException(AppException e, HttpServletRequest request) {
+        log.warn("Auth request rejected: {} {} status={} message={}",
+                request.getMethod(), request.getRequestURI(), e.getResultCode().getCode(), e.getMessage());
         return ResponseEntity.status(httpStatus(e.getResultCode()))
                 .body(ApiResponse.fail(e.getResultCode()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e,
+                                                              HttpServletRequest request) {
         String field = e.getBindingResult().getFieldErrors().isEmpty()
                 ? "request" : e.getBindingResult().getFieldErrors().get(0).getField();
+        log.warn("Auth request invalid: {} {} field={}",
+                request.getMethod(), request.getRequestURI(), field);
         return ResponseEntity.badRequest().body(ApiResponse.fail(400, "invalid field: " + field));
     }
 

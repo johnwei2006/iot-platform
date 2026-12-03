@@ -1,5 +1,6 @@
 package com.iot.admin.org;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
@@ -85,9 +86,11 @@ public class OrgController {
 
     @PostMapping
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Org> create(@RequestBody CreateOrgRequest request) {
-        return ApiResponse.success(orgService.create(request.getCode(), request.getName(),
-                request.getLeader(), request.getPhone(), request.getSort()));
+    public ApiResponse<Org> create(@RequestBody CreateOrgRequest request, HttpServletRequest http) {
+        Org org = orgService.create(request.getCode(), request.getName(),
+                request.getLeader(), request.getPhone(), request.getSort());
+        AdminAuditLogger.success(http, "org.create", org.getId(), "code=" + request.getCode());
+        return ApiResponse.success(org);
     }
 
     /**
@@ -96,7 +99,8 @@ public class OrgController {
      */
     @PostMapping("/create-with-admin")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Org> createWithAdmin(@RequestBody CreateOrgWithAdminRequest request) {
+    public ApiResponse<Org> createWithAdmin(@RequestBody CreateOrgWithAdminRequest request,
+                                            HttpServletRequest http) {
         Org org = orgService.create(request.getCode(), request.getName(), request.getLeader(),
                 request.getPhone(), request.getSort());
         if (request.getAdminUsername() == null || request.getAdminUsername().trim().isEmpty()
@@ -108,6 +112,8 @@ public class OrgController {
         AuthInternalClient.UserSummary admin = authClient.createUser(
                 request.getAdminUsername().trim(), request.getAdminPassword(), roles);
         authClient.syncIdentity(admin.getId(), org.getId(), org.getCode(), new HashMap<String, String>());
+        AdminAuditLogger.success(http, "org.createWithAdmin", org.getId(),
+                "code=" + request.getCode() + ", adminUsername=" + request.getAdminUsername());
         return ApiResponse.success(org);
     }
 
@@ -120,14 +126,17 @@ public class OrgController {
         if (scope != null && !inScope(target.getCode(), scope)) {
             throw AppException.forbidden("机构超出当前账号管理范围");
         }
-        return ApiResponse.success(orgService.update(id, request.getName(),
-                request.getLeader(), request.getPhone(), request.getSort(), request.getStatus()));
+        Org updated = orgService.update(id, request.getName(),
+                request.getLeader(), request.getPhone(), request.getSort(), request.getStatus());
+        AdminAuditLogger.success(http, "org.update", id, "code=" + updated.getCode());
+        return ApiResponse.success(updated);
     }
 
     @DeleteMapping("/{id}")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Void> delete(@PathVariable String id) {
+    public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
         orgService.delete(id, authClient::hasUsersUnderOrg);
+        AdminAuditLogger.success(http, "org.delete", id, "");
         return ApiResponse.success(null);
     }
 

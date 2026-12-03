@@ -68,6 +68,7 @@ public class InternalUserService {
     /** 更新用户名/角色/状态。 */
     public UserSummary update(String id, String username, List<String> roles, String status) {
         User user = requireUser(id);
+        boolean disabling = "DISABLED".equals(status) && user.isEnabled();
         if (username != null && !username.trim().isEmpty() && !username.equals(user.getUsername())) {
             if (userRepository.findByUsername(username.trim()).isPresent()) {
                 throw AppException.conflict("username already exists: " + username);
@@ -78,12 +79,15 @@ public class InternalUserService {
             user.setRoles(new ArrayList<String>(roles));
         }
         if (status != null && ("ENABLED".equals(status) || "DISABLED".equals(status))) {
-            if ("DISABLED".equals(status) && user.isEnabled()) {
+            if (disabling) {
                 bumpTokenVersion(user);
             }
             user.setStatus(status);
         }
-        return toSummary(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("Internal user updated: id={} username={} status={} roles={} tokenVersionBumped={}",
+                saved.getId(), saved.getUsername(), saved.getStatus(), saved.getRoles(), disabling);
+        return toSummary(saved);
     }
 
     /** 重置密码：更新 BCrypt 哈希并递增 tokenVersion 强制全部会话下线。 */
@@ -92,6 +96,8 @@ public class InternalUserService {
         user.setPasswordHash(passwordEncoder.encode(password));
         bumpTokenVersion(user);
         User saved = userRepository.save(user);
+        log.info("Internal user password reset: id={} username={} tokenVersion={}",
+                saved.getId(), saved.getUsername(), saved.getTokenVersion());
         auditService.record(AuditService.REVOKE_ALL, user.getId(), user.getUsername(), "admin_service",
                 null, "password reset via internal api");
         return toSummary(saved);
@@ -106,7 +112,10 @@ public class InternalUserService {
         user.setDataScopes(dataScopes == null ? new HashMap<String, String>() : dataScopes);
         // 机构/权限变更需重新签发 token 才生效
         bumpTokenVersion(user);
-        return toSummary(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("Internal user identity synced: id={} username={} orgCode={} tokenVersion={}",
+                saved.getId(), saved.getUsername(), saved.getOrgCode(), saved.getTokenVersion());
+        return toSummary(saved);
     }
 
     private void bumpTokenVersion(User user) {

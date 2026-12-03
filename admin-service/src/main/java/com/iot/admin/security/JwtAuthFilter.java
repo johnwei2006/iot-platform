@@ -53,6 +53,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header == null || !header.startsWith("Bearer ")) {
+            log.warn("Admin auth rejected: reason=missing-bearer method={} path={}",
+                    request.getMethod(), request.getRequestURI());
             writeError(response, 401, "missing bearer token");
             return;
         }
@@ -73,6 +75,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             request.setAttribute("dataScopes", auth.getDataScopes());
             request.setAttribute("superAdmin", auth.isSuperAdmin());
         } catch (com.iot.admin.common.AppException e) {
+            log.warn("Admin auth rejected: method={} path={} status={} message={}",
+                    request.getMethod(), request.getRequestURI(),
+                    e.getResultCode().getCode(), e.getMessage());
             writeError(response, e.getResultCode().getCode(), e.getMessage());
             return;
         } catch (Exception e) {

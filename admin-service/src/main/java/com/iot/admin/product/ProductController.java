@@ -1,5 +1,6 @@
 package com.iot.admin.product;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.security.RequireRoles;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 /** 产品主数据、产品-菜单关系与机构产品分配（仅平台超管可写）。 */
@@ -34,22 +36,28 @@ public class ProductController {
 
     @PostMapping("/products")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Product> create(@RequestBody CreateProductRequest request) {
-        return ApiResponse.success(productService.create(
-                request.getCode(), request.getName(), request.getDescription(), request.getSort()));
+    public ApiResponse<Product> create(@RequestBody CreateProductRequest request, HttpServletRequest http) {
+        Product product = productService.create(
+                request.getCode(), request.getName(), request.getDescription(), request.getSort());
+        AdminAuditLogger.success(http, "product.create", product.getId(), "code=" + request.getCode());
+        return ApiResponse.success(product);
     }
 
     @PutMapping("/products/{id}")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Product> update(@PathVariable String id, @RequestBody UpdateProductRequest request) {
-        return ApiResponse.success(productService.update(
-                id, request.getName(), request.getDescription(), request.getSort(), request.getStatus()));
+    public ApiResponse<Product> update(@PathVariable String id, @RequestBody UpdateProductRequest request,
+                                       HttpServletRequest http) {
+        Product product = productService.update(
+                id, request.getName(), request.getDescription(), request.getSort(), request.getStatus());
+        AdminAuditLogger.success(http, "product.update", id, "name=" + request.getName());
+        return ApiResponse.success(product);
     }
 
     @DeleteMapping("/products/{id}")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Void> delete(@PathVariable String id) {
+    public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
         productService.delete(id);
+        AdminAuditLogger.success(http, "product.delete", id, "");
         return ApiResponse.success(null);
     }
 
@@ -60,8 +68,12 @@ public class ProductController {
 
     @PutMapping("/products/{id}/menus")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<List<String>> bindMenus(@PathVariable String id, @RequestBody BindMenusRequest request) {
-        return ApiResponse.success(productService.bindMenus(id, request.getMenuIds()));
+    public ApiResponse<List<String>> bindMenus(@PathVariable String id, @RequestBody BindMenusRequest request,
+                                               HttpServletRequest http) {
+        List<String> menuIds = productService.bindMenus(id, request.getMenuIds());
+        AdminAuditLogger.success(http, "product.bindMenus", id,
+                "menuCount=" + (request.getMenuIds() == null ? 0 : request.getMenuIds().size()));
+        return ApiResponse.success(menuIds);
     }
 
     @GetMapping("/orgs/{orgId}/products")
@@ -72,8 +84,12 @@ public class ProductController {
     @PutMapping("/orgs/{orgId}/products")
     @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<List<String>> assignOrgProducts(@PathVariable String orgId,
-                                                       @RequestBody AssignProductsRequest request) {
-        return ApiResponse.success(productService.assignOrgProducts(orgId, request.getProductIds()));
+                                                       @RequestBody AssignProductsRequest request,
+                                                       HttpServletRequest http) {
+        List<String> productIds = productService.assignOrgProducts(orgId, request.getProductIds());
+        AdminAuditLogger.success(http, "product.assignOrgProducts", orgId,
+                "productCount=" + (request.getProductIds() == null ? 0 : request.getProductIds().size()));
+        return ApiResponse.success(productIds);
     }
 
     public static class CreateProductRequest {

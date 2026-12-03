@@ -1,5 +1,6 @@
 package com.iot.admin.menu;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import java.util.Map;
@@ -41,24 +43,30 @@ public class MenuController {
 
     @PostMapping
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Menu> create(@RequestBody CreateMenuRequest request) {
-        return ApiResponse.success(menuService.create(request.getParentId(), request.getName(),
+    public ApiResponse<Menu> create(@RequestBody CreateMenuRequest request, HttpServletRequest http) {
+        Menu menu = menuService.create(request.getParentId(), request.getName(),
                 request.getType(), request.getPath(), request.getComponent(),
-                request.getPerm(), request.getIcon(), request.getSort()));
+                request.getPerm(), request.getIcon(), request.getSort());
+        AdminAuditLogger.success(http, "menu.create", menu.getId(), "name=" + request.getName());
+        return ApiResponse.success(menu);
     }
 
     @PutMapping("/{id}")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Menu> update(@PathVariable String id, @RequestBody UpdateMenuRequest request) {
-        return ApiResponse.success(menuService.update(id, request.getName(), request.getPath(),
+    public ApiResponse<Menu> update(@PathVariable String id, @RequestBody UpdateMenuRequest request,
+                                    HttpServletRequest http) {
+        Menu menu = menuService.update(id, request.getName(), request.getPath(),
                 request.getComponent(), request.getPerm(), request.getIcon(),
-                request.getSort(), request.getStatus()));
+                request.getSort(), request.getStatus());
+        AdminAuditLogger.success(http, "menu.update", id, "name=" + request.getName());
+        return ApiResponse.success(menu);
     }
 
     @DeleteMapping("/{id}")
     @RequireRoles({"SUPER_ADMIN"})
-    public ApiResponse<Void> delete(@PathVariable String id) {
+    public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
         menuService.delete(id);
+        AdminAuditLogger.success(http, "menu.delete", id, "");
         return ApiResponse.success(null);
     }
 

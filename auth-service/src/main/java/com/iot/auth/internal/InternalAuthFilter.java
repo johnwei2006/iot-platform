@@ -50,6 +50,8 @@ public class InternalAuthFilter extends OncePerRequestFilter {
         String signature = request.getHeader(HmacSigner.HEADER_SIGNATURE);
 
         if (serviceId == null || timestamp == null || signature == null) {
+            log.warn("Internal auth rejected: reason=missing-headers method={} path={}",
+                    request.getMethod(), request.getRequestURI());
             writeUnauthorized(response, "missing internal auth headers");
             return;
         }
@@ -63,10 +65,14 @@ public class InternalAuthFilter extends OncePerRequestFilter {
         try {
             ts = Long.parseLong(timestamp.trim());
         } catch (NumberFormatException e) {
+            log.warn("Internal auth rejected: reason=invalid-timestamp service={} path={}",
+                    serviceId, request.getRequestURI());
             writeUnauthorized(response, "invalid timestamp");
             return;
         }
         if (Math.abs(System.currentTimeMillis() - ts) > HmacSigner.TIMESTAMP_TOLERANCE_MS) {
+            log.warn("Internal auth rejected: reason=timestamp-out-of-range service={} path={}",
+                    serviceId, request.getRequestURI());
             writeUnauthorized(response, "timestamp out of range");
             return;
         }

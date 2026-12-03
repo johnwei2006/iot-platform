@@ -81,9 +81,12 @@ public class WechatService {
         try {
             json = objectMapper.readTree(response.getBody());
         } catch (Exception e) {
+            log.warn("Invalid wechat phone response: {}", e.getMessage());
             throw AppException.badRequest("invalid wechat phone response");
         }
         if (json.path("errcode").asInt(0) != 0) {
+            log.warn("wechat phone bind failed: errcode={} errmsg={}",
+                    json.path("errcode").asInt(0), json.path("errmsg").asText());
             throw AppException.badRequest("wechat phone bind failed: " + json.path("errmsg").asText());
         }
         String phone = json.path("phone_info").path("purePhoneNumber").asText(null);
@@ -91,6 +94,7 @@ public class WechatService {
             phone = json.path("phone_info").path("phoneNumber").asText(null);
         }
         if (phone == null || phone.isEmpty()) {
+            log.warn("wechat phone bind failed: phone not returned");
             throw AppException.badRequest("wechat phone not returned");
         }
         authService.bindPhone(userId, phone);
@@ -123,12 +127,15 @@ public class WechatService {
             JsonNode json = objectMapper.readTree(response.getBody());
             String token = text(json, "access_token");
             if (token == null || token.isEmpty()) {
+                log.warn("wechat access_token unavailable: errcode={} errmsg={}",
+                        text(json, "errcode"), text(json, "errmsg"));
                 throw AppException.badRequest("wechat access_token unavailable");
             }
             return token;
         } catch (AppException e) {
             throw e;
         } catch (Exception e) {
+            log.warn("Invalid wechat token response: {}", e.getMessage());
             throw AppException.badRequest("invalid wechat token response");
         }
     }

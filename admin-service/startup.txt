@@ -1,0 +1,9 @@
+set MYSQL_HOST=127.0.0.1
+set MYSQL_PORT=3306
+set MYSQL_DB=iot-platform
+set MYSQL_USER=root
+set MYSQL_PASSWORD=jwmhw5154
+set REDIS_HOST=127.0.0.1
+set REDIS_PORT=6379
+set REDIS_PASSWORD=iot123456
+"C:\Program Files\Java\jdk-17.0.11\bin\java.exe" -jar "C:\KeBai\5_Codes_Github\2_codes\iot-platform\admin-service\target\admin-service-0.0.1-SNAPSHOT.jar"

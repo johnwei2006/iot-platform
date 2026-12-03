@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 /** 统一异常处理：AppException 按码返回，其余按 500 兜底。 */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -14,7 +16,9 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(AppException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAppException(AppException e) {
+    public ResponseEntity<ApiResponse<Void>> handleAppException(AppException e, HttpServletRequest request) {
+        log.warn("Admin request rejected: {} {} status={} message={}",
+                request.getMethod(), request.getRequestURI(), e.getResultCode().getCode(), e.getMessage());
         return ResponseEntity.status(e.getResultCode().getCode())
                 .body(ApiResponse.fail(e.getResultCode().getCode(), e.getMessage()));
     }

@@ -56,8 +56,10 @@ public class AdminAuthVerifier {
         if (token == null || token.trim().isEmpty()) {
             throw AppException.unauthorized("missing access token");
         }
-        PublicKey key = keyResolver.forKeyId(extractKid(token));
+        String kid = extractKid(token);
+        PublicKey key = keyResolver.forKeyId(kid);
         if (key == null) {
+            log.warn("Admin token verification failed: reason=no-public-key kid={}", kid);
             throw AppException.unauthorized("no public key for token kid");
         }
         Claims claims;
@@ -70,9 +72,11 @@ public class AdminAuthVerifier {
                     .parseSignedClaims(token)
                     .getPayload();
         } catch (JwtException e) {
+            log.warn("Admin token verification failed: kid={} error={}", kid, e.getClass().getSimpleName());
             throw AppException.unauthorized("invalid or expired token");
         }
         if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
+            log.warn("Admin token verification failed: reason=invalid-type kid={}", kid);
             throw AppException.unauthorized("invalid token type");
         }
         return new AdminAuthentication(

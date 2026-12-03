@@ -2,6 +2,8 @@ package com.iot.auth.api;
 
 import com.iot.api.auth.AppException;
 import com.iot.auth.config.AuthProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,8 @@ import java.util.concurrent.TimeUnit;
  */
 @Component
 public class LoginRateLimiter {
+
+    private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
 
     private final AuthProperties properties;
     private final StringRedisTemplate redis;
@@ -48,6 +52,8 @@ public class LoginRateLimiter {
         long userFailures = userKey == null ? 0L : parseCount(values == null ? null : values.get(keys.indexOf(userKey)));
         long ipFailures = ipKey == null ? 0L : parseCount(values == null ? null : values.get(keys.indexOf(ipKey)));
         if (userFailures > cfg.getMaxFailures() || ipFailures > cfg.getMaxFailures()) {
+            log.warn("Login rate limit exceeded: username={} ip={} userFailures={} ipFailures={} maxFailures={} windowMs={}",
+                    username, ip, userFailures, ipFailures, cfg.getMaxFailures(), cfg.getWindowMs());
             throw AppException.rateLimited("too many login failures, try later");
         }
     }

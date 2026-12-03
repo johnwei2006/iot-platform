@@ -8,6 +8,8 @@ import com.iot.auth.identity.User;
 import com.iot.auth.identity.UserRepository;
 import com.iot.auth.token.TokenClaims;
 import com.iot.auth.token.TokenService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -22,6 +24,8 @@ import java.util.concurrent.TimeUnit;
 /** 认证业务：账号密码校验、令牌签发、刷新、登出、令牌校验、全局撤销、限流与审计。 */
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     /** 用户版本/状态在 Redis 中的短缓存（verify 路径避免每次查库）。 */
     private static final long SESSION_STATE_CACHE_TTL_MS = 60_000L;
@@ -49,6 +53,8 @@ public class AuthService {
     public AuthDtos.TokenResponse login(AuthDtos.LoginRequest request, String ip) {
         AuthProperties.Client client = properties.findClient(request.getClientId());
         if (client == null) {
+            log.warn("Login failed: reason=unknown-client clientId={} username={} ip={}",
+                    request.getClientId(), request.getUsername(), ip);
             throw AppException.badRequest("unknown clientId: " + request.getClientId());
         }
         rateLimiter.check(request.getUsername(), ip);
@@ -57,12 +63,16 @@ public class AuthService {
             user = userRepository.findByUsername(request.getUsername())
                     .orElseThrow(() -> AppException.unauthorized("invalid username or password"));
         } catch (AppException e) {
+            log.warn("Login failed: reason=unknown-user username={} clientId={} ip={}",
+                    request.getUsername(), request.getClientId(), ip);
             rateLimiter.recordFailure(request.getUsername(), ip);
             auditService.record(AuditService.LOGIN_FAILED, null, request.getUsername(),
                     request.getClientId(), ip, "unknown username");
             throw e;
         }
         if (!user.isEnabled()) {
+            log.warn("Login failed: reason=user-disabled userId={} username={} clientId={} ip={}",
+                    user.getId(), request.getUsername(), request.getClientId(), ip);
             rateLimiter.recordFailure(request.getUsername(), ip);
             auditService.record(AuditService.LOGIN_FAILED, user.getId(), request.getUsername(),
                     request.getClientId(), ip, "user disabled");
@@ -70,6 +80,8 @@ public class AuthService {
         }
         if (user.getPasswordHash() == null
                 || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            log.warn("Login failed: reason=bad-password userId={} username={} clientId={} ip={}",
+                    user.getId(), request.getUsername(), request.getClientId(), ip);
             rateLimiter.recordFailure(request.getUsername(), ip);
             auditService.record(AuditService.LOGIN_FAILED, user.getId(), request.getUsername(),
                     request.getClientId(), ip, "wrong password");
@@ -77,6 +89,8 @@ public class AuthService {
         }
         rateLimiter.recordSuccess(request.getUsername(), ip);
         AuthDtos.TokenResponse response = issueTokens(user, request.getClientId(), request.getDeviceId());
+        log.info("Login succeeded: userId={} username={} clientId={} ip={}",
+                user.getId(), request.getUsername(), request.getClientId(), ip);
         auditService.record(AuditService.LOGIN_SUCCESS, user.getId(), request.getUsername(),
                 request.getClientId(), ip, null);
         return response;
@@ -107,14 +121,21 @@ public class AuthService {
     public AuthDtos.TokenResponse issueTokensById(String userId, String clientId, String deviceId) {
         AuthProperties.Client client = properties.findClient(clientId);
         if (client == null) {
+            log.warn("Token issue failed: reason=unknown-client clientId={} userId={}", clientId, userId);
             throw AppException.badRequest("unknown clientId: " + clientId);
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> AppException.notFound("user not found"));
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            log.warn("Token issue failed: reason=user-not-found userId={} clientId={}", userId, clientId);
+            throw AppException.notFound("user not found");
+        }
         if (!user.isEnabled()) {
+            log.warn("Token issue failed: reason=user-disabled userId={} clientId={}", userId, clientId);
             throw AppException.forbidden("user disabled");
         }
-        return issueTokens(user, clientId, deviceId);
+        AuthDtos.TokenResponse tokens = issueTokens(user, clientId, deviceId);
+        log.info("Tokens issued by id: userId={} clientId={}", userId, clientId);
+        return tokens;
     }
 
     /** 通过 openid 查找用户；不存在时返回 null，由调用方决定是否创建。 */
@@ -152,6 +173,7 @@ public class AuthService {
         try {
             data = tokenService.rotateRefresh(refreshToken);
         } catch (TokenService.RefreshReuseException e) {
+            log.warn("Refresh token reuse detected: userId={}; all sessions revoked", e.getUserId());
             revokeAllSessions(e.getUserId(), null);
             auditService.record(AuditService.REFRESH_REUSE, e.getUserId(), null, null, null,
                     "rotated refresh token reuse detected; all sessions revoked");
@@ -172,15 +194,19 @@ public class AuthService {
         response.setRefreshToken(tokenService.issueRefreshToken(user.getId(),
                 data.getClientId(), data.getDeviceId(), user.getTokenVersion()));
         response.setExpiresInMs(properties.getAccessTtlMs());
+        log.info("Token refreshed: userId={} clientId={}", user.getId(), data.getClientId());
         return response;
     }
 
     /** 登出单个会话：撤销 refresh、拉黑 access。 */
     public void logout(AuthDtos.LogoutRequest request, String ip) {
+        boolean hasRefresh = request.getRefreshToken() != null;
+        boolean hasAccess = request.getAccessToken() != null;
         tokenService.revoke(request.getRefreshToken(), request.getAccessToken());
-        if (request.getRefreshToken() != null || request.getAccessToken() != null) {
+        if (hasRefresh || hasAccess) {
             auditService.record(AuditService.LOGOUT, null, null, null, ip, null);
         }
+        log.info("Logout: hasRefresh={} hasAccess={} ip={}", hasRefresh, hasAccess, ip);
     }
 
     /**
@@ -193,6 +219,7 @@ public class AuthService {
         user.setTokenVersion(user.getTokenVersion() + 1L);
         userRepository.save(user);
         redis.delete(sessionStateKey(userId));
+        log.info("All sessions revoked: userId={} ip={}", userId, ip);
         auditService.record(AuditService.REVOKE_ALL, userId, user.getUsername(), null, ip,
                 "tokenVersion bumped to " + user.getTokenVersion());
     }

@@ -1,5 +1,6 @@
 package com.iot.admin.user;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
@@ -96,6 +97,9 @@ public class AdminUserController {
             user = authClient.syncIdentity(user.getId(), org.getId(), org.getCode(),
                     roleService.mergeDataScopes(roleService.findByCodes(roles)));
         }
+        AdminAuditLogger.success(http, "user.create",
+                user == null ? request.getUsername() : user.getId(),
+                "username=" + request.getUsername() + ", roles=" + roles);
         return ApiResponse.success(user);
     }
 
@@ -105,8 +109,11 @@ public class AdminUserController {
                                            @RequestBody UpdateUserRequest request,
                                            HttpServletRequest http) {
         ensureScope(findUser(id), orgScope(http));
-        return ApiResponse.success(authClient.updateUser(id, request.getUsername(),
-                null, request.getStatus()));
+        UserSummary updated = authClient.updateUser(id, request.getUsername(),
+                null, request.getStatus());
+        AdminAuditLogger.success(http, "user.update", id,
+                "username=" + request.getUsername() + ", status=" + request.getStatus());
+        return ApiResponse.success(updated);
     }
 
     /** 重置密码（tokenVersion 递增，全端强制下线）。 */
@@ -119,7 +126,9 @@ public class AdminUserController {
             throw AppException.badRequest("password must be at least 8 characters");
         }
         ensureScope(findUser(id), orgScope(http));
-        return ApiResponse.success(authClient.resetPassword(id, password));
+        UserSummary updated = authClient.resetPassword(id, password);
+        AdminAuditLogger.success(http, "user.resetPassword", id, "password reset");
+        return ApiResponse.success(updated);
     }
 
     /**
@@ -150,7 +159,7 @@ public class AdminUserController {
             orgCode = org.getCode();
         }
         // 先更新角色，再按最终角色合并数据权限并同步机构信息
-        UserSummary updated = authClient.updateUser(id, null, roles, null);
+        authClient.updateUser(id, null, roles, null);
         Map<String, String> merged = roleService.mergeDataScopes(
                 roleService.findByCodes(roles));
         if (scope != null) {
@@ -161,7 +170,9 @@ public class AdminUserController {
                 }
             }
         }
-        return ApiResponse.success(authClient.syncIdentity(id, orgId, orgCode, merged));
+        UserSummary updated = authClient.syncIdentity(id, orgId, orgCode, merged);
+        AdminAuditLogger.success(http, "user.assign", id, "roles=" + roles + ", orgId=" + orgId);
+        return ApiResponse.success(updated);
     }
 
     private UserSummary findUser(String id) {

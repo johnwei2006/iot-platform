@@ -7,6 +7,8 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.MacAlgorithm;
 import io.jsonwebtoken.security.SignatureAlgorithm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,8 @@ import java.util.concurrent.TimeUnit;
  */
 @Service
 public class TokenService {
+
+    private static final Logger log = LoggerFactory.getLogger(TokenService.class);
 
     private static final String CLAIM_CLIENT = "client";
     private static final String CLAIM_ROLES = "roles";
@@ -87,6 +91,8 @@ public class TokenService {
             hmacKey = io.jsonwebtoken.security.Keys.hmacShaKeyFor(
                     properties.getJwtSecret().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
+        log.info("JWT initialized: mode={} kid={}",
+                rsaMode ? "RS256" : "HS256", rsaMode ? properties.getJwtKeyId() : "-");
     }
 
     public String issueAccessToken(TokenClaims claims) {
