@@ -21,8 +21,8 @@ public class ProtocolRegistryTest {
     }
 
     @Test
-    public void loadsAll37ProtocolsWithoutDuplicateCodes() {
-        assertEquals(37, registry.size());
+    public void loadsAll38ProtocolsWithoutDuplicateCodes() {
+        assertEquals(38, registry.size());
         assertEquals(registry.getVersion(), "5.0");
         Set<Integer> codes = new HashSet<Integer>();
         for (ProtocolSpec spec : registry.all()) {

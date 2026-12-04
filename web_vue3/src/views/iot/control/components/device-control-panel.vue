@@ -6,6 +6,13 @@ import { Search } from '@element-plus/icons-vue';
 import { listAreas, type AreaEntity } from '@/api/iot/area';
 import { sendCommand } from '@/api/iot/control';
 import {
+  listGatewayCommands,
+  listGatewayReports,
+  parseGatewayPayload,
+  queryDeviceStatus,
+  type GatewayCommandRecord,
+} from '@/api/iot/gatewayManage';
+import {
   getControlDeviceEntry,
   listControlDevices,
   listDeviceClass,
@@ -42,6 +49,13 @@ const deviceClasses = ref<DeviceClassDict[]>([]);
 const areaFilter = ref('');
 const keyword = ref('');
 const applying = ref(new Set<string>());
+
+/* 0x1D 设备状态查询 -> 0x1A 设备状态上报 */
+const DEVICE_STATUS_QUERY_ST = 29;
+const DEVICE_CONTROL_RESPONSE_ST = 26;
+const STATUS_POLL_MS = 1_000;
+const STATUS_TIMEOUT_MS = 30_000;
+const refreshingStatus = ref(false);
 
 const areaNameMap = computed(() => new Map(areas.value.map((a) => [a.id, a.areaName])));
 const nodeNameMap = computed(() => new Map(
@@ -149,6 +163,104 @@ function reset() {
   keyword.value = '';
 }
 
+function delay(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** 等待 0x1A 上报：最新上报 reportedAt 变化或 0x1D 命令进入终态即完成。 */
+async function waitForStatusReport(
+  gateway: string,
+  nodeCode: string,
+  requestId: string,
+  previousReportedAt: string | undefined,
+): Promise<'cancelled' | 'updated' | 'failed'> {
+  const deadline = Date.now() + STATUS_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await delay(STATUS_POLL_MS);
+    if (props.nodeCode !== nodeCode) return 'cancelled';
+    const [reportRes, commandRes] = await Promise.all([
+      listGatewayReports({ gatewayCode: gateway, serviceType: DEVICE_CONTROL_RESPONSE_ST, limit: 20 }),
+      listGatewayCommands({ gatewayCode: gateway, serviceType: DEVICE_STATUS_QUERY_ST, limit: 100 }),
+    ]);
+    const latestReportedAt = reportRes.data?.[0]?.reportedAt;
+    const command = commandRes.data?.find((item: GatewayCommandRecord) => item.requestId === requestId);
+    if (latestReportedAt && latestReportedAt !== previousReportedAt) return 'updated';
+    if (command?.status === 'SUCCESS') return 'updated';
+    if (command?.status === 'FAILED' || command?.status === 'TIMEOUT') return 'failed';
+  }
+  return 'failed';
+}
+
+async function statusCommandReason(gateway: string, requestId: string) {
+  try {
+    const res = await listGatewayCommands({ gatewayCode: gateway, serviceType: DEVICE_STATUS_QUERY_ST, limit: 100 });
+    const command = res.data?.find((item: GatewayCommandRecord) => item.requestId === requestId);
+    return command?.reason || command?.result || '';
+  } catch {
+    return '';
+  }
+}
+
+/** 用 0x1A 上报的实际设备状态覆盖本地列表（协议 status：1-开；2-关；value：开度）。 */
+function applyStatusReport(nodeCode: string, payload: string | undefined) {
+  const report = parseGatewayPayload<{ devices?: Array<{ channel?: number; status?: number; value?: number }> }>(payload);
+  if (!report.devices || !Array.isArray(report.devices)) return;
+  for (const reported of report.devices) {
+    const row = devices.value.find((d) => d.nodeCode === nodeCode && Number(d.channel) === reported.channel);
+    if (!row) continue;
+    if (reported.status === 1) row.status = '1';
+    else if (reported.status === 2) row.status = '0';
+    if (reported.value !== undefined && reported.value !== null && reported.value > 0) {
+      row.status = String(reported.value);
+    }
+  }
+}
+
+/** 0x1D 设备状态查询：网关离线/失败/超时均提醒，成功后按 0x1A 上报刷新设备状态。 */
+async function refreshStatus() {
+  const nodeCode = props.nodeCode;
+  if (!nodeCode) return ElMessage.warning(t('gatewayManage.nodeConfigPanel.selectNodeRequired'));
+  const gateway = nodes.value.find((n) => n.nodeCode === nodeCode)?.gatewayCode || '';
+  if (!gateway) return ElMessage.warning(t('gatewayManage.nodeNotBound'));
+  if (refreshingStatus.value) return;
+  const requestId = `GWDEVST-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  let previousReportedAt: string | undefined;
+  try {
+    const prevRes = await listGatewayReports({ gatewayCode: gateway, serviceType: DEVICE_CONTROL_RESPONSE_ST, limit: 20 });
+    previousReportedAt = prevRes.data?.[0]?.reportedAt;
+  } catch {
+    // 上报历史获取失败不阻塞查询流程
+  }
+  refreshingStatus.value = true;
+  try {
+    await queryDeviceStatus({
+      gatewayCode: gateway,
+      deviceId: gateway,
+      requestId,
+      serviceDataDecoded: { nodeId: nodeCode },
+    });
+    ElMessage.info(t('gatewayManage.statusQuerySent'));
+    const result = await waitForStatusReport(gateway, nodeCode, requestId, previousReportedAt);
+    if (result === 'cancelled') return;
+    if (result === 'updated') {
+      const reportRes = await listGatewayReports({ gatewayCode: gateway, serviceType: DEVICE_CONTROL_RESPONSE_ST, limit: 20 });
+      applyStatusReport(nodeCode, reportRes.data?.[0]?.payload);
+      ElMessage.success(t('gatewayManage.statusQueryUpdated'));
+    } else {
+      const reason = await statusCommandReason(gateway, requestId);
+      if (result === 'failed' && reason) {
+        ElMessage.error(`${t('gatewayManage.statusQueryFailed')}: ${reason}`);
+      } else {
+        ElMessage.error(t('gatewayManage.statusQueryTimeout'));
+      }
+    }
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('gatewayManage.statusQueryFailed'));
+  } finally {
+    refreshingStatus.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -189,6 +301,7 @@ watch(() => props.nodeCode, () => {
             <el-input v-model="keyword" class="search-input" :placeholder="$t('control.searchDevice')" clearable>
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
+            <el-button :loading="refreshingStatus" :disabled="!nodeCode" @click="refreshStatus">{{ $t('gatewayManage.refreshDeviceStatus') }}</el-button>
             <el-button type="primary" @click="load">{{ $t('common.search') }}</el-button>
             <el-button @click="reset">{{ $t('common.reset') }}</el-button>
           </div>

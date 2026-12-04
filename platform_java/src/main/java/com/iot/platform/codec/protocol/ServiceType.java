@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 平台-网关协议 5.0 的全部 37 个 serviceType（Protocal5.0.xlsx「平台-网关协议」）。
+ * 平台-网关协议 5.0 的全部 38 个 serviceType（Protocal5.0.xlsx「平台-网关协议」）。
  * 与 resources/protocol-schemas.json 一一对应，由 ProtocolRegistry 启动时校验。
  */
 public enum ServiceType {
@@ -36,6 +36,7 @@ public enum ServiceType {
     GATEWAY_DEVICE_CONTROL_RESPONSE(26, "GATEWAY_DEVICE_CONTROL_RESPONSE", "uplink", "uplink", false, false),
     GATEWAY_DEVICE_CONTROL_BATCH(27, "GATEWAY_DEVICE_CONTROL_BATCH", "downlink_callback", "downlink_callback", false, false),
     GATEWAY_DEVICE_CONTROL_BATCH_RESPONSE(28, "GATEWAY_DEVICE_CONTROL_BATCH_RESPONSE", "uplink", "uplink", false, false),
+    GATEWAY_DEVICE_STATUS_QUERY(29, "GATEWAY_DEVICE_STATUS_QUERY", "downlink_callback", "downlink_callback", false, false),
     GATEWAY_CONFIG_TASK_QUERY(33, "GATEWAY_CONFIG_TASK_QUERY", "downlink_callback", "downlink_callback", false, false),
     GATEWAY_CONFIG_TASK_REPORT(34, "GATEWAY_CONFIG_TASK_REPORT", "uplink", "uplink", false, false),
     GATEWAY_CONFIG_TASK(35, "GATEWAY_CONFIG_TASK", "downlink_callback", "downlink_callback", false, false),

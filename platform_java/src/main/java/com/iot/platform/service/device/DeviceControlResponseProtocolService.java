@@ -56,6 +56,8 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
         for (JsonNode device : devices) {
             int channel = device.path("channel").asInt(-1);
             int channelResult = device.path("channelResult").asInt(0);
+            Integer status = device.hasNonNull("status") ? device.path("status").asInt() : null;
+            Integer value = device.hasNonNull("value") ? device.path("value").asInt() : null;
             ControlLog target = null;
             if (eventId > 0) {
                 target = controlLogRepository.findByEventId(eventId);
@@ -78,7 +80,7 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
                 skipped++;
                 continue;
             }
-            if (stateMachine.applyFeedback(target, channelResult)) {
+            if (stateMachine.applyFeedback(target, channelResult, status, value)) {
                 processed++;
             } else {
                 skipped++;

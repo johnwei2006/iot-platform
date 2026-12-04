@@ -111,6 +111,12 @@ public class GatewayConfigController {
         return send(body, ServiceType.GATEWAY_DEVICE_CONTROL, "DEVICE_CONTROL");
     }
 
+    /** 0x1D 网关设备状态查询（携带 nodeId）：网关 0x1A 上报回传设备状态（含 status/value）。 */
+    @PostMapping("/device-status/query")
+    public ApiResponse<?> queryDeviceStatus(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_DEVICE_STATUS_QUERY, "DEVICE_STATUS_QUERY");
+    }
+
     @PostMapping("/device-control/batch")
     public ApiResponse<?> deviceControlBatch(@RequestBody Map<String, Object> body) {
         return send(body, ServiceType.GATEWAY_DEVICE_CONTROL_BATCH, "DEVICE_CONTROL_BATCH");

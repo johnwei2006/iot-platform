@@ -203,6 +203,11 @@ export function queryDeviceConfig(data: Record<string, unknown>) {
   return request<GatewayCommandRecord>({ url: '/api/gateway-config/device/query', method: 'POST', data });
 }
 
+/** 0x1D 网关设备状态查询（携带 nodeId）：网关 0x1A 上报回传设备状态（含 status/value）。 */
+export function queryDeviceStatus(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/device-status/query', method: 'POST', data });
+}
+
 export function listGatewayNodes(gatewayCode: string) {
   return request<GatewayNodeItem[]>({
     url: '/api/gateway-manage/nodes',

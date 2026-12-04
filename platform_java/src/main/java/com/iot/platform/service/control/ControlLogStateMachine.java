@@ -46,16 +46,32 @@ public class ControlLogStateMachine {
 
     /** 应用 0x1A 设备反馈：匹配的 PENDING 记录按 channelResult 迁移终态。 */
     public boolean applyFeedback(ControlLog clog, int channelResult) {
+        return applyFeedback(clog, channelResult, null, null);
+    }
+
+    /**
+     * 应用 0x1A 设备反馈（新协议）：channelResult 迁移终态，status（1-开；2-关）与 value（开度）
+     * 作为反馈字段写入 detail，供前端展示。
+     */
+    public boolean applyFeedback(ControlLog clog, int channelResult, Integer status, Integer value) {
         if (!ControlExecutionService.RESULT_PENDING.equals(clog.getResult())) {
             return false;
         }
+        StringBuilder detail = new StringBuilder();
         if (channelResult == ControlExecutionService.FEEDBACK_OK) {
             clog.setResult(ControlExecutionService.RESULT_SUCCESS);
-            clog.setDetail("设备已回报执行成功");
+            detail.append("设备已回报执行成功");
         } else {
             clog.setResult(ControlExecutionService.RESULT_FAILED);
-            clog.setDetail("设备回报失败（code=" + channelResult + "），保留最后一次上报状态");
+            detail.append("设备回报失败（code=").append(channelResult).append("），保留最后一次上报状态");
         }
+        if (status != null) {
+            detail.append("；设备状态：").append(status == 1 ? "开" : status == 2 ? "关" : "未知(" + status + ")");
+        }
+        if (value != null) {
+            detail.append("；开度：").append(value);
+        }
+        clog.setDetail(detail.toString());
         clog.setFinishedAt(new Date());
         controlLogRepository.save(clog);
         return true;

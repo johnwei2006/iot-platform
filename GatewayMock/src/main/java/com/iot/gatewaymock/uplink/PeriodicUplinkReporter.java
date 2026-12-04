@@ -27,7 +27,7 @@ public final class PeriodicUplinkReporter {
 
     public static final int HEARTBEAT_SERVICE_TYPE = 0x01;
     public static final int SENSOR_DATA_SERVICE_TYPE = 0x18;
-    /** 复用 0x1A 控制反馈承载设备状态：channelResult 表示设备状态。 */
+    /** 复用 0x1A 控制反馈承载设备状态：status 表示设备状态（1-开；2-关），channelResult=0 表示上报有效。 */
     public static final int DEVICE_STATUS_SERVICE_TYPE = 0x1A;
     /** 0x04 时间同步申请：网关发起的空报文，认证成功后发送一次。 */
     public static final int TIME_SYNC_REQUEST_SERVICE_TYPE = 0x04;

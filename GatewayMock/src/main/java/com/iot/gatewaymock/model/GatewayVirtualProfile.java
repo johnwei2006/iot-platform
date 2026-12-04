@@ -129,7 +129,14 @@ public final class GatewayVirtualProfile {
         return report;
     }
 
-    /** 0x1A 复用为设备状态上报：channelResult 表示设备状态而非控制执行结果。 */
+    /**
+     * 0x1A 复用为设备状态上报：status 表示设备状态（1-开；2-关），channelResult=0 表示上报有效。
+     * 本地 iot_device_ctrl.status=0 视为关（2），非 0 视为开（1）。
+     */
+    public static int protocolDeviceStatus(int dbStatus) {
+        return dbStatus == 0 ? 2 : 1;
+    }
+
     public static JsonNode deviceStatusReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_DEVICE_CONTROL_RESPONSE);
         report.put("nodeId", nodeId);
@@ -139,7 +146,9 @@ public final class GatewayVirtualProfile {
         for (Device device : DEVICES) {
             ObjectNode item = devices.addObject();
             item.put("channel", device.channel);
-            item.put("channelResult", device.status);
+            item.put("channelResult", RESULT_OK);
+            item.put("status", protocolDeviceStatus(device.status));
+            item.put("value", 0);
         }
         return report;
     }

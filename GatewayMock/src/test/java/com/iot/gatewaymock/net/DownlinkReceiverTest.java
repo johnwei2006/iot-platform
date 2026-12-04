@@ -492,8 +492,46 @@ public class DownlinkReceiverTest {
         assertEquals(0, fields.path("controlResponse").asInt());
         assertEquals(1, fields.path("deviceSize").asInt());
         assertEquals(1, fields.path("devices").path(0).path("channel").asInt());
-        assertEquals(0, fields.path("devices").path(0).path("channelResult").asInt());
+        assertEquals(1, fields.path("devices").path(0).path("channelResult").asInt(),
+                "channelResult 1 means executed successfully");
+        assertEquals(1, fields.path("devices").path(0).path("status").asInt(),
+                "action 1 (on) should report status 1 (open)");
+        assertEquals(1, fields.path("devices").path(0).path("value").asInt(),
+                "control value should be echoed back");
         assertEquals(1, queue.size(), "response should wait for ACK under its new messageId");
+    }
+
+    @Test
+    public void deviceStatusQueryGetsStatusReportWithSameEventIdAndNewMessageId() throws Exception {
+        FakeConnection connection = new FakeConnection();
+        GatewayConfig config = new GatewayConfig();
+        UplinkResendQueue queue = new UplinkResendQueue(config);
+        DownlinkReceiver receiver = new DownlinkReceiver(config, connection,
+                new ProtocolCodec(), () -> TOKEN, queue);
+        ProtocolCodec codec = new ProtocolCodec();
+        ObjectNode queryFields = codec.sample(29).deepCopy();
+        queryFields.put("nodeId", "c0261203001");
+        byte[] query = GatewayFrameCodec.buildPayload("30261203001", 25,
+                codec.encode(29, queryFields), 7, 9, TOKEN);
+
+        receiver.accept(GatewayFrameCodec.decodePayload(query, codec));
+
+        assertEquals(2, connection.sent.size(), "0x1D should produce ACK plus 0x1A status report");
+        TransportMessage ack = GatewayFrameCodec.decodePayload(connection.sent.get(0), codec);
+        assertEquals(0, ack.getServiceType());
+        assertEquals(7, ack.getEventId());
+
+        TransportMessage report = GatewayFrameCodec.decodePayload(connection.sent.get(1), codec);
+        assertEquals(26, report.getServiceType(), "status query should be answered by 0x1A");
+        assertEquals(7, report.getEventId(), "report must echo the query eventId");
+        assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
+        var fields = report.getBusiness().getBusiness();
+        assertEquals("c0261203001", fields.path("nodeId").asText());
+        assertEquals(0, fields.path("controlResponse").asInt());
+        assertEquals(1, fields.path("devices").path(0).path("channelResult").asInt());
+        assertTrue(fields.path("devices").path(0).has("status"), "status field must be present");
+        assertTrue(fields.path("devices").path(0).has("value"), "value field must be present");
+        assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
     @Test

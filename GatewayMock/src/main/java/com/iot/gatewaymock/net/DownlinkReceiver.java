@@ -49,6 +49,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
     private static final int GATEWAY_SENSOR_DATA_REPORT = 24;
     private static final int GATEWAY_DEVICE_CONTROL = 25;
     private static final int GATEWAY_DEVICE_CONTROL_RESPONSE = 26;
+    private static final int GATEWAY_DEVICE_STATUS_QUERY = 29;
     private static final int GATEWAY_CONFIG_TASK_QUERY = 33;
     private static final int GATEWAY_CONFIG_TASK_REPORT = 34;
     private static final int GATEWAY_CONFIG_TASK = 35;
@@ -56,7 +57,17 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
     private static final int GATEWAY_UPGRADE = 91;
     private static final int GATEWAY_UPGRADE_STATUS = 92;
     private static final int GATEWAY_REBOOT = 99;
+    /** 0x1A 通道执行结果：1-执行成功。 */
+    private static final int RESULT_OK = 1;
     private static final SecureRandom ID_RANDOM = new SecureRandom();
+
+    /**
+     * 0x1A 设备状态字段（1-开；2-关）按动作推导：1-打开→开，2-关闭→关，
+     * 其余动作（停止/设置）视为保持原状态（关）。
+     */
+    private static int deviceStatusByAction(int action) {
+        return action == 1 ? 1 : 2;
+    }
 
     private final GatewayConfig config;
     private final GatewayConnection connection;
@@ -159,6 +170,9 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             sendSensorDataReport(eventId, message.getMessageId());
         } else if (!duplicate && serviceType == GATEWAY_DEVICE_CONTROL) {
             sendDeviceControlResponse(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
+        } else if (!duplicate && serviceType == GATEWAY_DEVICE_STATUS_QUERY) {
+            sendDeviceStatusReport(eventId, message.getMessageId(),
                     business == null ? null : business.getBusiness());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_TASK_QUERY) {
             sendTaskConfigReport(eventId, message.getMessageId());
@@ -469,7 +483,35 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         }
     }
 
-    /** 0x19 设备控制 -> 0x1A 设备控制反馈：eventId 原样回显，messageId 重新生成。 */
+    /** 0x1D 设备状态查询 -> 0x1A 设备状态上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendDeviceStatusReport(int eventId, int queryMessageId, JsonNode downlink) {
+        try {
+            String nodeId = downlink == null ? null : downlink.path("nodeId").asText(null);
+            if (nodeId == null || nodeId.isEmpty()) {
+                nodeId = GatewayVirtualProfile.nodeId(config.getNodeId());
+            }
+            JsonNode report = GatewayVirtualProfile.deviceStatusReport(codec, nodeId);
+            byte[] serviceData = codec.encode(GATEWAY_DEVICE_CONTROL_RESPONSE, report);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_DEVICE_CONTROL_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, eventId, GATEWAY_DEVICE_CONTROL_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway device status report sent: eventId={} messageId={} queryMessageId={} nodeId={}",
+                    eventId, reportMessageId, queryMessageId, nodeId);
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send device status report for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x19 设备控制 -> 0x1A 设备控制反馈：eventId 原样回显，messageId 重新生成。反馈含通道执行结果、设备状态（1-开；2-关）与开度。 */
     private void sendDeviceControlResponse(int eventId, int controlMessageId, JsonNode downlink) {
         try {
             JsonNode sample = codec.sample(GATEWAY_DEVICE_CONTROL_RESPONSE).deepCopy();
@@ -487,15 +529,20 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
                     ArrayNode results = response.putArray("devices");
                     for (JsonNode device : devices) {
                         ObjectNode result = results.addObject();
+                        int action = device.path("action").asInt(0);
                         result.put("channel", device.path("channel").asInt(1));
-                        result.put("channelResult", GatewayVirtualProfile.DEVICE_STATUS);
+                        result.put("channelResult", RESULT_OK);
+                        result.put("status", deviceStatusByAction(action));
+                        result.put("value", device.path("value").asInt(0));
                     }
                 } else {
                     response.put("deviceSize", 1);
                     JsonNode first = response.path("devices").path(0);
                     if (first instanceof ObjectNode) {
                         ((ObjectNode) first).put("channel", 1);
-                        ((ObjectNode) first).put("channelResult", GatewayVirtualProfile.DEVICE_STATUS);
+                        ((ObjectNode) first).put("channelResult", RESULT_OK);
+                        ((ObjectNode) first).put("status", deviceStatusByAction(0));
+                        ((ObjectNode) first).put("value", 0);
                     }
                 }
             }

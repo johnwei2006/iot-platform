@@ -40,7 +40,7 @@ public class TransportEncoderRoundTripTest {
             assertArrayEquals(bytes, again, spec.getName() + " re-encode differs");
             checked++;
         }
-        assertEquals(31, checked);
+        assertEquals(32, checked);
     }
 
     @Test

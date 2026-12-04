@@ -258,8 +258,10 @@ const assignDialog = reactive<{
 const assigning = ref(false);
 const typeDialog = reactive<{ visible: boolean; kind: 'SENSOR' | 'CTRL' }>({ visible: false, kind: 'SENSOR' });
 
+/** 数据变化标记：新增/删除后为 true（高亮且可下发），下发成功或切换节点后复位。 */
 const sensorDirty = ref(false);
 const deviceDirty = ref(false);
+
 
 function nextChannel(kind: 'SENSOR' | 'CTRL') {
   const list = kind === 'SENSOR' ? sensors.value : devices.value;

@@ -101,6 +101,11 @@ const zh = {
     deviceSendConfirm: '确认将 {count} 路设备配置下发到网关？',
     commandType: '命令类型',
     requestId: '请求ID',
+    refreshDeviceStatus: '刷新状态',
+    statusQuerySent: '已发起设备状态查询，等待网关上报…',
+    statusQueryUpdated: '已获取网关最新设备状态',
+    statusQueryFailed: '设备状态查询失败',
+    statusQueryTimeout: '等待设备状态上报超时，请检查网关是否在线',
     nodeConfigPanel: {
       title: '网关节点配置',
       add: '新增节点',
@@ -300,6 +305,11 @@ const en: typeof zh = {
     deviceSendConfirm: 'Deploy config for {count} device(s) to the gateway?',
     commandType: 'Command',
     requestId: 'Request ID',
+    refreshDeviceStatus: 'Refresh Status',
+    statusQuerySent: 'Device status query sent, waiting for the report…',
+    statusQueryUpdated: 'Latest device status received',
+    statusQueryFailed: 'Device status query failed',
+    statusQueryTimeout: 'Timed out waiting for device status report; check whether the gateway is online',
     nodeConfigPanel: {
       title: 'Gateway Node Config',
       add: 'Add Nodes',
