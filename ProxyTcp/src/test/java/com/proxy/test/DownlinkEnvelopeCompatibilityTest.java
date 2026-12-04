@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 public class DownlinkEnvelopeCompatibilityTest {
 
     private static final String DTM_OUTPUT_JSON = "{"
-            + "\"deviceId\":\"30410007102\","
+            + "\"deviceId\":\"30261203001\","
             + "\"nodeId\":\"\","
             + "\"eventId\":1,"
             + "\"serviceType\":101,"
@@ -35,7 +35,7 @@ public class DownlinkEnvelopeCompatibilityTest {
     @Test
     public void dtmOutputParsesIntoServiceRequestWithBinaryPayload() {
         ServiceRequest req = JsonUtils.gson().fromJson(DTM_OUTPUT_JSON, ServiceRequest.class);
-        assertEquals(req.getDeviceId(), "30410007102");
+        assertEquals(req.getDeviceId(), "30261203001");
         assertEquals(101, req.getServiceType());
         assertArrayEquals(new byte[]{1, 9}, req.getServiceData());
     }
@@ -58,7 +58,7 @@ public class DownlinkEnvelopeCompatibilityTest {
         receiver.handleDownlink(DTM_OUTPUT_JSON);
 
         assertNotNull(captured[0]);
-        assertEquals(captured[0].getDeviceId(), "30410007102");
+        assertEquals(captured[0].getDeviceId(), "30261203001");
         assertArrayEquals(new byte[]{1, 9}, captured[0].getServiceData());
     }
 

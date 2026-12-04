@@ -5,7 +5,7 @@ public final class GatewayConfig {
 
     private String host = "127.0.0.1";
     private int port = 50001;
-    private String deviceId = "30410007102";
+    private String deviceId = "30261203001";
     private String nodeId = "";
     private String authSecret;
     private String masterToken;
@@ -105,7 +105,7 @@ public final class GatewayConfig {
                 "Usage: java -jar gateway-mock.jar [options]",
                 "  --host=127.0.0.1            ProxyTcp host",
                 "  --port=50001                ProxyTcp TCP port",
-                "  --device-id=30410007102     gateway id (<=11 chars)",
+                "  --device-id=30261203001     gateway id (<=11 chars)",
                 "  --node-id=                  optional node id",
                 "  --auth-secret=SECRET        pre-shared key, 0x69/0x6A handshake",
                 "  --token=MASTER0001          master token: 10 ASCII chars or 20 hex chars",

@@ -3,7 +3,7 @@ import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-import { User, Lock } from '@element-plus/icons-vue';
+import { User, Lock, View, Hide, CircleClose } from '@element-plus/icons-vue';
 import { useUserStore } from '@/stores/modules/user';
 import type { LoginPayload } from '@/types';
 
@@ -28,6 +28,7 @@ const handleSsoLogin = () => {
 
 const formRef = ref<FormInstance>();
 const loading = ref(false);
+const passwordVisible = ref(false);
 const errorMessage = ref('');
 const form = reactive<LoginPayload>({
   username: '',
@@ -83,17 +84,45 @@ const handleSubmit = async () => {
       />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" size="large">
         <el-form-item :label="$t('login.username')" prop="username">
-          <el-input v-model="form.username" :placeholder="$t('login.usernamePlaceholder')" :prefix-icon="User" @input="errorMessage = ''" />
+          <el-input
+            v-model="form.username"
+            :placeholder="$t('login.usernamePlaceholder')"
+            :prefix-icon="User"
+            @input="errorMessage = ''"
+          >
+            <template #suffix>
+              <el-button
+                type="button"
+                text
+                class="input-action"
+                aria-label="clear username"
+                @click="form.username = ''; errorMessage = ''"
+              >
+                <el-icon><CircleClose /></el-icon>
+              </el-button>
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item :label="$t('login.password')" prop="password">
           <el-input
             v-model="form.password"
-            type="password"
-            show-password
+            :type="passwordVisible ? 'text' : 'password'"
             :placeholder="$t('login.passwordPlaceholder')"
             :prefix-icon="Lock"
             @input="errorMessage = ''"
-          />
+          >
+            <template #suffix>
+              <el-button
+                type="button"
+                text
+                class="input-action"
+                :aria-label="passwordVisible ? 'hide password' : 'show password'"
+                @click="passwordVisible = !passwordVisible"
+              >
+                <el-icon><component :is="passwordVisible ? Hide : View" /></el-icon>
+              </el-button>
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" class="login-btn" :loading="loading" @click="handleSubmit">
@@ -148,5 +177,18 @@ const handleSubmit = async () => {
 .sso-btn {
   width: 100%;
   border-radius: 8px;
+}
+:deep(.el-input__wrapper:has(.el-input__inner:placeholder-shown)) .input-action {
+  visibility: hidden;
+}
+.input-action.el-button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  color: #a8abb2;
+}
+.input-action.el-button:hover {
+  color: #409eff;
 }
 </style>

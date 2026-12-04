@@ -163,6 +163,10 @@ public final class ProtocolCodec {
     }
 
     private JsonNode sampleScalar(JsonNode field) {
+        JsonNode sampleNode = field.get("sample");
+        if (sampleNode != null && !sampleNode.isNull()) {
+            return sampleNode.deepCopy();
+        }
         String type = field.path("type").asText();
         if ("u8".equals(type) || "u16".equals(type) || "u32".equals(type)) {
             return NF.numberNode(1);

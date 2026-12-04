@@ -1,5 +1,6 @@
 package com.iot.platform.service.downlink;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.codec.config.MqConstants;
 import com.iot.platform.codec.mq.ConfirmMessagePublisher;
@@ -13,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+
+import java.util.Base64;
 
 /**
  * 下行步骤 3（原 DownlinkPublishHandler 与 dtm DownlinkService 合并）：
@@ -61,20 +64,49 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
             MessageProperties props = new MessageProperties();
             props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
             publisher.publish(exchange, routingKey, new Message(body, props));
-            log.info("sent downlink to device {} serviceType={} exchange={} routingKey={}",
-                    message.getDeviceId(), message.getServiceType(), exchange, routingKey);
+            logDownlink(outbound, body.length, message.getServiceDataDecoded());
         } catch (RuntimeException e) {
-            log.error("failed to send downlink to device {} serviceType={}",
-                    message.getDeviceId(), message.getServiceType(), e);
+            log.error("failed to send downlink: device={} node={} serviceType={} serviceVersion={} "
+                            + "messageId={} eventId={} exchange={} routingKey={}",
+                    text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                    message.getServiceVersion(), message.getMessageId(), message.getEventId(), exchange, routingKey, e);
             deadLetter(rawBody, message);
             throw e instanceof DownlinkPublishException ? e : new DownlinkPublishException(
                     "downlink to device " + message.getDeviceId() + " failed: " + e.getMessage(), e);
         } catch (Exception e) {
-            log.error("failed to serialize downlink to device {} serviceType={}",
-                    message.getDeviceId(), message.getServiceType(), e);
+            log.error("failed to serialize downlink: device={} node={} serviceType={} serviceVersion={} "
+                            + "messageId={} eventId={}",
+                    text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                    message.getServiceVersion(), message.getMessageId(), message.getEventId(), e);
             deadLetter(rawBody, message);
             throw new DownlinkPublishException(
                     "serialize downlink to device " + message.getDeviceId() + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    /** 平台侧出口日志对齐 ProxyTcp 的报文字段；Message size 为 MQ JSON 信封长度。 */
+    private void logDownlink(DownlinkMessage message, int envelopeSize, JsonNode decoded) {
+        if (!log.isInfoEnabled()) {
+            return;
+        }
+        log.info("Sent downlink to platform MQ\n"
+                        + "Device  Id      : {}\n"
+                        + "Node    Id      : {}\n"
+                        + "Service type    : {}\n"
+                        + "Service version : {}\n"
+                        + "Message Id      : {}\n"
+                        + "Event   Id      : {}\n"
+                        + "Message size    : {}\n"
+                        + "ServiceData size: {}\n"
+                        + "ServiceData     : {}\n"
+                        + "Exchange        : {}\n"
+                        + "Routing key     : {}",
+                text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                message.getServiceVersion(), message.getMessageId(), message.getEventId(), envelopeSize,
+                serviceDataSize(message.getServiceData()), abbreviate(message.getServiceData(), 256),
+                exchange, routingKey);
+        if (log.isDebugEnabled()) {
+            log.debug("downlink decoded fields: {}", abbreviate(decoded, 2048));
         }
     }
 
@@ -88,9 +120,39 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
             props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
             publisher.publish(MqConstants.DLX, MqConstants.DLQ, new Message(rawBody, props));
         } catch (RuntimeException dlqError) {
-            log.error("failed to dead-letter downlink for device {} serviceType={}: {}",
-                    message.getDeviceId(), message.getServiceType(), dlqError.getMessage());
+            log.error("failed to dead-letter downlink: device={} serviceType={} messageId={}: {}",
+                    text(message.getDeviceId()), message.getServiceType(), message.getMessageId(),
+                    dlqError.getMessage());
         }
+    }
+
+    private static int serviceDataSize(String base64) {
+        if (base64 == null || base64.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Base64.getDecoder().decode(base64).length;
+        } catch (IllegalArgumentException e) {
+            return -1;
+        }
+    }
+
+    private static String text(String value) {
+        return value == null || value.isEmpty() ? "-" : value;
+    }
+
+    private static String abbreviate(JsonNode node, int max) {
+        return abbreviate(node == null || node.isNull() ? null : node.toString(), max);
+    }
+
+    private static String abbreviate(String value, int max) {
+        if (value == null) {
+            return "-";
+        }
+        if (value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, max) + "...(" + value.length() + " chars)";
     }
 
     /** 下行发布失败（编码、序列化或 broker 未确认）。 */

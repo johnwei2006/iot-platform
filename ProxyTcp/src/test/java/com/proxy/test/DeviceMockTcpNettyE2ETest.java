@@ -77,7 +77,7 @@ public class DeviceMockTcpNettyE2ETest {
             List<MockServiceCase> cases = codec.allCases();
             assertEquals(37, cases.size());
 
-            String deviceId = "30410007102";
+            String deviceId = "30261203001";
             device = new DeviceMockTCP(codec);
             device.setDeviceId(deviceId);
             device.connect("127.0.0.1", port);

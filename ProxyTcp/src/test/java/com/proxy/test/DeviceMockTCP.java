@@ -46,7 +46,7 @@ import com.proxy.test.protocol.MockServiceCase;
  * DeviceMockTCP                 无参数 / --test：运行内置完整测试套件
  * DeviceMockTCP --live          连接本机 50001，发送全部 37 类业务并等待下行
  * DeviceMockTCP [host] [port] [--all] [--type=101] [--json={...}]
- *               [--listen=30] [--device-id=30410007102]
+ *               [--listen=30] [--device-id=30261203001]
  *               [--auth-secret=secret | --token=hex]
  * </pre>
  *
@@ -57,7 +57,7 @@ import com.proxy.test.protocol.MockServiceCase;
 public class DeviceMockTCP implements Closeable {
 
     private static final int DEFAULT_PORT = 50001;
-    private static final String DEFAULT_DEVICE_ID = "30410007102";
+    private static final String DEFAULT_DEVICE_ID = "30261203001";
     private static final int MAX_RECEIVE_QUEUE = 256;
     private static final int RECEIVE_TIMEOUT_MS = 5000;
     private static final int DEFAULT_LISTEN_SECONDS = 20;

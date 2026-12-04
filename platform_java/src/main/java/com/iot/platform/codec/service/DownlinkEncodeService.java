@@ -62,9 +62,14 @@ public class DownlinkEncodeService {
                 throw new CodecRejectException("encode serviceDataDecoded failed: " + e.getMessage(), e);
             }
             out.setServiceData(Base64.getEncoder().encodeToString(bytes));
-            log.info("downlink encode: device={} serviceType={} bytes={} sv={} encoding={} protocolVersion={} encryption={}",
-                    out.getDeviceId(), out.getServiceType(), bytes.length, out.getServiceVersion(),
-                    out.getServiceDataEncoding(), out.getServiceDataProtocolVersion(), out.getServiceEncryption());
+            log.info("downlink encode: device={} node={} serviceType={} serviceVersion={} messageId={} "
+                            + "eventId={} serviceDataBytes={} encoding={} protocolVersion={} encryption={}",
+                    text(out.getDeviceId()), text(out.getNodeId()), out.getServiceType(), out.getServiceVersion(),
+                    out.getMessageId(), out.getEventId(), bytes.length, out.getServiceDataEncoding(),
+                    out.getServiceDataProtocolVersion(), out.getServiceEncryption());
+            if (log.isDebugEnabled()) {
+                log.debug("downlink decoded fields: {}", abbreviate(decoded, 2048));
+            }
         } else if (isBlank(out.getServiceData())) {
             // 空载荷协议也必须给出字符串：ProxyTcp 的 base64 适配器不接受 JSON null
             out.setServiceData("");
@@ -106,6 +111,24 @@ public class DownlinkEncodeService {
         copy.setEventCreationTime(source.getEventCreationTime());
         copy.setServiceDataDecoded(source.getServiceDataDecoded());
         return copy;
+    }
+
+    private static String text(String value) {
+        return value == null || value.isEmpty() ? "-" : value;
+    }
+
+    private static String abbreviate(JsonNode node, int max) {
+        return abbreviate(node == null || node.isNull() ? null : node.toString(), max);
+    }
+
+    private static String abbreviate(String value, int max) {
+        if (value == null) {
+            return "-";
+        }
+        if (value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, max) + "...(" + value.length() + " chars)";
     }
 
     private static boolean isBlank(String value) {

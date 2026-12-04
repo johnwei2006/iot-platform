@@ -24,7 +24,7 @@ public class PlatformDownlinkReceiverTest {
     // 与 platform_java DownlinkMessage / ProxyTcp ServiceRequest 对齐的 JSON：
     // serviceData 为 base64 字符串（"QUJD" = "ABC"），Gson 应反序列化为 byte[]{65,66,67}
     private static final String DOWNLINK_JSON = "{"
-            + "\"deviceId\":\"30410007102\","
+            + "\"deviceId\":\"30261203001\","
             + "\"nodeId\":\"node01\","
             + "\"eventId\":7,"
             + "\"messageId\":5762,"
@@ -53,7 +53,7 @@ public class PlatformDownlinkReceiverTest {
         receiver.handleDownlink(DOWNLINK_JSON);
 
         assertNotNull(captured[0], "process 应被调用");
-        assertEquals("30410007102", captured[0].getDeviceId(), "deviceId 应映射");
+        assertEquals("30261203001", captured[0].getDeviceId(), "deviceId 应映射");
         assertEquals("node01", captured[0].getNodeId(), "nodeId 应映射");
         assertEquals(3, captured[0].getServiceType(), "serviceType 应映射");
         assertEquals(5762, captured[0].getMessageId(), "platform messageId 应原样透传");

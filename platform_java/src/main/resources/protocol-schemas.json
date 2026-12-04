@@ -889,12 +889,14 @@
             },
             {
               "name": "channelResult",
-              "type": "u8"
+              "type": "u8",
+              "sample": 0
             },
             {
               "name": "sensorValue",
               "type": "u32",
-              "endian": "big"
+              "endian": "big",
+              "sample": 235
             }
           ]
         }

@@ -110,7 +110,9 @@ public class UplinkDecodeService {
     }
 
     private UplinkMessage fail(UplinkMessage uplink, String error) {
-        log.error("uplink envelope error: {}", error);
+        log.error("uplink envelope error: device={} node={} serviceType={} messageId={} eventId={} error={}",
+                text(uplink.getDeviceId()), text(uplink.getNodeId()), uplink.getServiceType(),
+                uplink.getMessageId(), uplink.getEventId(), error);
         if (!properties.isFailOpen()) {
             throw new CodecRejectException(error);
         }
@@ -123,20 +125,29 @@ public class UplinkDecodeService {
     private void logDecode(UplinkMessage message, int serviceType, int length, DecodeResult result) {
         if (result.getStatus() == DecodeResult.Status.OK
                 || result.getStatus() == DecodeResult.Status.EMPTY) {
-            log.info("uplink decode: device={} serviceType={} protocol={} status={} bytes={}",
-                    message.getDeviceId(), serviceType, result.getProtocolName(),
-                    result.getStatus(), length);
+            log.info("uplink decode: device={} node={} serviceType={} serviceVersion={} messageId={} "
+                            + "eventId={} serviceDataBytes={} protocol={} status={}",
+                    text(message.getDeviceId()), text(message.getNodeId()), serviceType,
+                    message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
+                    result.getProtocolName(), result.getStatus());
             if (log.isDebugEnabled()) {
-                log.debug("uplink decoded fields: {}", result.getDecoded());
+                log.debug("uplink decoded fields: {}", abbreviate(result.getDecoded(), 2048));
             }
             return;
         }
         if (result.getStatus() == DecodeResult.Status.FAILED) {
-            log.warn("uplink decode failed: device={} serviceType={} bytes={} reason={}",
-                    message.getDeviceId(), serviceType, length, result.getReason());
+            log.warn("uplink decode failed: device={} node={} serviceType={} serviceVersion={} "
+                            + "messageId={} eventId={} serviceDataBytes={} reason={}",
+                    text(message.getDeviceId()), text(message.getNodeId()), serviceType,
+                    message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
+                    result.getReason());
         } else if (warnedUnknown.add(serviceType)) {
-            log.warn("uplink unsupported: serviceType=0x{} protocol={} reason={} (further messages suppressed)",
-                    Integer.toHexString(serviceType), result.getProtocolName(), result.getReason());
+            log.warn("uplink unsupported: device={} node={} serviceType=0x{} serviceVersion={} "
+                            + "messageId={} eventId={} serviceDataBytes={} protocol={} reason={} "
+                            + "(further messages suppressed)",
+                    text(message.getDeviceId()), text(message.getNodeId()), Integer.toHexString(serviceType),
+                    message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
+                    result.getProtocolName(), result.getReason());
         }
     }
 
@@ -145,5 +156,23 @@ public class UplinkDecodeService {
             return new byte[0];
         }
         return Base64.getDecoder().decode(base64);
+    }
+
+    private static String text(String value) {
+        return value == null || value.isEmpty() ? "-" : value;
+    }
+
+    private static String abbreviate(JsonNode node, int max) {
+        return abbreviate(node == null || node.isNull() ? null : node.toString(), max);
+    }
+
+    private static String abbreviate(String value, int max) {
+        if (value == null) {
+            return "-";
+        }
+        if (value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, max) + "...(" + value.length() + " chars)";
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.Base64;
 
 /**
  * 上行 MQ 入口（原 dtm UplinkConsumer 与平台 UplinkMessageListener 合并）：
@@ -45,13 +46,62 @@ public class ProxyUplinkConsumer extends AckConsumerSupport {
     public void onUplink(Message message, Channel channel) throws IOException {
         execute(message, channel, () -> {
             UplinkMessage up = decodeService.decode(message.getBody());
-            log.info("ingested uplink from {} serviceType={} protocol={} decodeStatus={} transactionType={}",
-                    up.getDeviceId(), up.getServiceType(),
-                    up.getProtocolName() == null ? "-" : up.getProtocolName(),
-                    up.getDecodeStatus() == null ? "-" : up.getDecodeStatus(),
-                    up.getTransactionType() == null ? "-" : up.getTransactionType());
+            logUplink(up, message.getBody().length);
             processingService.process(up);
             return up;
         }, "uplink");
+    }
+
+    /** 平台侧入口日志对齐 ProxyTcp 的报文字段；Message size 为 MQ JSON 信封长度。 */
+    private void logUplink(UplinkMessage up, int envelopeSize) {
+        if (!log.isInfoEnabled()) {
+            return;
+        }
+        log.info("Received uplink from platform MQ\n"
+                        + "Device  Id      : {}\n"
+                        + "Node    Id      : {}\n"
+                        + "Service type    : {}\n"
+                        + "Service version : {}\n"
+                        + "Message Id      : {}\n"
+                        + "Event   Id      : {}\n"
+                        + "Message size    : {}\n"
+                        + "ServiceData size: {}\n"
+                        + "ServiceData     : {}\n"
+                        + "Protocol        : {}\n"
+                        + "Decode status   : {}\n"
+                        + "Transaction type: {}",
+                text(up.getDeviceId()), text(up.getNodeId()), up.getServiceType(), up.getServiceVersion(),
+                up.getMessageId(), up.getEventId(), envelopeSize, serviceDataSize(up.getServiceData()),
+                abbreviate(up.getServiceData(), 256),
+                text(up.getProtocolName()), text(up.getDecodeStatus()), text(up.getTransactionType()));
+        if (log.isDebugEnabled()) {
+            log.debug("uplink decoded fields: {}",
+                    abbreviate(up.getServiceDataDecoded() == null ? null : up.getServiceDataDecoded().toString(), 2048));
+        }
+    }
+
+    private static int serviceDataSize(String base64) {
+        if (base64 == null || base64.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Base64.getDecoder().decode(base64).length;
+        } catch (IllegalArgumentException e) {
+            return -1;
+        }
+    }
+
+    private static String text(String value) {
+        return value == null || value.isEmpty() ? "-" : value;
+    }
+
+    private static String abbreviate(String value, int max) {
+        if (value == null) {
+            return "-";
+        }
+        if (value.length() <= max) {
+            return value;
+        }
+        return value.substring(0, max) + "...(" + value.length() + " chars)";
     }
 }

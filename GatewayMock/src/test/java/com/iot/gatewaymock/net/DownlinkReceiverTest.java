@@ -23,7 +23,7 @@ public class DownlinkReceiverTest {
         FakeConnection connection = new FakeConnection();
         DownlinkReceiver receiver = receiver(connection);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101,
                 codec.encode(101, codec.sample(101)), 7, 9, TOKEN);
 
         receiver.accept(GatewayFrameCodec.decodePayload(payload, codec));
@@ -43,7 +43,7 @@ public class DownlinkReceiverTest {
         DownlinkReceiver receiver = receiver(connection);
         receiver.setAckListener(listener);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 0,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 0,
                 new byte[0], 1, 42, TOKEN);
 
         receiver.accept(GatewayFrameCodec.decodePayload(payload, codec));
@@ -59,7 +59,7 @@ public class DownlinkReceiverTest {
         DownlinkReceiver receiver = receiver(connection);
         receiver.setAckListener(listener);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 0,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 0,
                 new byte[] { 2 }, 1, 43, TOKEN);
 
         receiver.accept(GatewayFrameCodec.decodePayload(payload, codec));
@@ -73,7 +73,7 @@ public class DownlinkReceiverTest {
         FakeConnection connection = new FakeConnection();
         DownlinkReceiver receiver = receiver(connection);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101,
                 codec.encode(101, codec.sample(101)), 7, 9, TOKEN);
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
 

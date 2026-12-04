@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class UplinkMessageContractTest {
 
     private static final String SERVICEREQUEST_JSON = "{"
-            + "\"deviceId\":\"30410007102\","
+            + "\"deviceId\":\"30261203001\","
             + "\"nodeId\":null,"
             + "\"eventId\":123,"
             + "\"messageId\":5762,"
@@ -30,7 +30,7 @@ public class UplinkMessageContractTest {
             + "}";
 
     private static final String DTM_ENRICHED_JSON = "{"
-            + "\"deviceId\":\"30410007102\","
+            + "\"deviceId\":\"30261203001\","
             + "\"nodeId\":\"\","
             + "\"eventId\":2774,"
             + "\"messageId\":5762,"
@@ -57,7 +57,7 @@ public class UplinkMessageContractTest {
     public void gsonServiceRequestJsonParsesIntoUplinkMessage() throws Exception {
         UplinkMessage up = mapper().readValue(SERVICEREQUEST_JSON, UplinkMessage.class);
 
-        assertEquals("30410007102", up.getDeviceId(), "deviceId 应正确映射");
+        assertEquals("30261203001", up.getDeviceId(), "deviceId 应正确映射");
         assertEquals(2, up.getServiceType(), "serviceType 应正确映射");
         assertEquals(5762, up.getMessageId(), "messageId 应正确映射");
         assertEquals("QUJD", up.getServiceData(), "serviceData(base64) 应原样透传");

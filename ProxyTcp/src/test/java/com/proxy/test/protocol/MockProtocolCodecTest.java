@@ -145,7 +145,7 @@ public class MockProtocolCodecTest {
     public void frameRoundTripAndCorruptionAreRejected() throws Exception {
         MockProtocolCodec codec = new MockProtocolCodec();
         byte[] serviceData = codec.encode(99, codec.sample(99));
-        byte[] payload = MockFrameCodec.buildPayload("30410007102", 99, serviceData, 7, 9);
+        byte[] payload = MockFrameCodec.buildPayload("30261203001", 99, serviceData, 7, 9);
         byte[] frame = MockFrameCodec.wrapFrame(payload);
 
         ByteArrayInputStream in = new ByteArrayInputStream(concat(frame, frame));
@@ -156,7 +156,7 @@ public class MockProtocolCodecTest {
         assertEquals(null, MockFrameCodec.readFrame(in));
 
         MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
-        assertEquals(message.getDeviceId(), "30410007102");
+        assertEquals(message.getDeviceId(), "30261203001");
         assertEquals(99, message.getServiceType());
         assertEquals(7, message.getEventId());
         assertEquals(9, message.getMessageId());
@@ -184,7 +184,7 @@ public class MockProtocolCodecTest {
     public void jsonFrameCarriesEncodingOne() throws Exception {
         MockProtocolCodec codec = new MockProtocolCodec();
         byte[] json = MAPPER.writeValueAsBytes(codec.sample(99));
-        byte[] payload = MockFrameCodec.buildPayload("30410007102", 99, json,
+        byte[] payload = MockFrameCodec.buildPayload("30261203001", 99, json,
                 MockProtocolCodec.ENCODING_JSON, 11, 22);
         MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
         assertEquals(99, message.getServiceType());

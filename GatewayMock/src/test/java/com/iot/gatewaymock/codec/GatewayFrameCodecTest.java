@@ -25,7 +25,7 @@ public class GatewayFrameCodecTest {
     @Test
     public void v3LayoutIsLittleEndianWithTokenAtTail() throws Exception {
         byte[] data = { 1, 9 };
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", "", TIME6,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", "", TIME6,
                 101, 1, ProtocolCodec.ENCODING_BINARY,
                 ProtocolCodec.PROTOCOL_VERSION_1, ProtocolCodec.ENCRYPTION_NONE,
                 0x05060708, 0x01020304, TOKEN, data);
@@ -44,7 +44,7 @@ public class GatewayFrameCodecTest {
                 payload[payload.length - 1]);
 
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, new ProtocolCodec());
-        assertEquals("30410007102", message.getDeviceId());
+        assertEquals("30261203001", message.getDeviceId());
         assertEquals(0x01020304, message.getMessageId());
         assertEquals(0x05060708, message.getEventId());
         assertArrayEquals(TOKEN, message.getToken());
@@ -56,7 +56,7 @@ public class GatewayFrameCodecTest {
 
     @Test
     public void frameLengthIsLittleEndianAndStreamReadHandlesTwoFrames() throws Exception {
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101, new byte[] { 1, 9 },
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, new byte[] { 1, 9 },
                 7, 9, TOKEN);
         byte[] frame = GatewayFrameCodec.wrapFrame(payload);
         assertEquals(0xFF, frame[0] & 0xFF);
@@ -72,7 +72,7 @@ public class GatewayFrameCodecTest {
     @Test
     public void corruptedCrcAndLengthMismatchAreRejected() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101, new byte[] { 1, 9 },
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, new byte[] { 1, 9 },
                 null, null, TOKEN);
 
         byte[] corrupted = payload.clone();
@@ -97,7 +97,7 @@ public class GatewayFrameCodecTest {
         payload[2] = (byte) transportLength;
         payload[3] = (byte) (transportLength >>> 8);
         int o = 4;
-        System.arraycopy("30410007102".getBytes("US-ASCII"), 0, payload, o, 11);
+        System.arraycopy("30261203001".getBytes("US-ASCII"), 0, payload, o, 11);
         for (int i = o + 11; i < o + 22; i++) {
             payload[i] = ' ';
         }

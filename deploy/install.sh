@@ -187,7 +187,7 @@ else
 fi
 exec "${JAVA_BIN:-/usr/bin/java}" -jar "$(dirname "$0")/gateway-mock.jar" \
   --host=127.0.0.1 --port=50001 \
-  --device-id="${GATEWAY_DEVICE_ID:-30410007102}" \
+  --device-id="${GATEWAY_DEVICE_ID:-30261203001}" \
   --interval="${GATEWAY_REPORT_INTERVAL_MS:-30000}" \
   --resend-interval="${GATEWAY_RESEND_INTERVAL_MS:-60000}" \
   --max-resend="${GATEWAY_MAX_RESEND:-8}" \

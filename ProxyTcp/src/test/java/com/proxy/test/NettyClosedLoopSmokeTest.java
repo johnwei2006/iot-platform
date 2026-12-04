@@ -97,7 +97,7 @@ public class NettyClosedLoopSmokeTest {
             assertTrue(boundPort > 0, "Netty 应已绑定到临时端口");
             System.out.println("Netty TCP server bound on " + boundPort);
 
-            String deviceId = "30410007102";
+            String deviceId = "30261203001";
             try (Socket sock = new Socket("127.0.0.1", boundPort)) {
                 int localPort = sock.getLocalPort();
                 OutputStream out = sock.getOutputStream();

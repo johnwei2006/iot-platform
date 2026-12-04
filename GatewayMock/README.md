@@ -33,7 +33,7 @@ java -jar target/gateway-mock.jar --auth-secret=<网关预共享密钥>
 | --- | --- | --- |
 | `--host` | `127.0.0.1` | ProxyTcp 地址 |
 | `--port` | `50001` | ProxyTcp TCP 端口 |
-| `--device-id` | `30410007102` | 网关 ID（≤11 字符） |
+| `--device-id` | `30261203001` | 网关 ID（≤11 字符） |
 | `--node-id` | 空 | 节点 ID |
 | `--auth-secret` | 无 | 预共享密钥（≤32 字节），与 `--token` 二选一 |
 | `--token` | 无 | master token，联调用 |

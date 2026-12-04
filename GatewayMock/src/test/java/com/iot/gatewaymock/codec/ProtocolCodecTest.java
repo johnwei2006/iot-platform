@@ -104,6 +104,23 @@ public class ProtocolCodecTest {
     }
 
     @Test
+    public void sensorReportSampleUsesValidReadings() {
+        ProtocolCodec codec = new ProtocolCodec();
+        JsonNode sample = codec.sample(24);
+
+        assertEquals(0, sample.path("sensors").path(0).path("channelResult").asInt());
+        assertEquals(235, sample.path("sensors").path(0).path("sensorValue").asInt());
+
+        byte[] encoded = codec.encode(24, sample);
+        assertEquals(25, encoded.length);
+        assertEquals(0, encoded[20] & 0xFF);
+        assertEquals(0, encoded[21] & 0xFF);
+        assertEquals(0, encoded[22] & 0xFF);
+        assertEquals(0, encoded[23] & 0xFF);
+        assertEquals(0xEB, encoded[24] & 0xFF);
+    }
+
+    @Test
     public void unsupportedEncodingVersionAndEncryptionAreReported() {
         ProtocolCodec codec = new ProtocolCodec();
         byte[] sample = codec.encode(101, codec.sample(101));
@@ -145,7 +162,7 @@ public class ProtocolCodecTest {
     public void frameRoundTripAndCorruptionAreRejected() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
         byte[] serviceData = codec.encode(101, codec.sample(101));
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101, serviceData, 7, 9);
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, serviceData, 7, 9);
         byte[] frame = GatewayFrameCodec.wrapFrame(payload);
 
         ByteArrayInputStream in = new ByteArrayInputStream(concat(frame, frame));
@@ -156,7 +173,7 @@ public class ProtocolCodecTest {
         assertEquals(null, GatewayFrameCodec.readFrame(in));
 
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
-        assertEquals(message.getDeviceId(), "30410007102");
+        assertEquals(message.getDeviceId(), "30261203001");
         assertEquals(101, message.getServiceType());
         assertEquals(7, message.getEventId());
         assertEquals(9, message.getMessageId());
@@ -184,7 +201,7 @@ public class ProtocolCodecTest {
     public void jsonFrameCarriesEncodingOne() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
         byte[] json = MAPPER.writeValueAsBytes(codec.sample(101));
-        byte[] payload = GatewayFrameCodec.buildPayload("30410007102", 101, json,
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, json,
                 ProtocolCodec.ENCODING_JSON, 11, 22);
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
         assertEquals(101, message.getServiceType());

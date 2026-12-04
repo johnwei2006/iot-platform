@@ -81,7 +81,7 @@ $cred = New-Object System.Management.Automation.PSCredential($user, $sec)
 $body = @{
   routing_key = 'proxy.uplink'
   payload = (@{
-      deviceId = '30410007102'; nodeId = ''; eventId = 2774
+      deviceId = '30261203001'; nodeId = ''; eventId = 2774
       serviceType = 101; serviceVersion = 1
       serviceDataEncoding = 2; serviceDataProtocolVersion = 1; serviceEncryption = 0
       serviceData = 'AQI='        # 0x01 0x09
@@ -97,8 +97,8 @@ Invoke-RestMethod -Method Post -Uri 'http://<broker>:15672/api/exchanges/%2Fiot_
 预期 platform_java 日志（同一条消息、同一线程 `uplink-worker-N`）：
 
 ```text
-uplink decode: device=30410007102 serviceType=101 protocol=GATEWAY_REBOOT status=OK bytes=2
-ingested uplink from 30410007102 serviceType=101 protocol=GATEWAY_REBOOT decodeStatus=OK transactionType=downlink
+uplink decode: device=30261203001 serviceType=101 protocol=GATEWAY_REBOOT status=OK bytes=2
+ingested uplink from 30261203001 serviceType=101 protocol=GATEWAY_REBOOT decodeStatus=OK transactionType=downlink
 ```
 
 随后处理链并行执行（入库 `iot_data_record`、设备在线、告警规则、业务转换、实时状态、规则/控制反馈等由 `uplink-handler-*` 线程并发完成，不保证顺序），`proxy.uplink` 的 `message_stats.ack` +1。
@@ -112,7 +112,7 @@ ingested uplink from 30410007102 serviceType=101 protocol=GATEWAY_REBOOT decodeS
 ```
 
 - 同一行的 `protocol_name=GATEWAY_REBOOT`、`decode_status=OK`、`transaction_type=downlink`；
-- Redis 实时状态 `device:status:30410007102`，或 `GET /api/devices/realtime/30410007102`（需 Bearer token）。
+- Redis 实时状态 `device:status:30261203001`，或 `GET /api/devices/realtime/30261203001`（需 Bearer token）。
 
 ## 5. 验证下行（platform_java → ProxyTcp）
 
@@ -125,22 +125,22 @@ $downlink = @{
   serviceDataEncoding = 2; serviceDataProtocolVersion = 1; serviceEncryption = 0
   serviceDataDecoded = @{ appType = 1; action = 9 }
 } | ConvertTo-Json -Compress
-Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/api/devices/30410007102/downlink' `
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8081/api/devices/30261203001/downlink' `
   -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $downlink
 ```
 
 预期 platform_java 日志：
 
 ```text
-downlink encode: device=30410007102 serviceType=101 bytes=2
-sent downlink to device 30410007102 serviceType=101 exchange=iot.exchange routingKey=proxy.downlink
+downlink encode: device=30261203001 serviceType=101 bytes=2
+sent downlink to device 30261203001 serviceType=101 exchange=iot.exchange routingKey=proxy.downlink
 ```
 
 `proxy.downlink` 收到的是**标准 ServiceRequest**（不含任何附加字段）：
 
 ```json
 {
-  "deviceId": "30410007102",
+  "deviceId": "30261203001",
   "serviceType": 101,
   "serviceVersion": 1,
   "serviceDataEncoding": 2,
@@ -326,7 +326,7 @@ $java = "$env:JAVA_HOME\bin\java.exe"
 & $java -cp $cp com.proxy.test.DeviceMockTCP 127.0.0.1 50001 --type=101 --json='{"appType":1,"action":9}' --listen=15
 ```
 
-`--type` 支持十进制或 `0x` 十六进制、可重复；`--device-id` 可覆盖默认 `30410007102`。
+`--type` 支持十进制或 `0x` 十六进制、可重复；`--device-id` 可覆盖默认 `30261203001`。
 
 > **真实链路只会收到 `0x00 SERVICE_ACK`**（ProxyTcp 对每条上行的确认，解码为 `EMPTY`）。要收到业务下行需按第 5 节调用下行接口；若想自动收齐 37 类业务下行，请改用无参数内置测试（10.3）。
 >
@@ -336,7 +336,7 @@ $java = "$env:JAVA_HOME\bin\java.exe"
 
 ```text
 [DOWNLINK] 0x65 GATEWAY_REBOOT direction=downlink
-  deviceId=30410007102, nodeId=, messageId=8037, eventId=7037
+  deviceId=30261203001, nodeId=, messageId=8037, eventId=7037
   time=2026-11-10 16:11:54, serviceVersion=1, transportEncoding=2, transportVersion=1, frameLength=48
   serviceDataEncoding=2, protocolVersion=1, encryption=0, serviceDataLength=2
   serviceData(hex)=0109
