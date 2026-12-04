@@ -60,6 +60,12 @@ public class GatewayConfigController {
         return send(body, ServiceType.GATEWAY_CONFIG_QUERY, "CONFIG_QUERY");
     }
 
+    /** 0x05 网关信息查询：空报文下发，等待网关 0x06 上报回显 eventId。 */
+    @PostMapping("/info/query")
+    public ApiResponse<?> queryInfo(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_INFO_QUERY, "INFO_QUERY");
+    }
+
     @PostMapping("/radio")
     public ApiResponse<?> configRadio(@RequestBody Map<String, Object> body) {
         return send(body, ServiceType.GATEWAY_CONFIG, "RADIO");
@@ -118,6 +124,12 @@ public class GatewayConfigController {
     @PostMapping("/task")
     public ApiResponse<?> configTask(@RequestBody Map<String, Object> body) {
         return send(body, ServiceType.GATEWAY_CONFIG_TASK, "TASK");
+    }
+
+    /** 0x5B 网关升级指令下发：等待网关 0x5C 按同一 eventId 回传升级状态。 */
+    @PostMapping("/upgrade")
+    public ApiResponse<?> upgrade(@RequestBody Map<String, Object> body) {
+        return send(body, ServiceType.GATEWAY_UPGRADE, "UPGRADE");
     }
 
     @GetMapping("/tasks")

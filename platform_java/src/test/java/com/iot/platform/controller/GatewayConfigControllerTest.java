@@ -63,6 +63,7 @@ public class GatewayConfigControllerTest {
     static Stream<Arguments> protocolEndpoints() {
         return Stream.of(
                 Arguments.of("/query", "{\"gatewayCode\":\"GW1\"}", 7, "CONFIG_QUERY"),
+                Arguments.of("/info/query", "{\"gatewayCode\":\"GW1\"}", 5, "INFO_QUERY"),
                 Arguments.of("/radio", "{\"gatewayCode\":\"GW1\",\"serviceDataDecoded\":{\"loraFreqGroup\":2}}",
                         9, "RADIO"),
                 Arguments.of("/node/query", "{\"gatewayCode\":\"GW1\"}", 11, "NODE_QUERY"),
@@ -89,6 +90,9 @@ public class GatewayConfigControllerTest {
                         33, "TASK_QUERY"),
                 Arguments.of("/task", "{\"gatewayCode\":\"GW1\",\"serviceDataDecoded\":{\"taskId\":1}}",
                         35, "TASK"),
+                Arguments.of("/upgrade",
+                        "{\"gatewayCode\":\"GW1\",\"serviceDataDecoded\":{\"id\":\"FW1\",\"appType\":1}}",
+                        91, "UPGRADE"),
                 Arguments.of("/tasks/deploy", "{\"gatewayCode\":\"GW1\"}", 37, "TASK"));
     }
 

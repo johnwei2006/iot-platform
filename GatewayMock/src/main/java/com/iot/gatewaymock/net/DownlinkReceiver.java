@@ -1,6 +1,7 @@
 package com.iot.gatewaymock.net;
 
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -9,38 +10,85 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iot.gatewaymock.codec.DecodeResult;
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
 import com.iot.gatewaymock.model.TransportMessage;
+import com.iot.gatewaymock.uplink.UplinkResendQueue;
 
 /** 网关侧下行处理：解码业务字段、对业务下行回 ACK、识别 NAK 与重复报文。 */
 public final class DownlinkReceiver implements Consumer<TransportMessage> {
 
     private static final Logger log = LoggerFactory.getLogger(DownlinkReceiver.class);
     private static final int MAX_SEEN_EVENTS = 4096;
+    private static final int GATEWAY_INFO_QUERY = 5;
+    private static final int GATEWAY_INFO_REPORT = 6;
+    private static final int GATEWAY_CONFIG_QUERY = 7;
+    private static final int GATEWAY_CONFIG_REPORT = 8;
+    private static final int GATEWAY_CONFIG = 9;
+    private static final int GATEWAY_CONFIG_RESPONSE = 10;
+    private static final int GATEWAY_CONFIG_NODE_QUERY = 11;
+    private static final int GATEWAY_CONFIG_NODE_REPORT = 12;
+    private static final int GATEWAY_CONFIG_NODE = 13;
+    private static final int GATEWAY_CONFIG_NODE_RESPONSE = 14;
+    private static final int GATEWAY_CONFIG_SENSOR_QUERY = 15;
+    private static final int GATEWAY_CONFIG_SENSOR_REPORT = 16;
+    private static final int GATEWAY_CONFIG_SENSOR = 17;
+    private static final int GATEWAY_CONFIG_SENSOR_RESPONSE = 18;
+    private static final int GATEWAY_CONFIG_DEVICE_QUERY = 19;
+    private static final int GATEWAY_CONFIG_DEVICE_REPORT = 20;
+    private static final int GATEWAY_CONFIG_DEVICE = 21;
+    private static final int GATEWAY_CONFIG_DEVICE_RESPONSE = 22;
+    private static final int GATEWAY_SENSOR_DATA_UPLOAD_NOTICE = 23;
+    private static final int GATEWAY_SENSOR_DATA_REPORT = 24;
+    private static final int GATEWAY_DEVICE_CONTROL = 25;
+    private static final int GATEWAY_DEVICE_CONTROL_RESPONSE = 26;
+    private static final int GATEWAY_CONFIG_TASK_QUERY = 33;
+    private static final int GATEWAY_CONFIG_TASK_REPORT = 34;
+    private static final int GATEWAY_CONFIG_TASK = 35;
+    private static final int GATEWAY_CONFIG_TASK_RESPONSE = 36;
+    private static final int GATEWAY_UPGRADE = 91;
+    private static final int GATEWAY_UPGRADE_STATUS = 92;
+    private static final int GATEWAY_REBOOT = 99;
+    private static final SecureRandom ID_RANDOM = new SecureRandom();
 
     private final GatewayConfig config;
     private final GatewayConnection connection;
     private final ProtocolCodec codec;
     private final Supplier<byte[]> tokenSupplier;
+    private final UplinkResendQueue resendQueue;
     /** 幂等按业务事件去重：eventId<=0 时才退回传输标识 messageId。 */
     private final Set<Integer> seenEventIds = new LinkedHashSet<>();
     private int processedBusinessCount;
 
     private volatile AckListener ackListener = NOOP_LISTENER;
+    private volatile RebootListener rebootListener = NOOP_REBOOT_LISTENER;
 
     public DownlinkReceiver(GatewayConfig config, GatewayConnection connection,
                             ProtocolCodec codec, Supplier<byte[]> tokenSupplier) {
+        this(config, connection, codec, tokenSupplier, null);
+    }
+
+    public DownlinkReceiver(GatewayConfig config, GatewayConnection connection,
+                            ProtocolCodec codec, Supplier<byte[]> tokenSupplier,
+                            UplinkResendQueue resendQueue) {
         this.config = config;
         this.connection = connection;
         this.codec = codec;
         this.tokenSupplier = tokenSupplier;
+        this.resendQueue = resendQueue;
     }
 
     public void setAckListener(AckListener listener) {
         this.ackListener = listener == null ? NOOP_LISTENER : listener;
+    }
+
+    public void setRebootListener(RebootListener listener) {
+        this.rebootListener = listener == null ? NOOP_REBOOT_LISTENER : listener;
     }
 
     @Override
@@ -87,6 +135,539 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             log.warn("failed to send SERVICE_ACK for eventId={} messageId={}: {}",
                     eventId, message.getMessageId(), e.getMessage());
         }
+        if (!duplicate && serviceType == GATEWAY_INFO_QUERY) {
+            sendGatewayInfoReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_QUERY) {
+            sendGatewayConfigReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG) {
+            sendGatewayConfigResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_NODE_QUERY) {
+            sendGatewayNodeReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_NODE) {
+            sendGatewayNodeResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_SENSOR_QUERY) {
+            sendGatewaySensorReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_SENSOR) {
+            sendGatewaySensorResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_DEVICE_QUERY) {
+            sendGatewayDeviceReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_DEVICE) {
+            sendGatewayDeviceResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_SENSOR_DATA_UPLOAD_NOTICE) {
+            sendSensorDataReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_DEVICE_CONTROL) {
+            sendDeviceControlResponse(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_TASK_QUERY) {
+            sendTaskConfigReport(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_TASK) {
+            sendTaskConfigResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_UPGRADE) {
+            sendGatewayUpgradeStatus(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
+        } else if (!duplicate && serviceType == GATEWAY_REBOOT) {
+            rebootListener.onReboot(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
+        }
+    }
+
+    /** 0x05 查询 -> 0x06 上报：eventId 原样回显，messageId 作为新传输标识重新生成。 */
+    private void sendGatewayInfoReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_INFO_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("gatewayId", config.getDeviceId());
+            }
+            byte[] serviceData = codec.encode(GATEWAY_INFO_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_INFO_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, GATEWAY_INFO_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway info report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_INFO_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x07 配置查询 -> 0x08 配置查询反馈：eventId 原样回显，messageId 作为新传输标识重新生成。 */
+    private void sendGatewayConfigReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("gatewayId", config.getDeviceId());
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, GATEWAY_CONFIG_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway config report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x09 远程配置 -> 0x0A 配置反馈：eventId 原样回显，messageId 作为新传输标识重新生成。 */
+    private void sendGatewayConfigResponse(int eventId, int configMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("message", "update gateway config success");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(configMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, GATEWAY_CONFIG_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway config response sent: eventId={} messageId={} configMessageId={} pending={}",
+                    eventId, responseMessageId, configMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_RESPONSE for eventId={} configMessageId={}: {}",
+                    eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x0B 节点配置查询 -> 0x0C 节点配置上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewayNodeReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_NODE_REPORT).deepCopy();
+            JsonNode firstNode = sample.path("nodes").path(0);
+            if (firstNode instanceof ObjectNode) {
+                String nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                        ? "NODE0000001" : config.getNodeId();
+                ((ObjectNode) firstNode).put("nodeType", 1);
+                ((ObjectNode) firstNode).put("nodeId", nodeId);
+                ((ObjectNode) firstNode).put("reportInterval", 45);
+                ((ObjectNode) firstNode).put("sensorCount", 2);
+                ((ObjectNode) firstNode).put("deviceCount", 3);
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_NODE_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_NODE_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, GATEWAY_CONFIG_NODE_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway node report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_NODE_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x0D 节点配置 -> 0x0E 节点配置反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewayNodeResponse(int eventId, int configMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_NODE_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("message", "update node config success");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_NODE_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(configMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_NODE_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, GATEWAY_CONFIG_NODE_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway node response sent: eventId={} messageId={} configMessageId={} pending={}",
+                    eventId, responseMessageId, configMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_NODE_RESPONSE for eventId={} configMessageId={}: {}",
+                    eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x0F 传感器配置查询 -> 0x10 传感器配置上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewaySensorReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_SENSOR_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("sensorSize", 1);
+                JsonNode firstSensor = sample.path("sensors").path(0);
+                if (firstSensor instanceof ObjectNode) {
+                    ((ObjectNode) firstSensor).put("channel", 1);
+                    ((ObjectNode) firstSensor).put("sensorType", 1);
+                    ((ObjectNode) firstSensor).put("sensorCode", "SENSOR0000001");
+                }
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_SENSOR_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_SENSOR_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, GATEWAY_CONFIG_SENSOR_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway sensor report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_SENSOR_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x11 节点传感器配置 -> 0x12 节点传感器配置反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewaySensorResponse(int eventId, int configMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_SENSOR_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("message", "update sensor config success");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_SENSOR_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(configMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_SENSOR_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, GATEWAY_CONFIG_SENSOR_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway sensor response sent: eventId={} messageId={} configMessageId={} pending={}",
+                    eventId, responseMessageId, configMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_SENSOR_RESPONSE for eventId={} configMessageId={}: {}",
+                    eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x13 控制设备配置查询 -> 0x14 控制设备配置上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewayDeviceReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_DEVICE_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode report = (ObjectNode) sample;
+                String nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                        ? "NODE0000001" : config.getNodeId();
+                report.put("nodeId", nodeId);
+                report.put("result", 0);
+                report.put("deviceSize", 1);
+                JsonNode firstDevice = report.path("devices").path(0);
+                if (firstDevice instanceof ObjectNode) {
+                    ((ObjectNode) firstDevice).put("channel", 1);
+                    ((ObjectNode) firstDevice).put("switchType", 1);
+                    ((ObjectNode) firstDevice).put("deviceType", 1);
+                    ((ObjectNode) firstDevice).put("deviceCode", "DEVICE0000001");
+                }
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_DEVICE_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_DEVICE_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, GATEWAY_CONFIG_DEVICE_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway device report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_DEVICE_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x15 控制设备配置 -> 0x16 控制设备配置反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewayDeviceResponse(int eventId, int configMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_DEVICE_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("message", "update device config success");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_DEVICE_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(configMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_DEVICE_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, GATEWAY_CONFIG_DEVICE_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway device response sent: eventId={} messageId={} configMessageId={} pending={}",
+                    eventId, responseMessageId, configMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_DEVICE_RESPONSE for eventId={} configMessageId={}: {}",
+                    eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x17 通知传感器数据上报 -> 0x18 传感器数据上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendSensorDataReport(int eventId, int noticeMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_SENSOR_DATA_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode report = (ObjectNode) sample;
+                String nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                        ? "NODE0000001" : config.getNodeId();
+                report.put("nodeId", nodeId);
+                report.put("collectResponse", 0);
+                report.put("sensorSize", 1);
+                JsonNode firstSensor = report.path("sensors").path(0);
+                if (firstSensor instanceof ObjectNode) {
+                    ((ObjectNode) firstSensor).put("channel", 1);
+                    ((ObjectNode) firstSensor).put("channelResult", 0);
+                    ((ObjectNode) firstSensor).put("sensorValue", 235);
+                }
+            }
+            byte[] serviceData = codec.encode(GATEWAY_SENSOR_DATA_REPORT, sample);
+            int reportMessageId = nextReportMessageId(noticeMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_SENSOR_DATA_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, eventId, GATEWAY_SENSOR_DATA_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway sensor data report sent: eventId={} messageId={} noticeMessageId={} pending={}",
+                    eventId, reportMessageId, noticeMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_SENSOR_DATA_REPORT for eventId={} noticeMessageId={}: {}",
+                    eventId, noticeMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x19 设备控制 -> 0x1A 设备控制反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendDeviceControlResponse(int eventId, int controlMessageId, JsonNode downlink) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_DEVICE_CONTROL_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode response = (ObjectNode) sample;
+                String nodeId = downlink == null ? null : downlink.path("nodeId").asText(null);
+                if (nodeId == null || nodeId.isEmpty()) {
+                    nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                            ? "NODE0000001" : config.getNodeId();
+                }
+                response.put("nodeId", nodeId);
+                response.put("controlResponse", 0);
+                JsonNode devices = downlink == null ? null : downlink.path("devices");
+                if (devices != null && devices.isArray() && devices.size() > 0) {
+                    response.put("deviceSize", devices.size());
+                    ArrayNode results = response.putArray("devices");
+                    for (JsonNode device : devices) {
+                        ObjectNode result = results.addObject();
+                        result.put("channel", device.path("channel").asInt(1));
+                        result.put("channelResult", 0);
+                    }
+                } else {
+                    response.put("deviceSize", 1);
+                    JsonNode first = response.path("devices").path(0);
+                    if (first instanceof ObjectNode) {
+                        ((ObjectNode) first).put("channel", 1);
+                        ((ObjectNode) first).put("channelResult", 0);
+                    }
+                }
+            }
+            byte[] serviceData = codec.encode(GATEWAY_DEVICE_CONTROL_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(controlMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_DEVICE_CONTROL_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, eventId, GATEWAY_DEVICE_CONTROL_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway device control response sent: eventId={} messageId={} controlMessageId={} pending={}",
+                    eventId, responseMessageId, controlMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_DEVICE_CONTROL_RESPONSE for eventId={} controlMessageId={}: {}",
+                    eventId, controlMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x21 任务配置查询 -> 0x22 任务配置上报：eventId 原样回显，messageId 重新生成。 */
+    private void sendTaskConfigReport(int eventId, int queryMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_TASK_REPORT).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode report = (ObjectNode) sample;
+                String nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                        ? "NODE0000001" : config.getNodeId();
+                report.put("taskCount", 1);
+                JsonNode firstTask = report.path("tasks").path(0);
+                if (firstTask instanceof ObjectNode) {
+                    ObjectNode task = (ObjectNode) firstTask;
+                    task.put("taskId", 1);
+                    task.put("enabled", 1);
+                    task.put("triggerType", 1);
+                    task.put("triggerSize", 1);
+                    task.put("actionSize", 1);
+                    JsonNode trigger = task.path("triggers").path(0);
+                    if (trigger instanceof ObjectNode) {
+                        ((ObjectNode) trigger).put("nodeId", nodeId);
+                    }
+                    JsonNode action = task.path("actions").path(0);
+                    if (action instanceof ObjectNode) {
+                        ((ObjectNode) action).put("nodeId", nodeId);
+                    }
+                }
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_TASK_REPORT, sample);
+            int reportMessageId = nextReportMessageId(queryMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_TASK_REPORT, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(reportMessageId, eventId, GATEWAY_CONFIG_TASK_REPORT, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway task config report sent: eventId={} messageId={} queryMessageId={} pending={}",
+                    eventId, reportMessageId, queryMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_TASK_REPORT for eventId={} queryMessageId={}: {}",
+                    eventId, queryMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x23 任务配置 -> 0x24 任务配置反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendTaskConfigResponse(int eventId, int configMessageId) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_TASK_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ((ObjectNode) sample).put("result", 0);
+                ((ObjectNode) sample).put("message", "update task config success");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_TASK_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(configMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_TASK_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, eventId, GATEWAY_CONFIG_TASK_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway task config response sent: eventId={} messageId={} configMessageId={} pending={}",
+                    eventId, responseMessageId, configMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_TASK_RESPONSE for eventId={} configMessageId={}: {}",
+                    eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x5B 网关升级指令 -> 0x5C 升级状态：eventId 原样回显，messageId 重新生成。 */
+    private void sendGatewayUpgradeStatus(int eventId, int upgradeMessageId, JsonNode downlink) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_UPGRADE_STATUS).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode status = (ObjectNode) sample;
+                String id = downlink == null ? null : downlink.path("id").asText(null);
+                if (id != null && !id.isEmpty()) {
+                    status.put("id", id);
+                }
+                status.put("appType", downlink == null ? 1 : downlink.path("appType").asInt(1));
+                // 91_ota 状态枚举：1 收到任务，2 获取升级包，4 升级开始，5 升级完成，3/6 失败。
+                status.put("status", 5);
+                status.put("percent", 100);
+                String nodeId = config.getNodeId() == null || config.getNodeId().isEmpty()
+                        ? "NODE0000001" : config.getNodeId();
+                status.put("nodeId", nodeId.length() <= 11 ? nodeId : nodeId.substring(0, 11));
+            }
+            byte[] serviceData = codec.encode(GATEWAY_UPGRADE_STATUS, sample);
+            int statusMessageId = nextReportMessageId(upgradeMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_UPGRADE_STATUS, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, statusMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(statusMessageId, eventId, GATEWAY_UPGRADE_STATUS, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway upgrade status sent: eventId={} messageId={} upgradeMessageId={} pending={}",
+                    eventId, statusMessageId, upgradeMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_UPGRADE_STATUS for eventId={} upgradeMessageId={}: {}",
+                    eventId, upgradeMessageId, e.getMessage());
+        }
+    }
+
+    private static int nextReportMessageId(int queryMessageId) {
+        for (int i = 0; i < 10; i++) {
+            int candidate = ID_RANDOM.nextInt(Integer.MAX_VALUE - 1) + 1;
+            if (candidate != queryMessageId) {
+                return candidate;
+            }
+        }
+        return queryMessageId == Integer.MAX_VALUE ? 1 : queryMessageId + 1;
     }
 
     /** 已处理的业务下行次数（重复 eventId 不计数），供单测观察幂等效果。 */
@@ -126,4 +707,11 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         @Override public void onNak(int code) { }
         @Override public void onAuthRequired() { }
     };
+
+    /** 0x63 远程重启回调：由应用层执行断链重连，0x63 本身没有业务上行响应。 */
+    public interface RebootListener {
+        void onReboot(int eventId, int messageId, JsonNode downlink);
+    }
+
+    private static final RebootListener NOOP_REBOOT_LISTENER = (eventId, messageId, downlink) -> { };
 }

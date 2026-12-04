@@ -1,11 +1,13 @@
 package com.iot.platform.service.device;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.model.ControlLog;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.repository.ControlLogRepository;
 import com.iot.platform.service.control.ControlExecutionService;
 import com.iot.platform.service.control.ControlLogStateMachine;
+import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -14,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -72,9 +75,30 @@ public class DeviceControlResponseProtocolServiceTest {
         assertEquals(ControlExecutionService.RESULT_PENDING, second.getResult());
     }
 
+    @Test
+    public void closesGatewayCommandLogByEventId() throws Exception {
+        ControlLogRepository repository = mock(ControlLogRepository.class);
+        GatewayUplinkFeedbackService feedbackService = mock(GatewayUplinkFeedbackService.class);
+        DeviceControlResponseProtocolService service = service(repository, feedbackService);
+
+        service.process(message(7002));
+
+        ArgumentCaptor<JsonNode> feedback = ArgumentCaptor.forClass(JsonNode.class);
+        verify(feedbackService).markCommandFeedback(eq("GW1"), eq(0x1A),
+                feedback.capture(), eq(7002));
+        assertEquals("SUCCESS", feedback.getValue().path("result").asText());
+        assertEquals("device control success", feedback.getValue().path("message").asText());
+    }
+
     private static DeviceControlResponseProtocolService service(ControlLogRepository repository) {
+        return service(repository, mock(GatewayUplinkFeedbackService.class));
+    }
+
+    private static DeviceControlResponseProtocolService service(ControlLogRepository repository,
+                                                                GatewayUplinkFeedbackService feedbackService) {
         return new DeviceControlResponseProtocolService(repository,
-                new ControlLogStateMachine(repository, mock(ControlExecutionService.class)));
+                new ControlLogStateMachine(repository, mock(ControlExecutionService.class)),
+                feedbackService);
     }
 
     private static ControlLog pendingLog(String id, Integer eventId) {

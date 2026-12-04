@@ -101,6 +101,12 @@ public class GatewayConfigDownlinkService {
                         ? "downlink protocol failed" : result.getError());
             }
             record.setSentAt(new Date());
+            if (type != null && "downlink".equals(type.getDirection())) {
+                record.setStatus(GatewayCommandLog.SUCCESS);
+                record.setResult("SUCCESS");
+                record.setReason("downlink sent without business response");
+                record.setFinishedAt(new Date());
+            }
             commandLogRepository.save(record);
             if (radioConfig) {
                 configService.markSent(gatewayCode);

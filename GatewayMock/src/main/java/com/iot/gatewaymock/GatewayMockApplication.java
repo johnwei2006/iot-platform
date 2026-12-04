@@ -59,7 +59,10 @@ public final class GatewayMockApplication {
         AtomicBoolean linkBroken = new AtomicBoolean();
         AtomicBoolean reauthRequested = new AtomicBoolean();
 
-        DownlinkReceiver receiver = new DownlinkReceiver(config, client, codec, token::get);
+        PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, client,
+                token::get, resendQueue, () -> stateMachine.is(GatewayState.ONLINE));
+
+        DownlinkReceiver receiver = new DownlinkReceiver(config, client, codec, token::get, resendQueue);
         receiver.setAckListener(new DownlinkReceiver.AckListener() {
             @Override public void onAck(int messageId) { resendQueue.ack(messageId); }
             @Override public void onNak(int code) { log.warn("NAK code={} clears no pending uplinks", code); }
@@ -68,11 +71,29 @@ public final class GatewayMockApplication {
                 log.warn("re-authentication requested by NAK");
             }
         });
+        receiver.setRebootListener((eventId, messageId, downlink) -> {
+            int appType = downlink == null ? 1 : downlink.path("appType").asInt(1);
+            int action = downlink == null ? 1 : downlink.path("action").asInt(1);
+            log.info("gateway reboot command applied: eventId={} messageId={} appType={} action={}",
+                    eventId, messageId, appType, action);
+            Thread reboot = new Thread(() -> {
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                reporter.stop();
+                resendQueue.clear();
+                client.close();
+                linkBroken.set(true);
+                log.info("gateway reboot completed, reconnecting");
+            }, "gateway-mock-reboot");
+            reboot.setDaemon(true);
+            reboot.start();
+        });
         client.addListener(receiver);
         client.setLinkListener(() -> linkBroken.set(true));
-
-        PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, client,
-                token::get, resendQueue, () -> stateMachine.is(GatewayState.ONLINE));
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             running.set(false);

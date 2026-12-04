@@ -90,6 +90,26 @@ public class GatewayConfigDownlinkServiceTest {
     }
 
     @Test
+    public void rebootCommandCompletesOnSendBecauseProtocolHasNoResponse() {
+        CapturingHandler handler = new CapturingHandler();
+        MemoryLogRepository repository = new MemoryLogRepository();
+        GatewayConfigService configService = mock(GatewayConfigService.class);
+        GatewayConfigDownlinkService service = new GatewayConfigDownlinkService(repository,
+                registryFor(GatewayProtocolConstants.GATEWAY_REBOOT, handler), configService);
+
+        GatewayCommandLog log = service.reboot("GW1", "GW1", 1, "reboot-complete", "tester");
+
+        assertEquals(GatewayCommandLog.SUCCESS, log.getStatus());
+        assertEquals("SUCCESS", log.getResult());
+        assertEquals("downlink sent without business response", log.getReason());
+        assertNotNull(log.getFinishedAt());
+        assertNotNull(log.getSentAt());
+        assertEquals(1, handler.messages.size());
+        assertEquals(99, handler.messages.get(0).getServiceType());
+        assertEquals(1, handler.messages.get(0).getServiceDataDecoded().path("action").asInt());
+    }
+
+    @Test
     public void allowsEmptyPayloadForEmptyProtocol() {
         CapturingHandler handler = new CapturingHandler();
         MemoryLogRepository repository = new MemoryLogRepository();

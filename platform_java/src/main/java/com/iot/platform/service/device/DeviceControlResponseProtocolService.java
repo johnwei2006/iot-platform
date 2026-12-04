@@ -2,12 +2,15 @@ package com.iot.platform.service.device;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.model.ControlLog;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.repository.ControlLogRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.control.ControlExecutionService;
+import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import com.iot.platform.service.control.ControlLogStateMachine;
 import com.iot.platform.service.protocol.AbstractUplinkProtocolService;
 import org.slf4j.Logger;
@@ -24,12 +27,15 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
 
     private final ControlLogRepository controlLogRepository;
     private final ControlLogStateMachine stateMachine;
+    private final GatewayUplinkFeedbackService feedbackService;
 
     public DeviceControlResponseProtocolService(ControlLogRepository controlLogRepository,
-                                                ControlLogStateMachine stateMachine) {
+                                                ControlLogStateMachine stateMachine,
+                                                GatewayUplinkFeedbackService feedbackService) {
         super(ServiceType.GATEWAY_DEVICE_CONTROL_RESPONSE);
         this.controlLogRepository = controlLogRepository;
         this.stateMachine = stateMachine;
+        this.feedbackService = feedbackService;
     }
 
     @Override
@@ -78,6 +84,31 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
                 skipped++;
             }
         }
+        markGatewayCommandFeedback(message, decoded);
         return ProcessResult.success(processed, skipped);
+    }
+
+    /** 0x1A 同时关闭通用网关命令日志；业务关联只按 eventId，不按 channel 或 messageId。 */
+    private void markGatewayCommandFeedback(UplinkMessage message, JsonNode decoded) {
+        if (feedbackService == null || message == null) {
+            return;
+        }
+        int controlResponse = decoded.path("controlResponse").asInt(0);
+        boolean channelFailed = false;
+        JsonNode devices = decoded.path("devices");
+        if (devices.isArray()) {
+            for (JsonNode device : devices) {
+                if (device.path("channelResult").asInt(0) != ControlExecutionService.FEEDBACK_OK) {
+                    channelFailed = true;
+                    break;
+                }
+            }
+        }
+        boolean ok = controlResponse == ControlExecutionService.FEEDBACK_OK && !channelFailed;
+        ObjectNode feedback = JsonNodeFactory.instance.objectNode();
+        feedback.put("result", ok ? "SUCCESS" : "FAIL");
+        feedback.put("message", ok ? "device control success" : "device control failed");
+        feedbackService.markCommandFeedback(message.getDeviceId(), serviceType().getCode(),
+                feedback, message.getEventId());
     }
 }

@@ -1,6 +1,8 @@
 package com.iot.platform.service.node;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.config.TdEngineProperties;
 import com.iot.platform.model.Node;
@@ -13,6 +15,7 @@ import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.converter.JsonNodeUtils;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
+import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import com.iot.platform.service.protocol.AbstractUplinkProtocolService;
 import com.iot.platform.timeseries.SensorReadingWriter;
 import org.slf4j.Logger;
@@ -38,19 +41,22 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
     private final SensorReadingWriter writer;
     private final SensorRepository sensorRepository;
     private final NodeRepository nodeRepository;
+    private final GatewayUplinkFeedbackService feedbackService;
 
     @Autowired
     public SensorDataReportProtocolService(SensorMetadataRegistry registry,
                                            TdEngineProperties properties,
                                            SensorReadingWriter writer,
                                            @Autowired(required = false) SensorRepository sensorRepository,
-                                           @Autowired(required = false) NodeRepository nodeRepository) {
+                                           @Autowired(required = false) NodeRepository nodeRepository,
+                                           GatewayUplinkFeedbackService feedbackService) {
         super(ServiceType.GATEWAY_SENSOR_DATA_REPORT);
         this.registry = registry;
         this.properties = properties;
         this.writer = writer;
         this.sensorRepository = sensorRepository;
         this.nodeRepository = nodeRepository;
+        this.feedbackService = feedbackService;
     }
 
     @Override
@@ -60,6 +66,7 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         if (sensors == null || !sensors.isArray()) {
             log.warn("sensor data report without sensors array: deviceId={} serviceType={}",
                     message.getDeviceId(), message.getServiceType());
+            markFeedback(message, decoded);
             return ProcessResult.success(0, 1);
         }
 
@@ -95,9 +102,26 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
             log.warn("sensor metadata missing, fallback to channel: deviceId={} nodecode={} count={}",
                     stationcode, nodecode, fallbackCount);
         }
+        markFeedback(message, decoded);
         log.debug("sensor data converted: deviceId={} nodecode={} readings={} skipped={} ts={}",
                 stationcode, nodecode, readings.size(), skipped, ts);
         return ProcessResult.success(readings.size(), skipped);
+    }
+
+    /** 0x18 是 0x17 通知的业务反馈：按 eventId 回写命令，并用 collectResponse 表示采集结果。 */
+    private void markFeedback(UplinkMessage message, JsonNode decoded) {
+        if (feedbackService == null || message == null) {
+            return;
+        }
+        int collectResponse = decoded == null ? 0 : decoded.path("collectResponse").asInt(0);
+        ObjectNode feedback = decoded != null && decoded.isObject()
+                ? (ObjectNode) decoded.deepCopy()
+                : JsonNodeFactory.instance.objectNode();
+        feedback.put("result", collectResponse == 0 ? "SUCCESS" : "FAIL");
+        feedback.put("message", collectResponse == 0 ? "sensor data report success"
+                : "sensor data report failed: " + collectResponse);
+        feedbackService.markCommandFeedback(message.getDeviceId(), serviceType().getCode(),
+                feedback, message.getEventId());
     }
 
     private static boolean isValidSensor(JsonNode sensor) {

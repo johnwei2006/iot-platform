@@ -1,5 +1,6 @@
 package com.iot.platform.service.node;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.LongNode;
 import com.fasterxml.jackson.databind.node.TextNode;
@@ -12,6 +13,7 @@ import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
+import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import com.iot.platform.timeseries.SensorReadingWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -38,6 +41,7 @@ public class SensorDataReportProtocolServiceTest {
     private SensorMetadataRegistry registry;
     private TdEngineProperties properties;
     private SensorReadingWriter writer;
+    private GatewayUplinkFeedbackService feedbackService;
     private SensorDataReportProtocolService service;
 
     @BeforeEach
@@ -48,7 +52,8 @@ public class SensorDataReportProtocolServiceTest {
         properties.getUnitBySensorType().put("1", "C");
         writer = mock(SensorReadingWriter.class);
         when(writer.write(any())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).size());
-        service = new SensorDataReportProtocolService(registry, properties, writer, null, null);
+        feedbackService = mock(GatewayUplinkFeedbackService.class);
+        service = new SensorDataReportProtocolService(registry, properties, writer, null, null, feedbackService);
     }
 
     @Test
@@ -160,6 +165,36 @@ public class SensorDataReportProtocolServiceTest {
     }
 
     @Test
+    public void closesSensorUploadNoticeByEventId() throws Exception {
+        UplinkMessage up = message("{\"nodeId\":\"NODE1\",\"collectResponse\":0,\"sensorSize\":1,"
+                + "\"sensors\":[{\"channel\":1,\"channelResult\":0,\"sensorValue\":235}]}");
+        up.setEventId(1234567);
+
+        service.process(up);
+
+        ArgumentCaptor<JsonNode> feedback = ArgumentCaptor.forClass(JsonNode.class);
+        verify(feedbackService).markCommandFeedback(eq("GW1"), eq(0x18),
+                feedback.capture(), eq(1234567));
+        assertEquals("SUCCESS", feedback.getValue().path("result").asText());
+        assertEquals("sensor data report success", feedback.getValue().path("message").asText());
+    }
+
+    @Test
+    public void failedCollectResponseMarksSensorUploadNoticeFailed() throws Exception {
+        UplinkMessage up = message("{\"nodeId\":\"NODE1\",\"collectResponse\":2,\"sensorSize\":1,"
+                + "\"sensors\":[{\"channel\":1,\"channelResult\":0,\"sensorValue\":235}]}");
+        up.setEventId(7654321);
+
+        service.process(up);
+
+        ArgumentCaptor<JsonNode> feedback = ArgumentCaptor.forClass(JsonNode.class);
+        verify(feedbackService).markCommandFeedback(eq("GW1"), eq(0x18),
+                feedback.capture(), eq(7654321));
+        assertEquals("FAIL", feedback.getValue().path("result").asText());
+        assertEquals("sensor data report failed: 2", feedback.getValue().path("message").asText());
+    }
+
+    @Test
     public void resolvesMetadataFromDatabaseWhenRegistryMisses() throws Exception {
         SensorMetadataRegistry emptyRegistry = new SensorMetadataRegistry();
         NodeRepository nodeRepository = mock(NodeRepository.class);
@@ -175,7 +210,7 @@ public class SensorDataReportProtocolServiceTest {
         when(sensorRepository.findByNodeCode("NODE1")).thenReturn(Collections.singletonList(sensor));
         properties.getUnitBySensorType().put("2", "K");
         service = new SensorDataReportProtocolService(
-                emptyRegistry, properties, writer, sensorRepository, nodeRepository);
+                emptyRegistry, properties, writer, sensorRepository, nodeRepository, feedbackService);
 
         service.process(message("{\"nodeId\":\"NODE1\",\"sensors\":[{\"channel\":1,"
                 + "\"channelResult\":0,\"sensorValue\":1}]}"));
