@@ -229,10 +229,11 @@ public class DownlinkReceiverTest {
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
         assertEquals(1, fields.path("nodeSize").asInt());
-        assertEquals("NODE0000001", fields.path("nodes").path(0).path("nodeId").asText());
-        assertEquals(45, fields.path("nodes").path(0).path("reportInterval").asInt());
+        assertEquals("c0261203001", fields.path("nodes").path(0).path("nodeId").asText());
+        assertEquals(3, fields.path("nodes").path(0).path("nodeType").asInt());
+        assertEquals(60, fields.path("nodes").path(0).path("reportInterval").asInt());
         assertEquals(2, fields.path("nodes").path(0).path("sensorCount").asInt());
-        assertEquals(3, fields.path("nodes").path(0).path("deviceCount").asInt());
+        assertEquals(1, fields.path("nodes").path(0).path("deviceCount").asInt());
         assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
@@ -299,10 +300,13 @@ public class DownlinkReceiverTest {
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
         assertEquals(0, fields.path("result").asInt());
-        assertEquals(1, fields.path("sensorSize").asInt());
+        assertEquals(2, fields.path("sensorSize").asInt());
         assertEquals(1, fields.path("sensors").path(0).path("channel").asInt());
-        assertEquals("SENSOR0000001",
+        assertEquals("c126120300101",
                 fields.path("sensors").path(0).path("sensorCode").asText());
+        assertEquals(2, fields.path("sensors").path(1).path("channel").asInt());
+        assertEquals("c126120300102",
+                fields.path("sensors").path(1).path("sensorCode").asText());
         assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
@@ -369,10 +373,11 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
-        assertEquals("NODE0000001", fields.path("nodeId").asText());
+        assertEquals("c0261203001", fields.path("nodeId").asText());
         assertEquals(0, fields.path("result").asInt());
         assertEquals(1, fields.path("deviceSize").asInt());
-        assertEquals("DEVICE0000001", fields.path("devices").path(0).path("deviceCode").asText());
+        assertEquals("c226120300101", fields.path("devices").path(0).path("deviceCode").asText());
+        assertEquals(1001, fields.path("devices").path(0).path("deviceType").asInt());
         assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
@@ -439,12 +444,15 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
-        assertEquals("NODE0000001", fields.path("nodeId").asText());
+        assertEquals("c0261203001", fields.path("nodeId").asText());
         assertEquals(0, fields.path("collectResponse").asInt());
-        assertEquals(1, fields.path("sensorSize").asInt());
+        assertEquals(2, fields.path("sensorSize").asInt());
         assertEquals(1, fields.path("sensors").path(0).path("channel").asInt());
         assertEquals(0, fields.path("sensors").path(0).path("channelResult").asInt());
         assertEquals(235, fields.path("sensors").path(0).path("sensorValue").asInt());
+        assertEquals(2, fields.path("sensors").path(1).path("channel").asInt());
+        assertEquals(0, fields.path("sensors").path(1).path("channelResult").asInt());
+        assertEquals(680, fields.path("sensors").path(1).path("sensorValue").asInt());
         assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
@@ -457,7 +465,7 @@ public class DownlinkReceiverTest {
                 new ProtocolCodec(), () -> TOKEN, queue);
         ProtocolCodec codec = new ProtocolCodec();
         ObjectNode controlFields = codec.sample(25).deepCopy();
-        controlFields.put("nodeId", "NODE0000001");
+        controlFields.put("nodeId", "c0261203001");
         var firstDevice = controlFields.path("devices").path(0);
         ((ObjectNode) firstDevice).put("channel", 1);
         ((ObjectNode) firstDevice).put("action", 1);
@@ -480,7 +488,7 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, response.getMessageId(), "response needs a new transport messageId");
         assertArrayEquals(TOKEN, response.getToken());
         var fields = response.getBusiness().getBusiness();
-        assertEquals("NODE0000001", fields.path("nodeId").asText());
+        assertEquals("c0261203001", fields.path("nodeId").asText());
         assertEquals(0, fields.path("controlResponse").asInt());
         assertEquals(1, fields.path("deviceSize").asInt());
         assertEquals(1, fields.path("devices").path(0).path("channel").asInt());
@@ -522,8 +530,8 @@ public class DownlinkReceiverTest {
         assertEquals(1, task.path("enabled").asInt());
         assertEquals(1, task.path("triggerSize").asInt());
         assertEquals(1, task.path("actionSize").asInt());
-        assertEquals("NODE0000001", task.path("triggers").path(0).path("nodeId").asText());
-        assertEquals("NODE0000001", task.path("actions").path(0).path("nodeId").asText());
+        assertEquals("c0261203001", task.path("triggers").path(0).path("nodeId").asText());
+        assertEquals("c0261203001", task.path("actions").path(0).path("nodeId").asText());
         assertEquals(1, queue.size(), "report should wait for ACK under its new messageId");
     }
 
@@ -603,7 +611,7 @@ public class DownlinkReceiverTest {
         assertEquals(2, fields.path("appType").asInt());
         assertEquals(5, fields.path("status").asInt());
         assertEquals(100, fields.path("percent").asInt());
-        assertEquals("NODE0000001", fields.path("nodeId").asText());
+        assertEquals("c0261203001", fields.path("nodeId").asText());
         assertEquals(1, queue.size(), "status should wait for ACK under its new messageId");
     }
 

@@ -12,24 +12,29 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.model.GatewayVirtualProfile;
 import com.iot.gatewaymock.net.GatewayConnection;
 import com.iot.gatewaymock.uplink.UplinkResendQueue.PendingUplink;
 
-/** 常驻周期上报：心跳与传感器数据各自计时，其它业务报文不再周期发送。 */
+/** 常驻周期上报：心跳、传感器数据与设备状态各自计时，其它业务报文不再周期发送。 */
 public final class PeriodicUplinkReporter {
 
     private static final Logger log = LoggerFactory.getLogger(PeriodicUplinkReporter.class);
 
     public static final int HEARTBEAT_SERVICE_TYPE = 0x01;
     public static final int SENSOR_DATA_SERVICE_TYPE = 0x18;
+    /** 复用 0x1A 控制反馈承载设备状态：channelResult 表示设备状态。 */
+    public static final int DEVICE_STATUS_SERVICE_TYPE = 0x1A;
     /** 0x04 时间同步申请：网关发起的空报文，认证成功后发送一次。 */
     public static final int TIME_SYNC_REQUEST_SERVICE_TYPE = 0x04;
 
     private static final List<Integer> SCHEDULED_SERVICE_TYPES = Collections.unmodifiableList(
-            Arrays.asList(HEARTBEAT_SERVICE_TYPE, SENSOR_DATA_SERVICE_TYPE));
+            Arrays.asList(HEARTBEAT_SERVICE_TYPE, SENSOR_DATA_SERVICE_TYPE,
+                    DEVICE_STATUS_SERVICE_TYPE));
     private static final long TICK_MS = 1_000L;
     private static final int ID_MIN = 1;
     private static final int ID_STEP_MAX = 4_096;
@@ -47,10 +52,12 @@ public final class PeriodicUplinkReporter {
     private final AtomicInteger cycle = new AtomicInteger();
     private final AtomicInteger heartbeatCount = new AtomicInteger();
     private final AtomicInteger sensorCount = new AtomicInteger();
+    private final AtomicInteger deviceStatusCount = new AtomicInteger();
 
     private volatile boolean running;
     private volatile long lastHeartbeatMs;
     private volatile long lastSensorMs;
+    private volatile long lastDeviceStatusMs;
     private Thread thread;
 
     public PeriodicUplinkReporter(GatewayConfig config, ProtocolCodec codec,
@@ -64,7 +71,7 @@ public final class PeriodicUplinkReporter {
         this.canSend = canSend;
     }
 
-    /** 周期上报只允许心跳(0x01)与传感器数据(0x18)。 */
+    /** 周期上报只允许心跳(0x01)、传感器数据(0x18)与设备状态(0x1A)。 */
     public static List<Integer> scheduledServiceTypes() {
         return SCHEDULED_SERVICE_TYPES;
     }
@@ -77,6 +84,7 @@ public final class PeriodicUplinkReporter {
         long now = System.currentTimeMillis();
         lastHeartbeatMs = now;
         lastSensorMs = now;
+        lastDeviceStatusMs = now;
         thread = new Thread(this::loop, "gateway-mock-report");
         thread.setDaemon(true);
         thread.start();
@@ -116,6 +124,10 @@ public final class PeriodicUplinkReporter {
             if (now - lastSensorMs >= config.getSensorIntervalMs()) {
                 sendScheduled(SENSOR_DATA_SERVICE_TYPE, "sensor data", now, true);
                 lastSensorMs = now;
+            }
+            if (now - lastDeviceStatusMs >= config.getDeviceStatusIntervalMs()) {
+                sendScheduled(DEVICE_STATUS_SERVICE_TYPE, "device status", now, true);
+                lastDeviceStatusMs = now;
             }
         }
     }
@@ -158,10 +170,10 @@ public final class PeriodicUplinkReporter {
         }
     }
 
-    private void sendScheduled(int serviceType, String label, long now, boolean trackResend) {
+    void sendScheduled(int serviceType, String label, long now, boolean trackResend) {
         int sequence = cycle.incrementAndGet();
         try {
-            byte[] serviceData = codec.encode(serviceType, codec.sample(serviceType));
+            byte[] serviceData = codec.encode(serviceType, scheduledServiceData(serviceType));
             int messageId = nextMessageId();
             int eventId = nextEventId();
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
@@ -177,6 +189,8 @@ public final class PeriodicUplinkReporter {
                 heartbeatCount.incrementAndGet();
             } else if (serviceType == SENSOR_DATA_SERVICE_TYPE) {
                 sensorCount.incrementAndGet();
+            } else if (serviceType == DEVICE_STATUS_SERVICE_TYPE) {
+                deviceStatusCount.incrementAndGet();
             }
             log.info("uplink schedule #{}: type={} (0x{}) {} sent messageId={} eventId={} pending={}",
                     sequence, serviceType, String.format("%02X", serviceType), label,
@@ -184,6 +198,18 @@ public final class PeriodicUplinkReporter {
         } catch (RuntimeException | IOException e) {
             log.warn("uplink schedule #{} type={} (0x{}) {} failed: {}",
                     sequence, serviceType, String.format("%02X", serviceType), label, e.getMessage());
+        }
+    }
+
+    private JsonNode scheduledServiceData(int serviceType) {
+        String nodeId = GatewayVirtualProfile.nodeId(config.getNodeId());
+        switch (serviceType) {
+            case SENSOR_DATA_SERVICE_TYPE:
+                return GatewayVirtualProfile.sensorDataReport(codec, nodeId);
+            case DEVICE_STATUS_SERVICE_TYPE:
+                return GatewayVirtualProfile.deviceStatusReport(codec, nodeId);
+            default:
+                return codec.sample(serviceType);
         }
     }
 
@@ -224,5 +250,9 @@ public final class PeriodicUplinkReporter {
 
     public int getSensorCount() {
         return sensorCount.get();
+    }
+
+    public int getDeviceStatusCount() {
+        return deviceStatusCount.get();
     }
 }

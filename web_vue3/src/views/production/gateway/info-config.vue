@@ -17,6 +17,7 @@ import {
   listGatewayInfoHistory,
   listGatewayOnlineLog,
   listGatewayReports,
+  queryGatewayInfo,
   rebootGateway,
   type GatewayCommandRecord,
   type GatewayConfigPayload,
@@ -28,6 +29,10 @@ import {
 } from '@/api/iot/gatewayManage';
 
 const { t: $t } = useI18n();
+const INFO_QUERY_SERVICE_TYPE = 5;
+const INFO_QUERY_POLL_MS = 1_000;
+const INFO_QUERY_TIMEOUT_MS = 30_000;
+
 const gatewayCode = ref('');
 const infoHistory = ref<GatewayInfoHistoryRecord[]>([]);
 const infoHistoryPage = ref(1);
@@ -46,6 +51,7 @@ const config = ref<GatewayConfigPayload>({});
 const info = ref<GatewayInfoPayload>({});
 const infoReportedAt = ref<string>();
 const sending = ref(false);
+const refreshingInfo = ref(false);
 
 async function loadGatewayInfo() {
   try {
@@ -135,6 +141,61 @@ async function load() {
   if (!gatewayCode.value) return;
   await Promise.all([loadGatewayInfo(), loadInfoHistory(), loadOnlineLog(), loadConfig(), loadCommands()]);
   applyConfig();
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** 等待 0x06 上报：最新 reportedAt 变化或 0x05 命令进入终态即完成。 */
+async function waitForInfoReport(
+  targetGateway: string,
+  previousReportedAt: string | undefined,
+  requestId: string,
+): Promise<'cancelled' | 'updated' | 'failed' | 'timeout'> {
+  const deadline = Date.now() + INFO_QUERY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await delay(INFO_QUERY_POLL_MS);
+    if (gatewayCode.value !== targetGateway) return 'cancelled';
+    const [infoRes, commandRes] = await Promise.all([
+      getGatewayInfo(targetGateway),
+      listGatewayCommands({ gatewayCode: targetGateway, serviceType: INFO_QUERY_SERVICE_TYPE, limit: 100 }),
+    ]);
+    const latestReportedAt = infoRes.data?.reportedAt;
+    const command = commandRes.data?.find((item) => item.requestId === requestId);
+    if (latestReportedAt && latestReportedAt !== previousReportedAt) return 'updated';
+    if (command?.status === 'SUCCESS') return 'updated';
+    if (command?.status === 'FAILED' || command?.status === 'TIMEOUT') return 'failed';
+  }
+  return 'timeout';
+}
+
+async function refreshInfo() {
+  if (!gatewayCode.value) return ElMessage.warning($t('gatewayManage.selectGatewayRequired'));
+  if (refreshingInfo.value) return;
+  const targetGateway = gatewayCode.value;
+  const previousReportedAt = infoReportedAt.value;
+  const requestId = `GWINFO-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  refreshingInfo.value = true;
+  try {
+    await queryGatewayInfo({ gatewayCode: targetGateway, deviceId: targetGateway, requestId });
+    ElMessage.info($t('gatewayManage.infoQuerySent'));
+    const result = await waitForInfoReport(targetGateway, previousReportedAt, requestId);
+    if (result === 'cancelled') return;
+    infoHistoryPage.value = 1;
+    await load();
+    if (result === 'updated') {
+      ElMessage.success($t('gatewayManage.infoQueryUpdated'));
+    } else if (result === 'failed') {
+      ElMessage.error($t('gatewayManage.infoQueryFailed'));
+    } else {
+      ElMessage.warning($t('gatewayManage.infoQueryTimeout'));
+    }
+  } catch (error) {
+    ElMessage.error((error as Error).message || $t('common.failed'));
+  } finally {
+    refreshingInfo.value = false;
+  }
 }
 
 function onInfoHistoryChange(page: number, size: number) {
@@ -228,7 +289,9 @@ onMounted(load);
           :page="infoHistoryPage"
           :size="infoHistorySize"
           :loading="infoHistoryLoading"
+          :refreshing="refreshingInfo"
           @change="onInfoHistoryChange"
+          @refresh="refreshInfo"
         />
       </section>
       <section class="panel quadrant sendlog-quadrant">

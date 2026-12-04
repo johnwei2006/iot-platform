@@ -177,6 +177,11 @@ export function listGatewayCommands(params: { gatewayCode?: string; serviceType?
   return request<GatewayCommandRecord[]>({ url: '/api/gateway-manage/commands', method: 'GET', params });
 }
 
+/** 0x05 网关信息查询：下发后由网关 0x06 上报回传最新信息。 */
+export function queryGatewayInfo(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/info/query', method: 'POST', data });
+}
+
 export function listGatewayNodes(gatewayCode: string) {
   return request<GatewayNodeItem[]>({
     url: '/api/gateway-manage/nodes',

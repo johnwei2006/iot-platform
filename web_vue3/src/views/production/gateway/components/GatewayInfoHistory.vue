@@ -12,10 +12,12 @@ const props = defineProps<{
   page: number;
   size: number;
   loading?: boolean;
+  refreshing?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'change', page: number, size: number): void;
+  (e: 'refresh'): void;
 }>();
 
 interface DetailField { key: string; labelKey: string }
@@ -97,7 +99,12 @@ function openDetail(row: GatewayInfoHistoryRecord) {
 
 <template>
   <div class="info-history">
-    <el-table :data="rows" size="small" stripe height="250" empty-text=" " v-loading="loading">
+    <div class="toolbar">
+      <el-button size="small" :loading="refreshing" @click="emit('refresh')">
+        {{ $t('gatewayManage.refresh') }}
+      </el-button>
+    </div>
+    <el-table :data="rows" size="small" stripe height="250" empty-text=" " v-loading="loading || refreshing">
       <el-table-column type="index" :index="indexMethod" width="52" />
       <el-table-column :label="$t('gatewayManage.reportTime')" width="160">
         <template #default="{ row }">{{ formatTime(row.reportedAt) }}</template>
@@ -147,6 +154,7 @@ function openDetail(row: GatewayInfoHistoryRecord) {
 
 <style scoped>
 .info-history { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.toolbar { display: flex; justify-content: flex-end; }
 .empty { padding: 30px; color: var(--el-text-color-secondary); text-align: center; }
 .pager { display: flex; justify-content: flex-end; }
 </style>

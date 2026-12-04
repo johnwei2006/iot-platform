@@ -108,9 +108,10 @@ public final class GatewayMockApplication {
                     client.getSentCount(), client.getReceiveCount());
         }, "gateway-mock-shutdown"));
 
-        log.info("gateway mock starting: {}:{} device={} heartbeat={}ms sensor={}ms auth={}",
-                config.getHost(), config.getPort(), config.getDeviceId(),
+        log.info("gateway mock starting: {}:{} device={} node={} heartbeat={}ms sensor={}ms device-status={}ms auth={}",
+                config.getHost(), config.getPort(), config.getDeviceId(), config.getNodeId(),
                 config.getHeartbeatIntervalMs(), config.getSensorIntervalMs(),
+                config.getDeviceStatusIntervalMs(),
                 config.getMasterToken() != null ? "master-token" : "pre-shared-key");
 
         while (running.get()) {
@@ -129,8 +130,10 @@ public final class GatewayMockApplication {
                     reporter.start();
                     reporter.sendTimeSyncRequest();
                     log.info("online, scheduled uplink: 0x01 heartbeat every {}ms, "
-                                    + "0x18 sensor every {}ms; other business periodic uplink disabled; pending={}",
-                            config.getHeartbeatIntervalMs(), config.getSensorIntervalMs(), resendQueue.size());
+                                    + "0x18 sensor every {}ms, 0x1A device status every {}ms; "
+                                    + "other business periodic uplink disabled; pending={}",
+                            config.getHeartbeatIntervalMs(), config.getSensorIntervalMs(),
+                            config.getDeviceStatusIntervalMs(), resendQueue.size());
                 } else if (linkBroken.getAndSet(false)) {
                     client.close();
                     stateMachine.transition(GatewayState.RECONNECTING);
