@@ -1,31 +1,21 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import GatewayConsole from './components/GatewayConsole.vue';
 import GatewayInfoPanel from './components/GatewayInfoPanel.vue';
 import GatewayInfoHistory from './components/GatewayInfoHistory.vue';
-import GatewayConfigForm from './components/GatewayConfigForm.vue';
-import GatewaySendLogTable from './components/GatewaySendLogTable.vue';
 import GatewayOnlineLogTable from './components/GatewayOnlineLogTable.vue';
 import {
-  GATEWAY_CONFIG_FIELDS,
-  configRadio,
   getGatewayInfo,
   listGatewayCommands,
-  listGatewayConfigs,
   listGatewayInfoHistory,
   listGatewayOnlineLog,
-  listGatewayReports,
   queryGatewayInfo,
-  rebootGateway,
   type GatewayCommandRecord,
-  type GatewayConfigPayload,
-  type GatewayConfigRecord,
   type GatewayInfoHistoryRecord,
   type GatewayInfoPayload,
   type GatewayOnlineLogRecord,
-  type GatewayReportRecord,
 } from '@/api/iot/gatewayManage';
 
 const { t: $t } = useI18n();
@@ -44,13 +34,8 @@ const onlineLogPage = ref(1);
 const onlineLogSize = ref(10);
 const onlineLogTotal = ref(0);
 const onlineLogLoading = ref(false);
-const configReports = ref<GatewayReportRecord[]>([]);
-const configRecords = ref<GatewayConfigRecord[]>([]);
-const commands = ref<GatewayCommandRecord[]>([]);
-const config = ref<GatewayConfigPayload>({});
 const info = ref<GatewayInfoPayload>({});
 const infoReportedAt = ref<string>();
-const sending = ref(false);
 const refreshingInfo = ref(false);
 
 async function loadGatewayInfo() {
@@ -98,49 +83,9 @@ async function loadOnlineLog() {
   }
 }
 
-async function loadConfig() {
-  try {
-    const [configRes, reportRes] = await Promise.all([
-      listGatewayConfigs({ gatewayCode: gatewayCode.value, limit: 100 }),
-      listGatewayReports({ gatewayCode: gatewayCode.value, serviceType: 8, limit: 20 }),
-    ]);
-    configRecords.value = configRes.data ?? [];
-    configReports.value = reportRes.data ?? [];
-  } catch (error) {
-    console.error('gateway config load failed', error);
-  }
-}
-
-/** 预填现有网关配置：历史/记录作底层，网关当前上报信息优先覆盖。 */
-function applyConfig() {
-  const pending = configRecords.value.find(
-    (record) => record.status === 'PENDING' || record.status === 'FAILED');
-  const success = configRecords.value.find((record) => record.status === 'SUCCESS');
-  const layers: unknown[] = [pending, success, configReports.value[0], info.value];
-  const merged: GatewayConfigPayload = {};
-  for (const source of layers) {
-    if (!source || typeof source !== 'object') continue;
-    for (const key of GATEWAY_CONFIG_FIELDS) {
-      const value = (source as Record<string, unknown>)[key];
-      if (value !== undefined && value !== null) Object.assign(merged, { [key]: value });
-    }
-  }
-  config.value = merged;
-}
-
-async function loadCommands() {
-  try {
-    const commandRes = await listGatewayCommands({ gatewayCode: gatewayCode.value, serviceType: 9, limit: 100 });
-    commands.value = commandRes.data ?? [];
-  } catch (error) {
-    console.error('gateway commands load failed', error);
-  }
-}
-
 async function load() {
   if (!gatewayCode.value) return;
-  await Promise.all([loadGatewayInfo(), loadInfoHistory(), loadOnlineLog(), loadConfig(), loadCommands()]);
-  applyConfig();
+  await Promise.all([loadGatewayInfo(), loadInfoHistory(), loadOnlineLog()]);
 }
 
 function delay(ms: number) {
@@ -162,7 +107,7 @@ async function waitForInfoReport(
       listGatewayCommands({ gatewayCode: targetGateway, serviceType: INFO_QUERY_SERVICE_TYPE, limit: 100 }),
     ]);
     const latestReportedAt = infoRes.data?.reportedAt;
-    const command = commandRes.data?.find((item) => item.requestId === requestId);
+    const command = commandRes.data?.find((item: GatewayCommandRecord) => item.requestId === requestId);
     if (latestReportedAt && latestReportedAt !== previousReportedAt) return 'updated';
     if (command?.status === 'SUCCESS') return 'updated';
     if (command?.status === 'FAILED' || command?.status === 'TIMEOUT') return 'failed';
@@ -210,47 +155,6 @@ function onOnlineLogChange(page: number, size: number) {
   void loadOnlineLog();
 }
 
-async function send() {
-  if (!gatewayCode.value) return ElMessage.warning($t('gatewayManage.selectGatewayRequired'));
-  try {
-    await ElMessageBox.confirm(
-      $t('gatewayManage.sendConfigConfirm'),
-      $t('gatewayManage.send'),
-      { type: 'warning' },
-    );
-  } catch (error) {
-    console.error('config send cancelled', error);
-    return;
-  }
-  sending.value = true;
-  try {
-    await configRadio({
-      gatewayCode: gatewayCode.value,
-      deviceId: gatewayCode.value,
-      requestId: `GWCFG-${Date.now()}`,
-      serviceDataDecoded: { ...config.value },
-    });
-    ElMessage.success($t('gatewayManage.sent'));
-    await load();
-  } catch (error) {
-    ElMessage.error((error as Error).message || $t('common.failed'));
-  } finally {
-    sending.value = false;
-  }
-}
-
-async function reboot() {
-  if (!gatewayCode.value) return ElMessage.warning($t('gatewayManage.selectGatewayRequired'));
-  try {
-    await ElMessageBox.confirm($t('gatewayManage.rebootConfirm'), $t('gatewayManage.reboot'), { type: 'warning' });
-  } catch (error) {
-    console.error('reboot cancelled', error);
-    return;
-  }
-  await rebootGateway({ gatewayCode: gatewayCode.value, deviceId: gatewayCode.value, appType: 1 });
-  ElMessage.success($t('gatewayManage.rebooted'));
-}
-
 watch(gatewayCode, () => {
   infoHistoryPage.value = 1;
   onlineLogPage.value = 1;
@@ -260,10 +164,6 @@ watch(gatewayCode, () => {
   infoHistoryTotal.value = 0;
   onlineLog.value = [];
   onlineLogTotal.value = 0;
-  configRecords.value = [];
-  configReports.value = [];
-  commands.value = [];
-  config.value = {};
   void load();
 });
 onMounted(load);
@@ -272,16 +172,12 @@ onMounted(load);
 <template>
   <GatewayConsole v-model:gateway-code="gatewayCode" :title="$t('gatewayManage.infoConfigTitle')"
     :description="$t('gatewayManage.infoConfigDesc')">
-    <div class="quad-grid">
-      <section class="panel quadrant info-quadrant">
+    <div class="info-grid">
+      <section class="panel info-panel">
         <h3 class="panel-title">{{ $t('gatewayManage.gatewayInfo') }}</h3>
         <GatewayInfoPanel :info="info" :reported-at="infoReportedAt" />
       </section>
-      <section class="panel quadrant config-quadrant">
-        <h3 class="panel-title">{{ $t('gatewayManage.config') }}</h3>
-        <GatewayConfigForm v-model="config" :sending="sending" @send="send" @reboot="reboot" />
-      </section>
-      <section class="panel quadrant history-quadrant">
+      <section class="panel history-panel">
         <h3 class="panel-title">{{ $t('gatewayManage.infoHistory') }}</h3>
         <GatewayInfoHistory
           :records="infoHistory"
@@ -294,11 +190,7 @@ onMounted(load);
           @refresh="refreshInfo"
         />
       </section>
-      <section class="panel quadrant sendlog-quadrant">
-        <h3 class="panel-title">{{ $t('gatewayManage.sendRecord') }}</h3>
-        <GatewaySendLogTable :commands="commands" />
-      </section>
-      <section class="panel quadrant onlinelog-quadrant">
+      <section class="panel onlinelog-panel">
         <h3 class="panel-title">{{ $t('gatewayManage.onlineLog') }}</h3>
         <GatewayOnlineLogTable
           :records="onlineLog"
@@ -314,20 +206,18 @@ onMounted(load);
 </template>
 
 <style scoped>
-.quad-grid {
+.info-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  grid-template-areas: 'info config' 'history sendlog' 'onlinelog onlinelog';
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: 'info info' 'history onlinelog';
   gap: 16px;
   align-items: stretch;
 }
-.info-quadrant { grid-area: info; }
-.config-quadrant { grid-area: config; }
-.history-quadrant { grid-area: history; }
-.sendlog-quadrant { grid-area: sendlog; }
-.onlinelog-quadrant { grid-area: onlinelog; }
-.quadrant { min-width: 0; min-height: 0; }
+.info-panel { grid-area: info; }
+.history-panel { grid-area: history; }
+.onlinelog-panel { grid-area: onlinelog; }
+.panel { min-width: 0; min-height: 0; }
 @media (max-width: 1100px) {
-  .quad-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'info' 'config' 'history' 'sendlog' 'onlinelog'; }
+  .info-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'info' 'history' 'onlinelog'; }
 }
 </style>

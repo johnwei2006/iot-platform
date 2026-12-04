@@ -361,7 +361,8 @@ public class DataInitializer implements ApplicationRunner {
         Menu gwDir = menuRepository.findByPath("/production/gateway-manage").orElseGet(() ->
                 menu("网关管理", Menu.TYPE_DIR, dir.get().getId(), "/production/gateway-manage", null, null, "25"));
         ensureGatewayMenu(gwDir, "生产网关", "/production/gateways", "production/gateway/gateways", "production:gateway:page", "10");
-        ensureGatewayMenu(gwDir, "网关信息及配置", "/production/gateway/info-config", "production/gateway/info-config", "gateway:info:page", "20");
+        ensureGatewayMenu(gwDir, "网关信息", "/production/gateway/info-config", "production/gateway/info-config", "gateway:info:page", "20");
+        ensureGatewayMenu(gwDir, "网关配置", "/production/gateway/config", "production/gateway/config", "gateway:config:page", "25");
         ensureGatewayMenu(gwDir, "网关节点", "/production/gateway/nodes", "production/gateway/nodes", "gateway:node:page", "30");
         ensureGatewayMenu(gwDir, "网关任务", "/production/gateway/tasks", "production/gateway/tasks", "gateway:task:page", "60");
         log.info("Bootstrap gateway management menus ensured");
@@ -372,9 +373,16 @@ public class DataInitializer implements ApplicationRunner {
         Menu node;
         if (existing.isPresent()) {
             node = existing.get();
+            boolean dirty = false;
             if (!parent.getId().equals(node.getParentId())) {
                 node.setParentId(parent.getId());
+                dirty = true;
+            }
+            if (!name.equals(node.getName())) {
                 node.setName(name);
+                dirty = true;
+            }
+            if (dirty) {
                 menuRepository.save(node);
             }
         } else {

@@ -3,10 +3,11 @@ import { computed, type WritableComputedRef } from 'vue';
 import type { GatewayConfigPayload } from '@/api/iot/gatewayManage';
 
 const model = defineModel<GatewayConfigPayload>({ default: () => ({}) });
-defineProps<{ sending?: boolean }>();
+defineProps<{ sending?: boolean; refreshing?: boolean }>();
 const emit = defineEmits<{
   send: [];
   reboot: [];
+  refresh: [];
 }>();
 
 type ConfigForm = Required<GatewayConfigPayload>;
@@ -39,22 +40,22 @@ const loraFreqGroup = field('loraFreqGroup');
     <el-alert :title="$t('gatewayManage.loraTimeNote')" type="info" :closable="false" show-icon />
     <el-form label-width="140px" class="form">
       <el-form-item :label="$t('gatewayManage.configFields.configVersion')">
-        <el-input-number v-model="configVersion" :min="0" :max="255" controls-position="right" />
+        <el-input-number v-model="configVersion" :min="0" :max="255" controls-position="right" disabled />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.gatewayId')">
-        <el-input v-model="gatewayId" maxlength="11" show-word-limit />
+        <el-input v-model="gatewayId" maxlength="11" show-word-limit disabled />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.projectId')">
         <el-input v-model="projectId" maxlength="11" show-word-limit />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.systemServerUrl')">
-        <el-input v-model="systemServerUrl" maxlength="40" />
+        <el-input v-model="systemServerUrl" maxlength="40" disabled />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.systemServerPort')">
-        <el-input-number v-model="systemServerPort" :min="1" :max="65535" controls-position="right" />
+        <el-input-number v-model="systemServerPort" :min="1" :max="65535" controls-position="right" disabled />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.businessServerUrl')">
-        <el-input v-model="businessServerUrl" maxlength="30" />
+        <el-input v-model="businessServerUrl" maxlength="30" disabled />
       </el-form-item>
       <el-form-item :label="$t('gatewayManage.configFields.heartbeatInterval')">
         <el-input-number v-model="heartbeatInterval" :min="1" :max="65535" controls-position="right" />
@@ -67,6 +68,7 @@ const loraFreqGroup = field('loraFreqGroup');
       </el-form-item>
     </el-form>
     <div class="actions">
+      <el-button :loading="refreshing" :disabled="sending" @click="emit('refresh')">{{ $t('gatewayManage.refreshConfig') }}</el-button>
       <el-button type="primary" :loading="sending" @click="emit('send')">{{ $t('gatewayManage.send') }}</el-button>
       <el-button type="danger" plain :disabled="sending" @click="emit('reboot')">{{ $t('gatewayManage.reboot') }}</el-button>
     </div>

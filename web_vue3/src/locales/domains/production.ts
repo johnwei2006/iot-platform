@@ -95,6 +95,7 @@ export default {
       nodeConfig: {
         searchNodeType: '节点类型',
         searchNodeCode: '节点编码',
+        searchGateway: '归属网关',
         searchName: '名称',
         nodeList: '节点列表',
         sensorConfigList: '传感器配置',
@@ -208,6 +209,7 @@ export default {
       nodeConfig: {
         searchNodeType: 'Node Type',
         searchNodeCode: 'Node Code',
+        searchGateway: 'Gateway',
         searchName: 'Name',
         nodeList: 'Node List',
         sensorConfigList: 'Sensor Configuration',

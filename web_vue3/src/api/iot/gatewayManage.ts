@@ -135,6 +135,7 @@ export interface GatewayTaskEntity {
 
 /** 网关节点行：附传感器/设备数量统计（joinTime 即节点创建时间） */
 export interface GatewayNodeItem {
+  id: string;
   nodeCode: string;
   nodeName?: string;
   nodeType?: number;
@@ -180,6 +181,26 @@ export function listGatewayCommands(params: { gatewayCode?: string; serviceType?
 /** 0x05 网关信息查询：下发后由网关 0x06 上报回传最新信息。 */
 export function queryGatewayInfo(data: Record<string, unknown>) {
   return request<GatewayCommandRecord>({ url: '/api/gateway-config/info/query', method: 'POST', data });
+}
+
+/** 0x07 网关配置查询：下发后由网关 0x08 上报回传当前配置。 */
+export function queryGatewayConfig(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/query', method: 'POST', data });
+}
+
+/** 0x0B 节点配置查询：下发后由网关 0x0C 上报回传节点配置。 */
+export function queryGatewayNodeConfig(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/node/query', method: 'POST', data });
+}
+
+/** 0x0F 传感器配置查询（携带 nodeId）：网关 0x10 上报回传传感器配置。 */
+export function querySensorConfig(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/sensor/query', method: 'POST', data });
+}
+
+/** 0x13 控制设备配置查询（携带 nodeId）：网关 0x14 上报回传设备配置。 */
+export function queryDeviceConfig(data: Record<string, unknown>) {
+  return request<GatewayCommandRecord>({ url: '/api/gateway-config/device/query', method: 'POST', data });
 }
 
 export function listGatewayNodes(gatewayCode: string) {

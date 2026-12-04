@@ -40,6 +40,7 @@ public class GatewayNodeService {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Node node : nodes) {
             Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", node.getId());
             item.put("nodeCode", node.getNodeCode());
             item.put("nodeName", node.getNodeName());
             item.put("nodeType", node.getNodeType());
