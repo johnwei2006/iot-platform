@@ -27,9 +27,9 @@ public class GatewayCommandLogRepositoryImpl implements GatewayCommandLogReposit
     }
 
     @Override
-    public GatewayCommandLog findByMessageId(int messageId) {
+    public GatewayCommandLog findByEventId(int eventId) {
         return mapper.selectOne(Wrappers.<GatewayCommandLog>lambdaQuery()
-                .eq(GatewayCommandLog::getMessageId, messageId)
+                .eq(GatewayCommandLog::getEventId, eventId)
                 .orderByDesc(GatewayCommandLog::getCreatedAt)
                 .last("LIMIT 1"));
     }

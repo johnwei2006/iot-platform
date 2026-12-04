@@ -11,6 +11,8 @@ import com.proxy.persistence.model.UplinkMessage;
 public interface UplinkMessageService {
 	UplinkMessage getUplinkMessageById(String identifier, long messageId);
 
+	UplinkMessage getUplinkMessageByEventId(String deviceId, long eventId);
+
 	int saveUplinkMessage(UplinkMessage uplink);
 
 	int deleteUplinkMessageStatus(String identifier, long messageId);

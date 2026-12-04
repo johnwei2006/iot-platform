@@ -21,7 +21,7 @@ public class DownlinkMessage {
     private int serviceDataEncoding;
     private int serviceDataProtocolVersion;
     private int serviceEncryption;
-    /** 平台生成的 TCP 链路关联 ID；ProxyTcp 优先用它作为帧 messageId。 */
+    /** 传输层 ID 由 ProxyTcp 创建；平台下发时保持 0。 */
     private int messageId;
     /** Web/调用方幂等键，同时作为端到端关联 ID透传到 MQ。 */
     private String requestId;
@@ -31,7 +31,8 @@ public class DownlinkMessage {
     private String gatewayCode;
     /** 操作人，写入命令日志。 */
     private String createdBy;
-    private long eventId;
+    /** 平台生成的业务事件 ID；网关响应会回显，用于命令反馈关联。 */
+    private int eventId;
     /** 设备事件创建时间（保留原始 JSON 节点，发布时原样透传）。 */
     private JsonNode eventCreationTime;
     /** 结构化业务字段；存在时内置编解码服务会优先用它编码二进制 serviceData */
@@ -116,11 +117,11 @@ public class DownlinkMessage {
     public String getCreatedBy() { return createdBy; }
     public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
 
-    public long getEventId() {
+    public int getEventId() {
         return eventId;
     }
 
-    public void setEventId(long eventId) {
+    public void setEventId(int eventId) {
         this.eventId = eventId;
     }
 

@@ -2,6 +2,7 @@ package com.iot.gatewaymock.net;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -23,8 +24,8 @@ public class DownlinkReceiverTest {
         FakeConnection connection = new FakeConnection();
         DownlinkReceiver receiver = receiver(connection);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101,
-                codec.encode(101, codec.sample(101)), 7, 9, TOKEN);
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99,
+                codec.encode(99, codec.sample(99)), 7, 9, TOKEN);
 
         receiver.accept(GatewayFrameCodec.decodePayload(payload, codec));
 
@@ -32,7 +33,9 @@ public class DownlinkReceiverTest {
         TransportMessage ack = GatewayFrameCodec.decodePayload(connection.sent.get(0), codec);
         assertEquals(0, ack.getServiceType());
         assertEquals(0, ack.getServiceData().length);
+        assertEquals(7, ack.getEventId());
         assertEquals(9, ack.getMessageId());
+        assertNotEquals(ack.getMessageId(), ack.getEventId());
         assertArrayEquals(TOKEN, ack.getToken());
     }
 
@@ -69,12 +72,32 @@ public class DownlinkReceiverTest {
     }
 
     @Test
+    public void sameEventIdWithDifferentMessageIdIsProcessedOnceButStillAcked() throws Exception {
+        FakeConnection connection = new FakeConnection();
+        DownlinkReceiver receiver = receiver(connection);
+        ProtocolCodec codec = new ProtocolCodec();
+        byte[] first = GatewayFrameCodec.buildPayload("30261203001", 99,
+                codec.encode(99, codec.sample(99)), 7, 9, TOKEN);
+        byte[] retry = GatewayFrameCodec.buildPayload("30261203001", 99,
+                codec.encode(99, codec.sample(99)), 7, 10, TOKEN);
+
+        receiver.accept(GatewayFrameCodec.decodePayload(first, codec));
+        receiver.accept(GatewayFrameCodec.decodePayload(retry, codec));
+
+        assertEquals(1, receiver.getProcessedBusinessCount());
+        assertEquals(2, connection.sent.size(), "transmission retry must still be ACKed");
+        TransportMessage ack = GatewayFrameCodec.decodePayload(connection.sent.get(1), codec);
+        assertEquals(7, ack.getEventId());
+        assertEquals(10, ack.getMessageId());
+    }
+
+    @Test
     public void duplicateDownlinkIsStillAcknowledged() throws Exception {
         FakeConnection connection = new FakeConnection();
         DownlinkReceiver receiver = receiver(connection);
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101,
-                codec.encode(101, codec.sample(101)), 7, 9, TOKEN);
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99,
+                codec.encode(99, codec.sample(99)), 7, 9, TOKEN);
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
 
         receiver.accept(message);

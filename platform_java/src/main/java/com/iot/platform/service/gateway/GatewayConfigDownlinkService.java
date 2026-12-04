@@ -14,17 +14,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 /** 网关命令下发统一入口：幂等、命令日志、配置快照与协议注册表派发。 */
 @Service
 public class GatewayConfigDownlinkService {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayConfigDownlinkService.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final GatewayCommandLogRepository commandLogRepository;
     private final ProtocolDownlinkServiceRegistry protocolRegistry;
@@ -77,7 +78,7 @@ public class GatewayConfigDownlinkService {
         record.setServiceType(serviceType);
         record.setCommandType(commandType);
         record.setRequestId(requestId);
-        record.setMessageId(nextMessageId());
+        record.setEventId(nextEventId());
         record.setPayload(json);
         record.setStatus(GatewayCommandLog.PENDING);
         record.setCreatedBy(createdBy);
@@ -88,7 +89,7 @@ public class GatewayConfigDownlinkService {
         message.setDeviceId(deviceId != null && !deviceId.isEmpty() ? deviceId : gatewayCode);
         message.setServiceType(serviceType);
         message.setServiceDataDecoded(mapper.valueToTree(decoded));
-        message.setMessageId(record.getMessageId());
+        message.setEventId(record.getEventId());
         message.setRequestId(requestId);
         message.setCommandType(commandType);
         message.setGatewayCode(gatewayCode);
@@ -104,8 +105,8 @@ public class GatewayConfigDownlinkService {
             if (radioConfig) {
                 configService.markSent(gatewayCode);
             }
-            log.info("gateway command downlink sent: gateway={} serviceType={} command={} requestId={} messageId={}",
-                    gatewayCode, serviceType, commandType, requestId, record.getMessageId());
+            log.info("gateway command downlink sent: gateway={} serviceType={} command={} requestId={} eventId={}",
+                    gatewayCode, serviceType, commandType, requestId, record.getEventId());
             return record;
         } catch (RuntimeException e) {
             record.setStatus(GatewayCommandLog.FAILED);
@@ -115,20 +116,20 @@ public class GatewayConfigDownlinkService {
             if (radioConfig) {
                 configService.markFailed(gatewayCode);
             }
-            log.error("gateway command downlink failed: gateway={} serviceType={} command={} requestId={} messageId={}",
-                    gatewayCode, serviceType, commandType, requestId, record.getMessageId(), e);
+            log.error("gateway command downlink failed: gateway={} serviceType={} command={} requestId={} eventId={}",
+                    gatewayCode, serviceType, commandType, requestId, record.getEventId(), e);
             throw e;
         }
     }
 
-    private int nextMessageId() {
+    private int nextEventId() {
         for (int i = 0; i < 10; i++) {
-            int candidate = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
-            if (commandLogRepository.findByMessageId(candidate) == null) {
+            int candidate = RANDOM.nextInt(Integer.MAX_VALUE - 1) + 1;
+            if (commandLogRepository.findByEventId(candidate) == null) {
                 return candidate;
             }
         }
-        throw new IllegalStateException("无法生成唯一 messageId");
+        throw new IllegalStateException("无法生成唯一 eventId");
     }
 
     private static String reasonOf(Throwable e) {

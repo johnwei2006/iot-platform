@@ -63,7 +63,7 @@ public class ScheduledDownlinkSender
 				DownlinkTransportMessage transportMessage = new DownlinkTransportMessage();
 				transportMessage.setEventId(message.getEventId());
 		
-				transportMessage.setMessageId(snowFlake.nextRandId(4));
+				transportMessage.setMessageId(snowFlake.nextMessageId());
 				transportMessage.setMessageCreationTime(new Date());
 				transportMessage.setServiceData(message.getServiceData());
 				transportMessage.setServiceDataEncoding(message.getServiceDataEncoding());

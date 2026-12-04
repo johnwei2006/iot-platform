@@ -21,6 +21,11 @@ public class UplinkMessageServiceMongo implements UplinkMessageService {
 		UplinkMessage msg =  uplinkMessageStatusRespository.queryUplinkMessage(identifier, messageId);
 		return msg == null ? null : msg.toUplinkMessage();
 	}
+
+	public com.proxy.persistence.model.UplinkMessage getUplinkMessageByEventId(String deviceId, long eventId){
+		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessageByEventId(deviceId, eventId);
+		return msg == null ? null : msg.toUplinkMessage();
+	}
 	
 	@Transactional
 	public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink){

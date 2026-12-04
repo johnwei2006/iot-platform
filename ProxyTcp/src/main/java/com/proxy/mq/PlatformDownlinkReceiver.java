@@ -16,6 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.ServiceRequest;
 import com.proxy.transport.TransportDownlinkProcessor;
@@ -60,6 +63,48 @@ public class PlatformDownlinkReceiver {
             logger.warn("Empty downlink payload, ignore");
             return;
         }
+
+        // eventId / messageId are 4-byte signed ints on the TCP wire. Validate the
+        // platform-supplied eventId as a long BEFORE Gson maps it into the int field,
+        // otherwise a 64-bit value only produces an opaque "JSON parse error".
+        JsonObject rootObject;
+        try {
+            JsonElement root = new JsonParser().parse(json);
+            if (root == null || !root.isJsonObject()) {
+                logger.error("Downlink JSON parse error: payload is not a JSON object");
+                return;
+            }
+            rootObject = root.getAsJsonObject();
+        } catch (Exception e) {
+            logger.error("Downlink JSON parse error: " + e.getMessage());
+            return;
+        }
+
+        String deviceIdForLog = null;
+        JsonElement deviceIdElement = rootObject.get("deviceId");
+        if (deviceIdElement != null && !deviceIdElement.isJsonNull() && deviceIdElement.isJsonPrimitive()) {
+            deviceIdForLog = deviceIdElement.getAsString();
+        }
+
+        JsonElement eventIdElement = rootObject.get("eventId");
+        if (eventIdElement == null || eventIdElement.isJsonNull()) {
+            logger.error("Downlink invalid eventId (missing or null), deviceId=" + deviceIdForLog + ", ignore");
+            return;
+        }
+        long eventId;
+        try {
+            eventId = eventIdElement.getAsLong();
+        } catch (Exception e) {
+            logger.error("Downlink invalid eventId (not a number): actual=" + eventIdElement
+                    + ", deviceId=" + deviceIdForLog + ", ignore");
+            return;
+        }
+        if (eventId < 1 || eventId > Integer.MAX_VALUE) {
+            logger.error("Downlink eventId out of 4-byte int range [1, " + Integer.MAX_VALUE
+                    + "]: actual=" + eventId + ", deviceId=" + deviceIdForLog + ", ignore");
+            return;
+        }
+
         ServiceRequest req;
         try {
             req = gson.fromJson(json, ServiceRequest.class);
@@ -76,8 +121,7 @@ public class PlatformDownlinkReceiver {
             transportMessage.setEventId(req.getEventId());
 
             ShowFlakeIdGanerator snowFlake = new ShowFlakeIdGanerator(2, 3);
-            int messageId = req.getMessageId() > 0 ? req.getMessageId() : snowFlake.nextRandId(4);
-            transportMessage.setMessageId(messageId);
+            transportMessage.setMessageId(snowFlake.nextMessageId());
             transportMessage.setMessageCreationTime(new Date());
             transportMessage.setServiceData(req.getServiceData());
             transportMessage.setServiceDataEncoding(req.getServiceDataEncoding());

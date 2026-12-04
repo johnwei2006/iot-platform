@@ -18,6 +18,9 @@ public interface UplinkMessageRespository extends CrudRepository<UplinkMessage,L
 
 	@Query(value = "select v from UplinkMessage v where v.messageId = :messageId and v.deviceId = :deviceId")
 	UplinkMessage queryUplinkMessage(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+
+	@Query(value = "select v from UplinkMessage v where v.eventId = :eventId and v.deviceId = :deviceId")
+	UplinkMessage queryUplinkMessageByEventId(@Param("deviceId") String deviceId, @Param("eventId") long eventId);
 	
 	@Query(value = "select v from UplinkMessage v")
 	List<UplinkMessage> queryAllUplinkMessages();

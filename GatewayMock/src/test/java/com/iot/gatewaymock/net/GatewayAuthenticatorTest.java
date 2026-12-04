@@ -2,6 +2,7 @@ package com.iot.gatewaymock.net;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,13 +49,14 @@ public class GatewayAuthenticatorTest {
             try {
                 TransportMessage request = GatewayFrameCodec.decodePayload(payload, codec);
                 assertEquals(GatewayAuthenticator.AUTH_REQUEST, request.getServiceType());
+                assertNotEquals(request.getMessageId(), request.getEventId());
                 byte[] data = new byte[11];
                 data[0] = GatewayAuthenticator.SUCCESS;
                 System.arraycopy(TOKEN, 0, data, 1, TOKEN.length);
                 byte[] response = GatewayFrameCodec.buildPayload(config.getDeviceId(),
                         GatewayAuthenticator.AUTH_RESPONSE, data,
                         ProtocolCodec.ENCODING_BINARY,
-                        request.getMessageId(), request.getMessageId(), new byte[10]);
+                        request.getEventId(), request.getMessageId(), new byte[10]);
                 connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -77,7 +79,7 @@ public class GatewayAuthenticatorTest {
                         GatewayAuthenticator.AUTH_RESPONSE,
                         new byte[] { GatewayAuthenticator.INVALID_SECRET },
                         ProtocolCodec.ENCODING_BINARY,
-                        request.getMessageId(), request.getMessageId(), new byte[10]);
+                        request.getEventId(), request.getMessageId(), new byte[10]);
                 connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -88,6 +90,34 @@ public class GatewayAuthenticatorTest {
                 GatewayAuthenticator.AuthException.class,
                 () -> new GatewayAuthenticator(config).authenticate(connection));
         assertEquals(GatewayAuthenticator.INVALID_SECRET, error.getCode());
+    }
+
+    @Test
+    public void authResponseWithMismatchedEventIdIsIgnored() throws Exception {
+        GatewayConfig config = authConfig();
+        config.setAuthTimeoutMs(80);
+        FakeConnection connection = new FakeConnection();
+        ProtocolCodec codec = new ProtocolCodec();
+        connection.sendHook = payload -> {
+            try {
+                TransportMessage request = GatewayFrameCodec.decodePayload(payload, codec);
+                byte[] data = new byte[11];
+                data[0] = GatewayAuthenticator.SUCCESS;
+                System.arraycopy(TOKEN, 0, data, 1, TOKEN.length);
+                byte[] response = GatewayFrameCodec.buildPayload(config.getDeviceId(),
+                        GatewayAuthenticator.AUTH_RESPONSE, data,
+                        ProtocolCodec.ENCODING_BINARY,
+                        request.getEventId() + 1, request.getMessageId(), new byte[10]);
+                connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        GatewayAuthenticator.AuthException error = assertThrows(
+                GatewayAuthenticator.AuthException.class,
+                () -> new GatewayAuthenticator(config).authenticate(connection));
+        assertEquals(GatewayAuthenticator.ERROR, error.getCode());
     }
 
     private static GatewayConfig authConfig() {

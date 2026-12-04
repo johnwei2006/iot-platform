@@ -23,7 +23,7 @@ public class TaskConfigReportProtocolService extends AbstractUplinkProtocolServi
     public ProcessResult process(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         feedbackService.markCommandFeedback(message == null ? null : message.getDeviceId(),
-                serviceType().getCode(), decoded);
+                serviceType().getCode(), decoded, message == null ? 0 : message.getEventId());
         return ProcessResult.success(1, 0);
     }
 }

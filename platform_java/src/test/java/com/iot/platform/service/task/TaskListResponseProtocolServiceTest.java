@@ -37,6 +37,7 @@ public class TaskListResponseProtocolServiceTest {
         UplinkMessage message = new UplinkMessage();
         message.setDeviceId("GW1");
         message.setServiceType(38);
+        message.setEventId(2601);
         JsonNode decoded = new ObjectMapper().readTree(
                 "{\"taskCount\":1,\"tasks\":[{\"taskId\":1,\"result\":1,\"message\":\"bad task\"}]}");
         message.setServiceDataDecoded(decoded);
@@ -48,5 +49,6 @@ public class TaskListResponseProtocolServiceTest {
         assertEquals("FAILED", captor.getValue().getDeployStatus());
         assertEquals("bad task", captor.getValue().getFeedbackMsg());
         verify(feedback).recordSnapshot(eq("GW1"), eq(38), eq("TASK"), eq(decoded), any(Date.class));
+        verify(feedback).markCommandFeedback(eq("GW1"), eq(38), eq(decoded), eq(2601));
     }
 }

@@ -49,7 +49,8 @@ public class GatewayInfoReportProtocolService extends AbstractUplinkProtocolServ
         } else {
             skipped = 1;
         }
-        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded);
+        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
+                message == null ? 0 : message.getEventId());
         return ProcessResult.success(processed, skipped);
     }
 }

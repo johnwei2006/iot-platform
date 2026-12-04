@@ -60,9 +60,10 @@ public class GatewayConfigDownlinkServiceTest {
         assertEquals("RADIO", sent.getCommandType());
         assertEquals("GW1", sent.getGatewayCode());
         assertEquals("tester", sent.getCreatedBy());
-        assertNotNull(log.getMessageId());
-        assertTrue(log.getMessageId() > 0);
-        assertEquals(log.getMessageId(), sent.getMessageId());
+        assertNotNull(log.getEventId());
+        assertTrue(log.getEventId() > 0);
+        assertEquals(log.getEventId(), sent.getEventId());
+        assertEquals(0, sent.getMessageId(), "messageId 应由 ProxyTcp 生成");
         assertEquals(GatewayCommandLog.PENDING, log.getStatus());
         assertNotNull(log.getSentAt());
         assertSame(log, repository.byRequest.get("req-1"));
@@ -129,7 +130,7 @@ public class GatewayConfigDownlinkServiceTest {
     }
 
     @Test
-    public void feedbackMatchesCommandByMessageId() {
+    public void feedbackMatchesCommandByEventId() {
         CapturingHandler handler = new CapturingHandler();
         MemoryLogRepository repository = new MemoryLogRepository();
         GatewayConfigService configService = mock(GatewayConfigService.class);
@@ -141,11 +142,58 @@ public class GatewayConfigDownlinkServiceTest {
         GatewayUplinkFeedbackService feedback = new GatewayUplinkFeedbackService(
                 mock(GatewayConfigSnapshotRepository.class), repository, configService);
 
-        feedback.markCommandFeedback("GW1", 10, decoded, log.getMessageId());
+        feedback.markCommandFeedback("GW1", 10, decoded, log.getEventId());
 
         assertEquals(GatewayCommandLog.SUCCESS, log.getStatus());
         assertEquals("SUCCESS", log.getResult());
         assertNotNull(log.getFinishedAt());
+    }
+
+    @Test
+    public void eventIdsStayInPositiveIntRange() {
+        CapturingHandler handler = new CapturingHandler();
+        MemoryLogRepository repository = new MemoryLogRepository();
+        GatewayConfigService configService = mock(GatewayConfigService.class);
+        GatewayConfigDownlinkService service = new GatewayConfigDownlinkService(repository,
+                registryFor(GatewayProtocolConstants.GATEWAY_CONFIG, handler), configService);
+
+        for (int i = 0; i < 50; i++) {
+            GatewayCommandLog log = service.send("GW1", "GW1", GatewayProtocolConstants.GATEWAY_CONFIG,
+                    "RADIO", Map.of("loraFreqGroup", 2), "range-" + i, "tester");
+            assertTrue(log.getEventId() > 0 && log.getEventId() <= Integer.MAX_VALUE);
+        }
+    }
+
+    @Test
+    public void repeatedFeedbackWithEventIdDoesNotCloseAnotherPendingCommand() throws Exception {
+        CapturingHandler handler = new CapturingHandler();
+        MemoryLogRepository repository = new MemoryLogRepository();
+        GatewayConfigService configService = mock(GatewayConfigService.class);
+        GatewayConfigDownlinkService downlink = new GatewayConfigDownlinkService(repository,
+                registryFor(GatewayProtocolConstants.GATEWAY_CONFIG, handler), configService);
+        GatewayCommandLog target = downlink.send("GW1", "GW1", GatewayProtocolConstants.GATEWAY_CONFIG,
+                "RADIO", Map.of("loraFreqGroup", 2), "req-target", "tester");
+        GatewayCommandLog other = downlink.send("GW1", "GW1", GatewayProtocolConstants.GATEWAY_CONFIG,
+                "RADIO", Map.of("loraFreqGroup", 3), "req-other", "tester");
+        JsonNode decoded = new ObjectMapper().createObjectNode()
+                .put("result", "SUCCESS")
+                .put("requestId", "req-other");
+        GatewayUplinkFeedbackService feedback = new GatewayUplinkFeedbackService(
+                mock(GatewayConfigSnapshotRepository.class), repository, configService);
+
+        feedback.markCommandFeedback("GW1", 10, decoded, target.getEventId());
+
+        assertEquals(GatewayCommandLog.SUCCESS, target.getStatus());
+        assertEquals(GatewayCommandLog.PENDING, other.getStatus());
+
+        feedback.markCommandFeedback("GW1", 10, decoded, target.getEventId());
+        assertEquals(GatewayCommandLog.PENDING, other.getStatus(),
+                "终态重传不得按 serviceType-1 兜底关闭其它命令");
+
+        feedback.markCommandFeedback("GW1", 10,
+                new ObjectMapper().createObjectNode().put("result", "SUCCESS"), 0);
+        assertEquals(GatewayCommandLog.PENDING, other.getStatus(),
+                "无 eventId 的反馈不得按 serviceType-1 兜底关闭其它命令");
     }
 
     private static ProtocolDownlinkServiceRegistry registryFor(int serviceType, DownlinkHandler handler) {
@@ -183,7 +231,7 @@ public class GatewayConfigDownlinkServiceTest {
     private static class MemoryLogRepository implements GatewayCommandLogRepository {
         private final Map<String, GatewayCommandLog> byId = new LinkedHashMap<>();
         private final Map<String, GatewayCommandLog> byRequest = new LinkedHashMap<>();
-        private final Map<Integer, GatewayCommandLog> byMessage = new LinkedHashMap<>();
+        private final Map<Integer, GatewayCommandLog> byEvent = new LinkedHashMap<>();
 
         @Override
         public List<GatewayCommandLog> findAll(Wrapper<GatewayCommandLog> wrapper) {
@@ -194,13 +242,13 @@ public class GatewayConfigDownlinkServiceTest {
         public GatewayCommandLog findByRequestId(String requestId) { return byRequest.get(requestId); }
 
         @Override
-        public GatewayCommandLog findByMessageId(int messageId) { return byMessage.get(messageId); }
+        public GatewayCommandLog findByEventId(int eventId) { return byEvent.get(eventId); }
 
         @Override
         public GatewayCommandLog save(GatewayCommandLog log) {
             byId.put(log.getId(), log);
             if (log.getRequestId() != null) byRequest.put(log.getRequestId(), log);
-            if (log.getMessageId() != null) byMessage.put(log.getMessageId(), log);
+            if (log.getEventId() != null) byEvent.put(log.getEventId(), log);
             return log;
         }
     }

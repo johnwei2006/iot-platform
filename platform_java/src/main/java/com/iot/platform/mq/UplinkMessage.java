@@ -17,9 +17,9 @@ public class UplinkMessage {
     private int serviceDataProtocolVersion;
     private int serviceDataEncoding;
     private int serviceEncryption;
-    /** ProxyTcp 透传的链路 messageId，用于与下行命令日志关联。 */
+    /** 仅用于链路追踪/排障，不参与业务匹配与幂等 */
     private int messageId;
-    private long eventId;
+    private int eventId;
     /** 设备事件创建时间（保留原始 JSON 节点，ProxyTcp 侧序列化格式不固定）。 */
     private JsonNode eventCreationTime;
     /** 业务数据：原始字节的 base64 字符串 */
@@ -92,11 +92,11 @@ public class UplinkMessage {
     public int getMessageId() { return messageId; }
     public void setMessageId(int messageId) { this.messageId = messageId; }
 
-    public long getEventId() {
+    public int getEventId() {
         return eventId;
     }
 
-    public void setEventId(long eventId) {
+    public void setEventId(int eventId) {
         this.eventId = eventId;
     }
 

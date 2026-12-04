@@ -1,6 +1,7 @@
 package com.iot.gatewaymock.uplink;
 
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -28,6 +29,9 @@ public final class PeriodicUplinkReporter {
     private static final List<Integer> SCHEDULED_SERVICE_TYPES = Collections.unmodifiableList(
             Arrays.asList(HEARTBEAT_SERVICE_TYPE, SENSOR_DATA_SERVICE_TYPE));
     private static final long TICK_MS = 1_000L;
+    private static final int ID_MIN = 1;
+    private static final int ID_STEP_MAX = 4_096;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final GatewayConfig config;
     private final ProtocolCodec codec;
@@ -36,8 +40,8 @@ public final class PeriodicUplinkReporter {
     private final UplinkResendQueue resendQueue;
     private final BooleanSupplier canSend;
 
-    private final AtomicInteger messageSequence = new AtomicInteger(1_000);
-    private final AtomicInteger eventSequence = new AtomicInteger(2_000);
+    private final AtomicInteger messageSequence = new AtomicInteger(randomId());
+    private final AtomicInteger eventSequence = new AtomicInteger(randomId());
     private final AtomicInteger cycle = new AtomicInteger();
     private final AtomicInteger heartbeatCount = new AtomicInteger();
     private final AtomicInteger sensorCount = new AtomicInteger();
@@ -114,16 +118,18 @@ public final class PeriodicUplinkReporter {
         }
     }
 
-    private void resendDue(long now) {
-        List<PendingUplink> due = resendQueue.due(now);
+    /** 重发同一业务：eventId 不变，messageId 每轮刷新并按新 ID 等待 ACK。 */
+    void resendDue(long now) {
+        List<PendingUplink> due = resendQueue.due(now, this::nextMessageId);
         for (PendingUplink entry : due) {
             try {
                 connection.send(entry.getPayload());
-                log.info("resend uplink messageId={} type={} (0x{}) attempt={}",
-                        entry.getMessageId(), entry.getServiceType(),
+                log.info("resend uplink eventId={} messageId={} type={} (0x{}) attempt={}",
+                        entry.getEventId(), entry.getMessageId(), entry.getServiceType(),
                         String.format("%02X", entry.getServiceType()), entry.getResendCount());
             } catch (IOException e) {
-                log.warn("resend failed messageId={}: {}", entry.getMessageId(), e.getMessage());
+                log.warn("resend failed eventId={} messageId={}: {}",
+                        entry.getEventId(), entry.getMessageId(), e.getMessage());
             }
         }
     }
@@ -132,8 +138,8 @@ public final class PeriodicUplinkReporter {
         int sequence = cycle.incrementAndGet();
         try {
             byte[] serviceData = codec.encode(serviceType, codec.sample(serviceType));
-            int messageId = messageSequence.getAndIncrement();
-            int eventId = eventSequence.getAndIncrement();
+            int messageId = nextMessageId();
+            int eventId = nextEventId();
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
                     config.getNodeId(), serviceType, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
@@ -141,20 +147,47 @@ public final class PeriodicUplinkReporter {
                     tokenSupplier.get(), serviceData);
             connection.send(payload);
             if (trackResend) {
-                resendQueue.track(messageId, serviceType, payload, now);
+                resendQueue.track(messageId, eventId, serviceType, payload, now);
             }
             if (serviceType == HEARTBEAT_SERVICE_TYPE) {
                 heartbeatCount.incrementAndGet();
             } else if (serviceType == SENSOR_DATA_SERVICE_TYPE) {
                 sensorCount.incrementAndGet();
             }
-            log.info("uplink schedule #{}: type={} (0x{}) {} sent messageId={} pending={}",
+            log.info("uplink schedule #{}: type={} (0x{}) {} sent messageId={} eventId={} pending={}",
                     sequence, serviceType, String.format("%02X", serviceType), label,
-                    messageId, resendQueue.size());
+                    messageId, eventId, resendQueue.size());
         } catch (RuntimeException | IOException e) {
             log.warn("uplink schedule #{} type={} (0x{}) {} failed: {}",
                     sequence, serviceType, String.format("%02X", serviceType), label, e.getMessage());
         }
+    }
+
+    int nextMessageId() {
+        return nextId(messageSequence);
+    }
+
+    int nextEventId() {
+        return nextId(eventSequence);
+    }
+
+    /** 进程启动时取随机正整数，避免固定 1000/2000 起点；范围 1..Integer.MAX_VALUE-1。 */
+    static int randomId() {
+        return RANDOM.nextInt(Integer.MAX_VALUE - ID_MIN) + ID_MIN;
+    }
+
+    /** 随机步长递增：保留唯一性与 ACK 关联，同时避免连续 +1 的可预测序列。 */
+    private static int nextId(AtomicInteger sequence) {
+        int id = sequence.get();
+        if (id < ID_MIN) {
+            id = randomId();
+        }
+        long next = (long) id + 1L + RANDOM.nextInt(ID_STEP_MAX);
+        if (next > Integer.MAX_VALUE - ID_MIN) {
+            next = ID_MIN + RANDOM.nextInt(ID_STEP_MAX);
+        }
+        sequence.set((int) next);
+        return id;
     }
 
     public int getCycleCount() {

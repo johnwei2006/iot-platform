@@ -50,9 +50,9 @@ Ctrl+C 触发 ShutdownHook：停止上报线程、关闭 Socket、状态迁移�
 
 - **帧与传输层**：`FF EE + 2 字节小端长度 + payload`，payload 为 `4 字节传输头 + 51 字节定长段 + serviceData + 1 字节 XOR CRC`。messageId/eventId/长度字段均为小端，token 位于定长段末尾偏移 41（与 ProxyTcp V3、固件逐字节兼容）；同时兼容旧版 41 字节无 token 的下行解析。
 - **周期上行**：只发送 `0x01 GATEWAY_HEART_BEAT`（默认 3 分钟）与 `0x18 GATEWAY_SENSOR_DATA_REPORT`（默认 5 分钟），按 schema 生成样例并编码；其它业务报文不进入周期上报。每条报文携带递增 messageId/eventId 与当前 token；心跳不入重发队列，传感器数据按 ACK 重发。
-- **网关侧下行处理**：校验 CRC、解析 transport、按 schema 解码业务字段并打印摘要；对业务下行回 `SERVICE_ACK`（空 serviceData、回带 messageId）；按 messageId 去重，重复下行仍回 ACK（与固件一致）。
+- **网关侧下行处理**：校验 CRC、解析 transport、按 schema 解码业务字段并打印摘要；对业务下行回 `SERVICE_ACK`（空 serviceData、回显下行 eventId 与 messageId）；业务去重按 eventId（eventId<=0 时按 messageId 兜底），重复下行仍回 ACK。
 - **ACK/NAK**：收到普通 ACK 后按 messageId 从重发队列删除；NAK（code=1/2）记录告警并触发重新认证。ACK 自身不再回 ACK。
-- **重发与状态机**：`DISCONNECTED → CONNECTING → AUTHENTICATING → ONLINE → RECONNECTING/OFFLINE`；上行按 messageId 入有界队列（512 条），超时按间隔与次数上限重发，超限丢弃并告警；心跳(0x01)与 ACK(0x00)不入队。断线按指数退避重连并重走认证。
+- **重发与状态机**：`DISCONNECTED → CONNECTING → AUTHENTICATING → ONLINE → RECONNECTING/OFFLINE`；上行按 messageId 入有界队列（512 条），超时按间隔与次数上限重发，重发保留原 eventId、换新 messageId 并按新 ID re-key 队列，超限丢弃并告警；心跳(0x01)与 ACK(0x00)不入队。断线按指数退避重连并重走认证。
 - **安全性**：日志只打印 token 长度与报文摘要，不输出 token/密钥全文。
 
 ## 与 ProxyTcp / platform_java 联调

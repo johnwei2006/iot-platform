@@ -19,13 +19,15 @@ import com.iot.gatewaymock.model.TransportMessage;
 public final class DownlinkReceiver implements Consumer<TransportMessage> {
 
     private static final Logger log = LoggerFactory.getLogger(DownlinkReceiver.class);
-    private static final int MAX_SEEN_MESSAGES = 4096;
+    private static final int MAX_SEEN_EVENTS = 4096;
 
     private final GatewayConfig config;
     private final GatewayConnection connection;
     private final ProtocolCodec codec;
     private final Supplier<byte[]> tokenSupplier;
-    private final Set<Integer> seenMessages = new LinkedHashSet<>();
+    /** 幂等按业务事件去重：eventId<=0 时才退回传输标识 messageId。 */
+    private final Set<Integer> seenEventIds = new LinkedHashSet<>();
+    private int processedBusinessCount;
 
     private volatile AckListener ackListener = NOOP_LISTENER;
 
@@ -53,34 +55,43 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             return;
         }
 
-        boolean duplicate = !seenMessages.add(message.getMessageId());
-        if (seenMessages.size() > MAX_SEEN_MESSAGES) {
-            int oldest = seenMessages.iterator().next();
-            seenMessages.remove(oldest);
+        int eventId = message.getEventId();
+        int dedupeKey = eventId > 0 ? eventId : message.getMessageId();
+        boolean duplicate = !seenEventIds.add(dedupeKey);
+        if (seenEventIds.size() > MAX_SEEN_EVENTS) {
+            int oldest = seenEventIds.iterator().next();
+            seenEventIds.remove(oldest);
         }
         DecodeResult business = message.getBusiness();
         if (!duplicate) {
-            log.info("downlink messageId={} type={} (0x{}) {} status={} encoding={} bytes={}{}",
-                    message.getMessageId(), serviceType, String.format("%02X", serviceType),
-                    codec.name(serviceType),
+            processedBusinessCount++;
+            log.info("downlink eventId={} messageId={} type={} (0x{}) {} status={} encoding={} bytes={}{}",
+                    eventId, message.getMessageId(), serviceType,
+                    String.format("%02X", serviceType), codec.name(serviceType),
                     business == null ? "-" : business.getStatus(),
                     message.getServiceDataEncoding(), message.getServiceData().length,
                     business == null || business.getBusiness() == null ? ""
                             : " fields=" + compact(business.getBusiness().toString()));
         } else {
-            log.debug("duplicate downlink messageId={} type={} (0x{})",
-                    message.getMessageId(), serviceType, String.format("%02X", serviceType));
+            log.debug("duplicate downlink eventId={} messageId={} type={} (0x{})",
+                    eventId, message.getMessageId(), serviceType,
+                    String.format("%02X", serviceType));
         }
 
         try {
             byte[] ack = GatewayFrameCodec.buildPayload(config.getDeviceId(),
                     ProtocolCodec.SERVICE_ACK, new byte[0],
-                    message.getMessageId(), message.getMessageId(), tokenSupplier.get());
+                    eventId, message.getMessageId(), tokenSupplier.get());
             connection.send(ack);
         } catch (IOException e) {
-            log.warn("failed to send SERVICE_ACK for messageId={}: {}",
-                    message.getMessageId(), e.getMessage());
+            log.warn("failed to send SERVICE_ACK for eventId={} messageId={}: {}",
+                    eventId, message.getMessageId(), e.getMessage());
         }
+    }
+
+    /** 已处理的业务下行次数（重复 eventId 不计数），供单测观察幂等效果。 */
+    int getProcessedBusinessCount() {
+        return processedBusinessCount;
     }
 
     private void handleAck(TransportMessage message) {

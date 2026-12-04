@@ -59,7 +59,7 @@ public class GatewayRealtimeStatusServiceTest {
         assertEquals(24, status.getServiceType());
         assertEquals("GATEWAY_SENSOR_DATA_REPORT", status.getProtocolName());
         assertEquals("OK", status.getDecodeStatus());
-        assertEquals(1001L, status.getEventId());
+        assertEquals(1001, status.getEventId());
         assertEquals(120, status.getTtlSeconds());
         assertTrue(status.getLastSeen() > 0);
         assertNotNull(status.getLatestBusinessData());
@@ -133,7 +133,7 @@ public class GatewayRealtimeStatusServiceTest {
         up.setServiceType(24);
         up.setServiceVersion(1);
         up.setServiceData("AQ==");
-        up.setEventId(1001L);
+        up.setEventId(1001);
         up.setTimestamp(1700000000L);
         up.setProtocolName("GATEWAY_SENSOR_DATA_REPORT");
         up.setTransactionType("uplink");

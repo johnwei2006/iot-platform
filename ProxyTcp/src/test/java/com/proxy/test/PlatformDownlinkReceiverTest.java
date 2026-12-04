@@ -3,6 +3,7 @@ package com.proxy.test;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.lang.reflect.Field;
 
@@ -56,7 +57,9 @@ public class PlatformDownlinkReceiverTest {
         assertEquals("30261203001", captured[0].getDeviceId(), "deviceId 应映射");
         assertEquals("node01", captured[0].getNodeId(), "nodeId 应映射");
         assertEquals(3, captured[0].getServiceType(), "serviceType 应映射");
-        assertEquals(5762, captured[0].getMessageId(), "platform messageId 应原样透传");
+        assertEquals(7, captured[0].getEventId(), "eventId 由平台创建并原样透传");
+        assertTrue(captured[0].getMessageId() > 0, "messageId 应由 ProxyTcp 生成");
+        assertNotEquals(5762, captured[0].getMessageId(), "不应使用平台传入的 messageId");
         assertEquals((short) 1, captured[0].getServiceVersion(), "serviceVersion 应映射");
         assertNotNull(captured[0].getServiceData(), "serviceData 应反序列化为 byte[]");
         assertEquals("ABC", new String(captured[0].getServiceData(), "UTF-8"),
@@ -95,6 +98,96 @@ public class PlatformDownlinkReceiverTest {
 
         receiver.handleDownlink("{\"serviceType\":1}");
         assertTrue(!called[0], "缺少 deviceId 不应派发 process");
+    }
+
+    @Test
+    public void handleDownlinkAcceptsMaxIntEventId() throws Exception {
+        final DownlinkTransportMessage[] captured = {null};
+        TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
+            @Override
+            public ServiceResponse process(DownlinkTransportMessage msg) {
+                captured[0] = msg;
+                return new ServiceResponse();
+            }
+        };
+        PlatformDownlinkReceiver receiver = new PlatformDownlinkReceiver();
+        setField(receiver, "transportDownlinkProcessor", stub);
+
+        receiver.handleDownlink(downlinkJsonWithEventId(Integer.MAX_VALUE));
+
+        assertNotNull(captured[0], "eventId=Integer.MAX_VALUE 应被接受");
+        assertEquals(Integer.MAX_VALUE, captured[0].getEventId(), "eventId 应原样透传");
+    }
+
+    @Test
+    public void handleDownlinkRejectsEventIdBeyondMaxInt() throws Exception {
+        final boolean[] called = {false};
+        TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
+            @Override
+            public ServiceResponse process(DownlinkTransportMessage msg) {
+                called[0] = true;
+                return new ServiceResponse();
+            }
+        };
+        PlatformDownlinkReceiver receiver = new PlatformDownlinkReceiver();
+        setField(receiver, "transportDownlinkProcessor", stub);
+
+        receiver.handleDownlink(downlinkJsonWithEventId(2147483648L));
+
+        assertTrue(!called[0], "eventId=2147483648L 越界不应派发 process");
+    }
+
+    @Test
+    public void handleDownlinkRejectsNegativeEventId() throws Exception {
+        final boolean[] called = {false};
+        TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
+            @Override
+            public ServiceResponse process(DownlinkTransportMessage msg) {
+                called[0] = true;
+                return new ServiceResponse();
+            }
+        };
+        PlatformDownlinkReceiver receiver = new PlatformDownlinkReceiver();
+        setField(receiver, "transportDownlinkProcessor", stub);
+
+        receiver.handleDownlink(downlinkJsonWithEventId(-1));
+
+        assertTrue(!called[0], "eventId=-1 不应派发 process");
+    }
+
+    @Test
+    public void handleDownlinkGeneratesDistinctMessageIdForSameEventId() throws Exception {
+        final DownlinkTransportMessage[] captured = {null, null};
+        final int[] index = {0};
+        TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
+            @Override
+            public ServiceResponse process(DownlinkTransportMessage msg) {
+                captured[index[0]++] = msg;
+                return new ServiceResponse();
+            }
+        };
+        PlatformDownlinkReceiver receiver = new PlatformDownlinkReceiver();
+        setField(receiver, "transportDownlinkProcessor", stub);
+
+        receiver.handleDownlink(DOWNLINK_JSON);
+        receiver.handleDownlink(DOWNLINK_JSON);
+
+        assertNotNull(captured[0]);
+        assertNotNull(captured[1]);
+        assertNotEquals(captured[0].getMessageId(), captured[1].getMessageId(),
+                "同一 eventId 两次下发 messageId 应不同");
+    }
+
+    private static String downlinkJsonWithEventId(long eventId) {
+        return "{\"deviceId\":\"30261203001\",\"nodeId\":\"node01\","
+                + "\"eventId\":" + eventId + ","
+                + "\"messageId\":5762,"
+                + "\"serviceType\":3,"
+                + "\"serviceVersion\":1,"
+                + "\"serviceDataEncoding\":0,"
+                + "\"serviceDataProtocolVersion\":1,"
+                + "\"serviceEncryption\":0,"
+                + "\"serviceData\":\"QUJD\"}";
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

@@ -27,6 +27,13 @@ public class UplinkMessageRepositoryImpl implements UplinkMessageRepositoryCusto
         return vehicles == null ? null : (vehicles.size() == 0 ? null : vehicles.get(0));
 	}
 
+    public UplinkMessage queryUplinkMessageByEventId(String deviceId, long eventId) {
+        Query query = new Query(Criteria.where("deviceId").is(deviceId).and("eventId").is(eventId));
+
+        List<UplinkMessage> messages = mongoTemplate.find(query, UplinkMessage.class);
+        return messages == null ? null : (messages.size() == 0 ? null : messages.get(0));
+	}
+
     public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink) {
     	UplinkMessage message = UplinkMessage.fromUplinkMessage(uplink);
     	message = mongoTemplate.save(message);

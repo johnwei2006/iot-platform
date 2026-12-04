@@ -8,6 +8,6 @@ import java.util.List;
 public interface GatewayCommandLogRepository {
     List<GatewayCommandLog> findAll(Wrapper<GatewayCommandLog> wrapper);
     GatewayCommandLog findByRequestId(String requestId);
-    GatewayCommandLog findByMessageId(int messageId);
+    GatewayCommandLog findByEventId(int eventId);
     GatewayCommandLog save(GatewayCommandLog log);
 }

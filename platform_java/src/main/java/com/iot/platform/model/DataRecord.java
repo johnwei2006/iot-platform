@@ -24,7 +24,7 @@ public class DataRecord {
     @TableField("service_data")
     private String serviceData;
     @TableField("event_id")
-    private long eventId;
+    private int eventId;
     @TableField("created_at")
     private Date createdAt;
     /** codec 模块解码出的结构化业务字段（JSON 列） */
@@ -49,8 +49,8 @@ public class DataRecord {
     public void setServiceVersion(int serviceVersion) { this.serviceVersion = serviceVersion; }
     public String getServiceData() { return serviceData; }
     public void setServiceData(String serviceData) { this.serviceData = serviceData; }
-    public long getEventId() { return eventId; }
-    public void setEventId(long eventId) { this.eventId = eventId; }
+    public int getEventId() { return eventId; }
+    public void setEventId(int eventId) { this.eventId = eventId; }
     public Date getCreatedAt() { return createdAt; }
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
     public Map<String, Object> getServiceDataDecoded() { return serviceDataDecoded; }

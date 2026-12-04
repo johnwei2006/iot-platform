@@ -1,6 +1,10 @@
 package com.proxy.utils;
 
+import java.security.SecureRandom;
+
 public class ShowFlakeIdGanerator {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     public static void main(String[] args) {
     	
@@ -87,7 +91,12 @@ public class ShowFlakeIdGanerator {
     	int max = 10;
     	for(int i = 1; i < length; i++)
     		max *=10;
-  	  	return (int) (Math.random()*(max-min)+min); 
+        return RANDOM.nextInt(max - min) + min;
+    }
+
+    /** 传输层 messageId：全 int 正范围安全随机，由 ProxyTcp 统一生成。 */
+    public synchronized int nextMessageId() {
+        return RANDOM.nextInt(Integer.MAX_VALUE - 1) + 1;
     }
     /**
      * 产生下一个ID

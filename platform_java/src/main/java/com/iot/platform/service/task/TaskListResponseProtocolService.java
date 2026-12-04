@@ -35,7 +35,10 @@ public class TaskListResponseProtocolService extends AbstractUplinkProtocolServi
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
         String gatewayCode = message == null ? null : message.getDeviceId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "TASK", decoded, reportedAt);
-        return applyTaskFeedback(gatewayCode, decoded);
+        ProcessResult result = applyTaskFeedback(gatewayCode, decoded);
+        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
+                message == null ? 0 : message.getEventId());
+        return result;
     }
 
     private ProcessResult applyTaskFeedback(String gatewayCode, JsonNode decoded) {

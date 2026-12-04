@@ -2,6 +2,7 @@ package com.iot.gatewaymock.net;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -29,6 +30,7 @@ public final class GatewayAuthenticator {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayAuthenticator.class);
     private static final byte[] ZERO_TOKEN = new byte[GatewayFrameCodec.TOKEN_LENGTH];
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final GatewayConfig config;
     private final AtomicInteger messageSequence = new AtomicInteger(1);
@@ -49,11 +51,14 @@ public final class GatewayAuthenticator {
         }
 
         int messageId = messageSequence.getAndIncrement();
+        int eventId = randomEventId(messageId);
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<byte[]> tokenRef = new AtomicReference<>();
         AtomicInteger resultRef = new AtomicInteger(-1);
         Consumer<TransportMessage> listener = message -> {
-            if (message.getServiceType() != AUTH_RESPONSE || message.getMessageId() != messageId) {
+            if (message.getServiceType() != AUTH_RESPONSE
+                    || message.getMessageId() != messageId
+                    || message.getEventId() != eventId) {
                 return;
             }
             byte[] data = message.getServiceData();
@@ -70,7 +75,7 @@ public final class GatewayAuthenticator {
         try {
             byte[] secret = config.getAuthSecret().getBytes(StandardCharsets.US_ASCII);
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), AUTH_REQUEST,
-                    secret, ProtocolCodec.ENCODING_BINARY, messageId, messageId, ZERO_TOKEN);
+                    secret, ProtocolCodec.ENCODING_BINARY, eventId, messageId, ZERO_TOKEN);
             connection.send(payload);
             if (!latch.await(config.getAuthTimeoutMs(), TimeUnit.MILLISECONDS)) {
                 throw new AuthException(ERROR, "auth response timeout after "
@@ -89,6 +94,12 @@ public final class GatewayAuthenticator {
         } finally {
             connection.removeListener(listener);
         }
+    }
+
+    /** 认证 eventId 独立于传输 messageId，取正整数且保证与本次 messageId 不同。 */
+    private static int randomEventId(int messageId) {
+        int eventId = RANDOM.nextInt(Integer.MAX_VALUE - 1) + 1;
+        return eventId == messageId ? eventId % Integer.MAX_VALUE + 1 : eventId;
     }
 
     public static byte[] parseToken(String raw) {

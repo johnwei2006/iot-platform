@@ -31,7 +31,8 @@ public class GatewayConfigReportProtocolService extends AbstractUplinkProtocolSe
         String gatewayCode = message == null ? null : message.getDeviceId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "CONFIG", decoded, reportedAt);
         configService.applyUpstream(gatewayCode, decoded, reportedAt);
-        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded);
+        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
+                message == null ? 0 : message.getEventId());
         return ProcessResult.success(1, 0);
     }
 }

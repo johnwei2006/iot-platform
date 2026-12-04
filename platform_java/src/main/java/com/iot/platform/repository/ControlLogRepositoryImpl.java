@@ -1,6 +1,7 @@
 package com.iot.platform.repository;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.mapper.ControlLogMapper;
 import com.iot.platform.model.ControlLog;
 import org.springframework.stereotype.Repository;
@@ -21,6 +22,13 @@ public class ControlLogRepositoryImpl implements ControlLogRepository {
     @Override
     public Optional<ControlLog> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
+    }
+
+    @Override
+    public ControlLog findByEventId(int eventId) {
+        return mapper.selectOne(Wrappers.<ControlLog>lambdaQuery()
+                .eq(ControlLog::getEventId, eventId)
+                .last("LIMIT 1"));
     }
 
     @Override

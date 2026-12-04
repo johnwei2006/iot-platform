@@ -7,6 +7,8 @@ import com.proxy.persistence.mongodb.model.UplinkMessage;
 
 public interface UplinkMessageRepositoryCustom {
 	public UplinkMessage queryUplinkMessage(String deviceId, long messageId);
+
+	public UplinkMessage queryUplinkMessageByEventId(String deviceId, long eventId);
 	
 	public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink);
 	

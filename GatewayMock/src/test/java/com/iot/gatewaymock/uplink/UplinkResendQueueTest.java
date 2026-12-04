@@ -1,13 +1,18 @@
 package com.iot.gatewaymock.uplink;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
+import com.iot.gatewaymock.codec.GatewayFrameCodec;
+import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.model.TransportMessage;
 import com.iot.gatewaymock.uplink.UplinkResendQueue.PendingUplink;
 
 public class UplinkResendQueueTest {
@@ -64,6 +69,35 @@ public class UplinkResendQueueTest {
         assertEquals(512, queue.size());
         assertEquals(0, queue.due(1_000L + 60_000L).stream()
                 .filter(entry -> entry.getMessageId() == 1).count());
+    }
+
+    @Test
+    public void resendRefreshesMessageIdKeepsEventIdAndRekeysForAck() throws Exception {
+        GatewayConfig config = config();
+        config.setMaxResendCount(2);
+        UplinkResendQueue queue = new UplinkResendQueue(config);
+        ProtocolCodec codec = new ProtocolCodec();
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 0x18,
+                codec.encode(0x18, codec.sample(0x18)), 700, 900, new byte[10]);
+        queue.track(900, 700, 0x18, payload, 1_000L);
+        AtomicInteger ids = new AtomicInteger(1_000);
+
+        List<PendingUplink> first = queue.due(1_000L + 60_000L, ids::getAndIncrement);
+        TransportMessage firstSent = GatewayFrameCodec.decodePayload(first.get(0).getPayload(), codec);
+        assertEquals(700, firstSent.getEventId());
+        assertEquals(1_000, firstSent.getMessageId());
+        assertEquals(1_000L, first.get(0).getFirstSentAtMs());
+        assertEquals(1, first.get(0).getResendCount());
+
+        List<PendingUplink> second = queue.due(1_000L + 120_000L, ids::getAndIncrement);
+        TransportMessage secondSent = GatewayFrameCodec.decodePayload(second.get(0).getPayload(), codec);
+        assertNotEquals(firstSent.getMessageId(), secondSent.getMessageId());
+        assertEquals(700, secondSent.getEventId());
+        assertEquals(2, second.get(0).getResendCount());
+        assertEquals(1_000L, second.get(0).getFirstSentAtMs());
+
+        queue.ack(secondSent.getMessageId());
+        assertEquals(0, queue.size());
     }
 
     private static GatewayConfig config() {

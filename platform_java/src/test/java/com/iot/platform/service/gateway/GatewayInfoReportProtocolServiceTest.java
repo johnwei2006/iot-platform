@@ -33,6 +33,7 @@ public class GatewayInfoReportProtocolServiceTest {
         UplinkMessage message = new UplinkMessage();
         message.setDeviceId("GW1");
         message.setServiceType(6);
+        message.setEventId(6601);
         message.setTimestamp(1_700_000_000_000L);
         JsonNode decoded = mapper.readTree("{\"configVersion\":3,\"gatewayId\":\"GW-009\","
                 + "\"heartbeatInterval\":60,\"firmwareVersion\":\"010203\",\"adapterExists\":1,"
@@ -59,7 +60,7 @@ public class GatewayInfoReportProtocolServiceTest {
         assertEquals(19, saved.getLatestRebootTime().length());
         assertEquals(new Date(1_700_000_000_000L), saved.getReportedAt());
         verify(feedback).recordSnapshot(eq("GW1"), eq(6), eq("INFO"), eq(decoded), any(Date.class));
-        verify(feedback).markCommandFeedback(eq("GW1"), eq(6), eq(decoded));
+        verify(feedback).markCommandFeedback(eq("GW1"), eq(6), eq(decoded), eq(6601));
     }
 
     @Test

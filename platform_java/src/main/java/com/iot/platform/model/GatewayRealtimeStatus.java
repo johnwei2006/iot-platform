@@ -26,7 +26,7 @@ public class GatewayRealtimeStatus {
     private String protocolName;
     private String transactionType;
     private String decodeStatus;
-    private long eventId;
+    private int eventId;
     /** 设备上行信封自带的时间戳，原样保留 */
     private long deviceTimestamp;
 
@@ -117,11 +117,11 @@ public class GatewayRealtimeStatus {
         this.decodeStatus = decodeStatus;
     }
 
-    public long getEventId() {
+    public int getEventId() {
         return eventId;
     }
 
-    public void setEventId(long eventId) {
+    public void setEventId(int eventId) {
         this.eventId = eventId;
     }
 

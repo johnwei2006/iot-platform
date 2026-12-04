@@ -12,6 +12,8 @@ public class UplinkMessage {
 
 	private long messageId;
 
+	private long eventId;
+
 	private Date receivedTime;
 
 	public String getDeviceId() {
@@ -28,6 +30,14 @@ public class UplinkMessage {
 
 	public void setMessageId(long m_messageId) {
 		this.messageId = m_messageId;
+	}
+
+	public long getEventId() {
+		return eventId;
+	}
+
+	public void setEventId(long eventId) {
+		this.eventId = eventId;
 	}
 
 	public Date getReceivedTime() {

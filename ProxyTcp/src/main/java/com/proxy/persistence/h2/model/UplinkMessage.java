@@ -23,6 +23,9 @@ public class UplinkMessage {
 	@Column(name = "messageId")
 	private long messageId;
 
+	@Column(name = "eventId")
+	private long eventId;
+
 	@Column(name = "receivedTime")
 	private Date receivedTime;
 
@@ -50,6 +53,14 @@ public class UplinkMessage {
 		this.messageId = m_messageId;
 	}
 
+	public long getEventId() {
+		return eventId;
+	}
+
+	public void setEventId(long eventId) {
+		this.eventId = eventId;
+	}
+
 	public Date getReceivedTime() {
 		return receivedTime;
 	}
@@ -61,6 +72,7 @@ public class UplinkMessage {
 	public com.proxy.persistence.model.UplinkMessage toUplinkMessage() {
 		com.proxy.persistence.model.UplinkMessage result = new com.proxy.persistence.model.UplinkMessage();
 		result.setMessageId(messageId);
+		result.setEventId(eventId);
 		result.setReceivedTime(receivedTime);
 		result.setDeviceId(deviceId);
 		return result;
@@ -69,6 +81,7 @@ public class UplinkMessage {
 	public static UplinkMessage fromUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink) {
 		UplinkMessage result = new UplinkMessage();
 		result.setMessageId(uplink.getMessageId());
+		result.setEventId(uplink.getEventId());
 		result.setReceivedTime(uplink.getReceivedTime());
 		result.setDeviceId(uplink.getDeviceId());
 		return result;

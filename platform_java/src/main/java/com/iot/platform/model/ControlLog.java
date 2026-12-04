@@ -9,7 +9,7 @@ import java.util.Date;
 
 /**
  * 控制执行记录：PENDING → SUCCESS / TIMEOUT / FAILED / PARTIAL。
- * 0x1A 设备控制反馈按 deviceId + nodeId + channel 匹配 PENDING 记录更新结果。
+ * 0x1A 设备控制反馈优先按 eventId 匹配 PENDING 记录，旧报文回退 deviceId + nodeId + channel。
  */
 @TableName("iot_control_log")
 public class ControlLog {
@@ -26,8 +26,11 @@ public class ControlLog {
     private String deviceId;
     @TableField("node_id")
     private String nodeId;
-    /** 受控通道（0x1A 回报匹配） */
+    /** 受控通道（0x1A 旧报文回报匹配） */
     private Integer channel;
+    /** 平台生成的业务事件 ID；网关响应回显，用于闭环匹配。 */
+    @TableField("event_id")
+    private Integer eventId;
     @TableField("device_name")
     private String deviceName;
     /** MANUAL / RULE / GROUP */
@@ -62,6 +65,8 @@ public class ControlLog {
     public void setNodeId(String nodeId) { this.nodeId = nodeId; }
     public Integer getChannel() { return channel; }
     public void setChannel(Integer channel) { this.channel = channel; }
+    public Integer getEventId() { return eventId; }
+    public void setEventId(Integer eventId) { this.eventId = eventId; }
     public String getDeviceName() { return deviceName; }
     public void setDeviceName(String deviceName) { this.deviceName = deviceName; }
     public String getSource() { return source; }

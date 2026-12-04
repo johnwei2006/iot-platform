@@ -10,6 +10,8 @@ public interface ControlLogRepository {
 
     Optional<ControlLog> findById(String id);
 
+    ControlLog findByEventId(int eventId);
+
     List<ControlLog> findAll(Wrapper<ControlLog> wrapper);
 
     long count(Wrapper<ControlLog> wrapper);

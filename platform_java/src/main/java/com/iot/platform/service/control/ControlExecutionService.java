@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +33,7 @@ import java.util.UUID;
 public class ControlExecutionService {
 
     private static final Logger log = LoggerFactory.getLogger(ControlExecutionService.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     public static final String RESULT_PENDING = "PENDING";
     public static final String RESULT_SUCCESS = "SUCCESS";
@@ -101,6 +103,7 @@ public class ControlExecutionService {
         clog.setCreatedAt(new Date());
         try {
             DownlinkMessage message = buildControlMessage(entry, action, actionValue);
+            clog.setEventId(message.getEventId());
             downlinkService.send(message);
             clog.setResult(RESULT_PENDING);
             clog.setDetail("指令已发送，等待设备回报");
@@ -157,7 +160,18 @@ public class ControlExecutionService {
         message.setServiceDataProtocolVersion(1);
         message.setServiceEncryption(0);
         message.setServiceDataDecoded(decoded);
+        message.setEventId(nextEventId());
         return message;
+    }
+
+    private int nextEventId() {
+        for (int i = 0; i < 10; i++) {
+            int candidate = RANDOM.nextInt(Integer.MAX_VALUE - 1) + 1;
+            if (controlLogRepository.findByEventId(candidate) == null) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("无法生成唯一 eventId");
     }
 
     /** 解析设备列表 JSON；格式非法时返回空列表（不允许下发）。 */

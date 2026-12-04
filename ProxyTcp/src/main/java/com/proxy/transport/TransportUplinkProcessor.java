@@ -225,7 +225,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 				logger.error("Error message : " + e.getMessage());
 			}
 	
-			// duplicated uplink messages(with the same messageId coming from the same vehicleIdentifier) will be discarded
+			// 幂等按业务 eventId 去重（eventId<=0 时按 messageId 兜底）；ACK 仍按 messageId 关联下行传输记录
 			boolean isDuplicatedUplinkMessage = isDuplicatedUplinkMessage(decodedUplinkTransportMessage);
 			if (isDuplicatedUplinkMessage) {
 				logger.debug("From " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort() + ", received duplicated message from vehicle : " + decodedUplinkTransportMessage.getDeviceId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
@@ -476,17 +476,27 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	}
 
 	private boolean isDuplicatedUplinkMessage(UplinkTransportMessage decodedUplinkTransportMessage) {
-		UplinkMessage uplinkMessage = uplinkMessageService.getUplinkMessageById(decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getMessageId());
-		if (uplinkMessage != null)
-			return true;
-		else
-			return false;
+		UplinkMessage uplinkMessage;
+		long eventId = decodedUplinkTransportMessage.getEventId();
+		if (eventId > 0) {
+			uplinkMessage = uplinkMessageService.getUplinkMessageByEventId(decodedUplinkTransportMessage.getDeviceId(), eventId);
+			logger.info("按 eventId 去重: deviceId={}, eventId={}, messageId={}, duplicated={}",
+					decodedUplinkTransportMessage.getDeviceId(), eventId,
+					decodedUplinkTransportMessage.getMessageId(), uplinkMessage != null);
+		} else {
+			uplinkMessage = uplinkMessageService.getUplinkMessageById(decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getMessageId());
+			logger.info("eventId={} 无效，按 messageId 兜底去重: deviceId={}, messageId={}, duplicated={}",
+					eventId, decodedUplinkTransportMessage.getDeviceId(),
+					decodedUplinkTransportMessage.getMessageId(), uplinkMessage != null);
+		}
+		return uplinkMessage != null;
 	}
 	
 	private void persistUplinkMessage(UplinkTransportMessage decodedUplinkTransportMessage) {
 		UplinkMessage cachedUplinkMessage = new UplinkMessage();
 		cachedUplinkMessage.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
 		cachedUplinkMessage.setMessageId(decodedUplinkTransportMessage.getMessageId());
+		cachedUplinkMessage.setEventId(decodedUplinkTransportMessage.getEventId());
 //		cachedUplinkMessage.setReceivedTime(decodedUplinkTransportMessage.getMessageCreationTime()new Date());
 		cachedUplinkMessage.setReceivedTime(new Date());
 		uplinkMessageService.saveUplinkMessage(cachedUplinkMessage);

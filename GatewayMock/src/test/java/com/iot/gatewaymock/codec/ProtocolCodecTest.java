@@ -29,9 +29,9 @@ public class ProtocolCodecTest {
         assertEquals(37, codec.size());
         assertNotNull(codec.protocol(1));
         assertNotNull(codec.protocol(3));
-        assertNotNull(codec.protocol(101));
-        assertEquals(codec.name(101), "GATEWAY_REBOOT");
-        assertEquals(codec.direction(101), "downlink");
+        assertNotNull(codec.protocol(99));
+        assertEquals(codec.name(99), "GATEWAY_REBOOT");
+        assertEquals(codec.direction(99), "downlink");
     }
 
     @Test
@@ -94,9 +94,9 @@ public class ProtocolCodecTest {
     @Test
     public void jsonEncodingPassesThrough() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
-        JsonNode sample = codec.sample(101);
+        JsonNode sample = codec.sample(99);
         byte[] json = MAPPER.writeValueAsBytes(sample);
-        DecodeResult decoded = codec.decode(101, ProtocolCodec.ENCODING_JSON,
+        DecodeResult decoded = codec.decode(99, ProtocolCodec.ENCODING_JSON,
                 ProtocolCodec.PROTOCOL_VERSION_1, ProtocolCodec.ENCRYPTION_NONE, json);
         assertEquals(DecodeResult.Status.OK, decoded.getStatus());
         assertEquals(1, decoded.getBusiness().path("appType").asInt());
@@ -123,13 +123,13 @@ public class ProtocolCodecTest {
     @Test
     public void unsupportedEncodingVersionAndEncryptionAreReported() {
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] sample = codec.encode(101, codec.sample(101));
+        byte[] sample = codec.encode(99, codec.sample(99));
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 9, 1, 0, sample).getStatus());
+                codec.decode(99, 9, 1, 0, sample).getStatus());
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 2, 2, 0, sample).getStatus());
+                codec.decode(99, 2, 2, 0, sample).getStatus());
         assertEquals(DecodeResult.Status.UNSUPPORTED,
-                codec.decode(101, 2, 1, 1, sample).getStatus());
+                codec.decode(99, 2, 1, 1, sample).getStatus());
     }
 
     @Test
@@ -161,8 +161,8 @@ public class ProtocolCodecTest {
     @Test
     public void frameRoundTripAndCorruptionAreRejected() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] serviceData = codec.encode(101, codec.sample(101));
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, serviceData, 7, 9);
+        byte[] serviceData = codec.encode(99, codec.sample(99));
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99, serviceData, 7, 9);
         byte[] frame = GatewayFrameCodec.wrapFrame(payload);
 
         ByteArrayInputStream in = new ByteArrayInputStream(concat(frame, frame));
@@ -174,7 +174,7 @@ public class ProtocolCodecTest {
 
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
         assertEquals(message.getDeviceId(), "30261203001");
-        assertEquals(101, message.getServiceType());
+        assertEquals(99, message.getServiceType());
         assertEquals(7, message.getEventId());
         assertEquals(9, message.getMessageId());
         assertEquals(1, message.getBusiness().getBusiness().path("appType").asInt());
@@ -200,11 +200,11 @@ public class ProtocolCodecTest {
     @Test
     public void jsonFrameCarriesEncodingOne() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] json = MAPPER.writeValueAsBytes(codec.sample(101));
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, json,
+        byte[] json = MAPPER.writeValueAsBytes(codec.sample(99));
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99, json,
                 ProtocolCodec.ENCODING_JSON, 11, 22);
         TransportMessage message = GatewayFrameCodec.decodePayload(payload, codec);
-        assertEquals(101, message.getServiceType());
+        assertEquals(99, message.getServiceType());
         assertEquals(ProtocolCodec.ENCODING_JSON, message.getServiceDataEncoding());
         assertEquals(DecodeResult.Status.OK, message.getBusiness().getStatus());
         assertEquals(1, message.getBusiness().getBusiness().path("appType").asInt());

@@ -26,7 +26,7 @@ public class GatewayFrameCodecTest {
     public void v3LayoutIsLittleEndianWithTokenAtTail() throws Exception {
         byte[] data = { 1, 9 };
         byte[] payload = GatewayFrameCodec.buildPayload("30261203001", "", TIME6,
-                101, 1, ProtocolCodec.ENCODING_BINARY,
+                99, 1, ProtocolCodec.ENCODING_BINARY,
                 ProtocolCodec.PROTOCOL_VERSION_1, ProtocolCodec.ENCRYPTION_NONE,
                 0x05060708, 0x01020304, TOKEN, data);
 
@@ -36,7 +36,7 @@ public class GatewayFrameCodecTest {
 
         int o = 4;
         assertArrayEquals(new byte[] { 4, 3, 2, 1 }, Arrays.copyOfRange(payload, o + 28, o + 32));
-        assertEquals(101, payload[o + 32] & 0xFF);
+        assertEquals(99, payload[o + 32] & 0xFF);
         assertArrayEquals(new byte[] { 8, 7, 6, 5 }, Arrays.copyOfRange(payload, o + 37, o + 41));
         assertArrayEquals(TOKEN, Arrays.copyOfRange(payload, o + 41, o + 51));
         assertArrayEquals(data, Arrays.copyOfRange(payload, o + 51, o + 53));
@@ -49,14 +49,14 @@ public class GatewayFrameCodecTest {
         assertEquals(0x05060708, message.getEventId());
         assertArrayEquals(TOKEN, message.getToken());
         assertArrayEquals(data, message.getServiceData());
-        assertEquals(101, message.getServiceType());
+        assertEquals(99, message.getServiceType());
         assertEquals(DecodeResult.Status.OK, message.getBusiness().getStatus());
         assertEquals(1, message.getBusiness().getBusiness().path("appType").asInt());
     }
 
     @Test
     public void frameLengthIsLittleEndianAndStreamReadHandlesTwoFrames() throws Exception {
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, new byte[] { 1, 9 },
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99, new byte[] { 1, 9 },
                 7, 9, TOKEN);
         byte[] frame = GatewayFrameCodec.wrapFrame(payload);
         assertEquals(0xFF, frame[0] & 0xFF);
@@ -72,7 +72,7 @@ public class GatewayFrameCodecTest {
     @Test
     public void corruptedCrcAndLengthMismatchAreRejected() throws Exception {
         ProtocolCodec codec = new ProtocolCodec();
-        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 101, new byte[] { 1, 9 },
+        byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 99, new byte[] { 1, 9 },
                 null, null, TOKEN);
 
         byte[] corrupted = payload.clone();

@@ -1,10 +1,12 @@
 package com.iot.platform.service.control;
 
 import com.iot.platform.model.ControlLog;
+import com.iot.platform.mq.DownlinkMessage;
 import com.iot.platform.repository.ControlLogRepository;
 import com.iot.platform.service.DownlinkService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -81,10 +83,25 @@ class ControlLogStateMachineTest {
                 ControlExecutionService.SOURCE_MANUAL, null, "ORG");
         assertEquals(ControlExecutionService.RESULT_PENDING, ok.getResult());
         assertEquals("GW1", ok.getDeviceId());
+        assertTrue(ok.getEventId() > 0 && ok.getEventId() <= Integer.MAX_VALUE);
+        ArgumentCaptor<DownlinkMessage> messageCaptor = ArgumentCaptor.forClass(DownlinkMessage.class);
+        verify(downlinkService).send(messageCaptor.capture());
+        assertEquals(ok.getEventId(), messageCaptor.getValue().getEventId());
 
         org.mockito.Mockito.doThrow(new RuntimeException("MQ down")).when(downlinkService).send(any());
         ControlLog bad = svc.executeDevice(entry, "OFF", null, null, null,
                 ControlExecutionService.SOURCE_MANUAL, null, "ORG");
         assertEquals(ControlExecutionService.RESULT_FAILED, bad.getResult());
+    }
+
+    @Test
+    void generatedControlEventIdsStayInPositiveIntRange() {
+        ControlExecutionService svc = executionService();
+        GatewayEntry entry = new GatewayEntry("GW1", "NODE1", 1, "fan 1", "FAN");
+
+        for (int i = 0; i < 50; i++) {
+            DownlinkMessage message = svc.buildControlMessage(entry, "ON", null);
+            assertTrue(message.getEventId() > 0 && message.getEventId() <= Integer.MAX_VALUE);
+        }
     }
 }

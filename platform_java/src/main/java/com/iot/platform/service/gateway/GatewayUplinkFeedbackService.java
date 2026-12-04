@@ -6,11 +6,11 @@ import com.iot.platform.model.GatewayConfigSnapshot;
 import com.iot.platform.model.GatewayInfoHistory;
 import com.iot.platform.repository.gateway.GatewayCommandLogRepository;
 import com.iot.platform.repository.gateway.GatewayConfigSnapshotRepository;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -21,6 +21,8 @@ import java.util.UUID;
  */
 @Component
 public class GatewayUplinkFeedbackService {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayUplinkFeedbackService.class);
 
     private final GatewayConfigSnapshotRepository snapshotRepository;
     private final GatewayCommandLogRepository commandLogRepository;
@@ -51,40 +53,44 @@ public class GatewayUplinkFeedbackService {
         snapshotRepository.save(snapshot);
     }
 
-    /** 上报链路沿用 serviceType - 1 的最近 PENDING 命令匹配。 */
-    public void markCommandFeedback(String gatewayCode, int serviceType, JsonNode decoded) {
-        markCommandFeedback(gatewayCode, serviceType, decoded, 0);
-    }
-
     /**
-     * 响应类上行优先按 messageId / payload.requestId 关联命令，未命中时回退 serviceType - 1。
-     * 这样 GatewayMock 只回链路 ACK 时仍保持原有行为；一旦 0x0A 等响应携带关联 ID 即可精确回写。
+     * 响应类上行按 eventId / payload.requestId 精确关联命令。
+     * eventId 由平台下发时生成并被网关响应回显；messageId 属于 ProxyTcp 传输层，不用于业务关联。
      */
-    public void markCommandFeedback(String gatewayCode, int serviceType, JsonNode decoded, int messageId) {
+    public void markCommandFeedback(String gatewayCode, int serviceType, JsonNode decoded, int eventId) {
         if (gatewayCode == null || gatewayCode.isEmpty()) {
             return;
         }
         GatewayCommandLog record = null;
-        if (messageId > 0) {
-            record = pendingOf(commandLogRepository.findByMessageId(messageId), gatewayCode);
-        }
-        if (record == null && decoded != null) {
+        String matchBy = "none";
+        if (eventId > 0) {
+            record = commandLogRepository.findByEventId(eventId);
+            if (record != null) {
+                matchBy = "eventId=" + eventId;
+                log.debug("command feedback matched: gateway={} serviceType={} matchBy={} recordId={}",
+                        gatewayCode, serviceType, matchBy, record.getId());
+            }
+        } else if (decoded != null) {
             String requestId = textOf(decoded, "requestId");
             if (requestId != null && !requestId.isEmpty()) {
-                record = pendingOf(commandLogRepository.findByRequestId(requestId), gatewayCode);
+                record = commandLogRepository.findByRequestId(requestId);
+                if (record != null) {
+                    matchBy = "requestId=" + requestId;
+                    log.debug("command feedback matched: gateway={} serviceType={} matchBy={} recordId={}",
+                            gatewayCode, serviceType, matchBy, record.getId());
+                }
             }
         }
         if (record == null) {
-            var q = Wrappers.<GatewayCommandLog>lambdaQuery()
-                    .eq(GatewayCommandLog::getGatewayCode, gatewayCode)
-                    .eq(GatewayCommandLog::getServiceType, serviceType - 1)
-                    .eq(GatewayCommandLog::getStatus, GatewayCommandLog.PENDING)
-                    .orderByDesc(GatewayCommandLog::getCreatedAt)
-                    .last("LIMIT 1");
-            List<GatewayCommandLog> pending = commandLogRepository.findAll(q);
-            record = pending.isEmpty() ? null : pending.get(0);
+            log.debug("command feedback ignored, no command log matched: gateway={} serviceType={} eventId={}",
+                    gatewayCode, serviceType, eventId);
+            return;
         }
-        if (record == null) {
+        if (!GatewayCommandLog.PENDING.equals(record.getStatus())
+                || !gatewayCode.equals(record.getGatewayCode())) {
+            log.info("command feedback retransmission ignored: gateway={} serviceType={} eventId={} "
+                            + "matchBy={} recordStatus={} recordGateway={}",
+                    gatewayCode, serviceType, eventId, matchBy, record.getStatus(), record.getGatewayCode());
             return;
         }
         String result = resultOf(decoded);
@@ -94,18 +100,13 @@ public class GatewayUplinkFeedbackService {
                 ? GatewayCommandLog.FAILED : GatewayCommandLog.SUCCESS);
         record.setFinishedAt(new Date());
         commandLogRepository.save(record);
+        log.info("command feedback applied: gateway={} serviceType={} eventId={} matchBy={} recordId={} status={}",
+                gatewayCode, serviceType, eventId, matchBy, record.getId(), record.getStatus());
         if (GatewayCommandLog.FAILED.equals(record.getStatus())
                 && Integer.valueOf(com.iot.platform.constant.GatewayProtocolConstants.GATEWAY_CONFIG)
                         .equals(record.getServiceType())) {
             configService.markFailed(gatewayCode);
         }
-    }
-
-    private static GatewayCommandLog pendingOf(GatewayCommandLog record, String gatewayCode) {
-        if (record == null || !GatewayCommandLog.PENDING.equals(record.getStatus())) {
-            return null;
-        }
-        return gatewayCode.equals(record.getGatewayCode()) ? record : null;
     }
 
     /** 0x06 网关信息上报字段映射。 */

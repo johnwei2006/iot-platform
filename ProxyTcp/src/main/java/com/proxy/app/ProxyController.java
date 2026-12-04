@@ -65,6 +65,18 @@ public class ProxyController {
 	@Produces({MediaType.APPLICATION_JSON})
 	@Consumes({MediaType.APPLICATION_JSON})
 	public ServiceResponse downlink(@RequestBody ServiceRequest message) {
+		if (message.getEventId() <= 0) {
+			logger.error("Invalid downlink eventId=" + message.getEventId()
+					+ " for device " + message.getDeviceId() + ", must be in [1, "
+					+ Integer.MAX_VALUE + "]");
+			ServiceResponse errorResponse = new ServiceResponse();
+			errorResponse.setStatus(Constants.STATUS_ERROR);
+			errorResponse.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_OTHER);
+			errorResponse.setMessage("Invalid eventId: must be between 1 and " + Integer.MAX_VALUE);
+			errorResponse.setDeviceId(message.getDeviceId());
+			errorResponse.setEventId(message.getEventId());
+			return errorResponse;
+		}
 		long before = System.currentTimeMillis();
 		logger.info("Proxy Controller start to process downlink message eventId=" + message.getEventId() + " for " + message.getDeviceId());
 		
@@ -72,7 +84,7 @@ public class ProxyController {
 		transportMessage.setEventId(message.getEventId());
 
 		ShowFlakeIdGanerator snowFlake = new ShowFlakeIdGanerator(2, 3);
-		transportMessage.setMessageId(snowFlake.nextRandId(4));
+		transportMessage.setMessageId(snowFlake.nextMessageId());
 		transportMessage.setMessageCreationTime(new Date());
 		transportMessage.setServiceData(message.getServiceData());
 		transportMessage.setServiceDataEncoding(message.getServiceDataEncoding());

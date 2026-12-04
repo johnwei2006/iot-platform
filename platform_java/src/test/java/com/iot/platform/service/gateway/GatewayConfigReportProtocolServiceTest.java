@@ -26,6 +26,7 @@ public class GatewayConfigReportProtocolServiceTest {
         UplinkMessage message = new UplinkMessage();
         message.setDeviceId("GW1");
         message.setServiceType(8);
+        message.setEventId(8801);
         JsonNode decoded = new ObjectMapper().readTree("{\"configVersion\":4}");
         message.setServiceDataDecoded(decoded);
 
@@ -34,6 +35,6 @@ public class GatewayConfigReportProtocolServiceTest {
         assertEquals(ProcessResult.STATUS_OK, result.getStatus());
         verify(configService).applyUpstream(eq("GW1"), eq(decoded), any(Date.class));
         verify(feedback).recordSnapshot(eq("GW1"), eq(8), eq("CONFIG"), eq(decoded), any(Date.class));
-        verify(feedback).markCommandFeedback("GW1", 8, decoded);
+        verify(feedback).markCommandFeedback("GW1", 8, decoded, 8801);
     }
 }

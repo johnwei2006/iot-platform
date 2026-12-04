@@ -29,7 +29,7 @@ public class NodeConfigResponseProtocolService extends AbstractUplinkProtocolSer
         String gatewayCode = message == null ? null : message.getDeviceId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "NODE_RESPONSE", decoded, reportedAt);
         feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
-                message == null ? 0 : message.getMessageId());
+                message == null ? 0 : message.getEventId());
         return ProcessResult.success(1, 0);
     }
 }

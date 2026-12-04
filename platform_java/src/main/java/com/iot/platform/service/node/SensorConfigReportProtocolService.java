@@ -33,7 +33,8 @@ public class SensorConfigReportProtocolService extends AbstractUplinkProtocolSer
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "SENSOR", decoded, reportedAt);
         ProcessResult result = support.apply(gatewayCode,
                 message == null ? null : message.getNodeId(), decoded);
-        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded);
+        feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
+                message == null ? 0 : message.getEventId());
         return result;
     }
 }
