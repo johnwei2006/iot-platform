@@ -127,6 +127,7 @@ public final class GatewayMockApplication {
                     stateMachine.transition(GatewayState.ONLINE);
                     linkBroken.set(false);
                     reporter.start();
+                    reporter.sendTimeSyncRequest();
                     log.info("online, scheduled uplink: 0x01 heartbeat every {}ms, "
                                     + "0x18 sensor every {}ms; other business periodic uplink disabled; pending={}",
                             config.getHeartbeatIntervalMs(), config.getSensorIntervalMs(), resendQueue.size());

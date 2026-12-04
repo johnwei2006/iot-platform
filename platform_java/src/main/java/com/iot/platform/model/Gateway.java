@@ -29,6 +29,9 @@ public class Gateway {
     private String ownerUserId;
     @TableField("last_seen")
     private Date lastSeen;
+    /** 最近一次时间同步申请（0x04）到达时间 */
+    @TableField("last_time_sync_at")
+    private Date lastTimeSyncAt;
     @TableField("created_at")
     private Date createdAt;
     @TableField("updated_at")
@@ -71,6 +74,8 @@ public class Gateway {
     public void setOwnerUserId(String ownerUserId) { this.ownerUserId = ownerUserId; }
     public Date getLastSeen() { return lastSeen; }
     public void setLastSeen(Date lastSeen) { this.lastSeen = lastSeen; }
+    public Date getLastTimeSyncAt() { return lastTimeSyncAt; }
+    public void setLastTimeSyncAt(Date lastTimeSyncAt) { this.lastTimeSyncAt = lastTimeSyncAt; }
     public Date getCreatedAt() { return createdAt; }
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
     public Date getUpdatedAt() { return updatedAt; }

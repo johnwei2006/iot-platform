@@ -97,6 +97,27 @@ public class UplinkScheduleTest {
         assertEquals(0, queue.size(), "ACK of the latest messageId must clear the pending entry");
     }
 
+    @Test
+    public void timeSyncRequestIsEmptyUplinkNotTrackedForResend() throws Exception {
+        GatewayConfig config = new GatewayConfig();
+        ProtocolCodec codec = new ProtocolCodec();
+        UplinkResendQueue queue = new UplinkResendQueue(config);
+        RecordingConnection connection = new RecordingConnection();
+        PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, connection,
+                () -> new byte[10], queue, () -> true);
+
+        reporter.sendTimeSyncRequest();
+
+        assertEquals(1, connection.sent.size());
+        TransportMessage message = GatewayFrameCodec.decodePayload(connection.sent.get(0), codec);
+        assertEquals(PeriodicUplinkReporter.TIME_SYNC_REQUEST_SERVICE_TYPE, message.getServiceType());
+        assertEquals(4, message.getServiceType());
+        assertEquals(0, message.getServiceData().length, "0x04 is an empty-payload uplink");
+        assertTrue(message.getEventId() > 0);
+        assertTrue(message.getMessageId() > 0);
+        assertEquals(0, queue.size(), "0x04 follows heartbeat policy: no resend tracking");
+    }
+
     private static final class RecordingConnection implements GatewayConnection {
         final List<byte[]> sent = new ArrayList<>();
 

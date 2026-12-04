@@ -74,6 +74,22 @@ export interface GatewayCommandRecord {
   createdAt?: string;
 }
 
+export interface GatewayOnlineLogRecord {
+  id: string;
+  gatewayCode: string;
+  eventType: 'ONLINE' | 'OFFLINE';
+  connectType?: string;
+  ip?: string;
+  port?: number;
+  eventTime?: string;
+  createdAt?: string;
+}
+
+export interface GatewayOnlineLogPage {
+  records: GatewayOnlineLogRecord[];
+  total: number;
+}
+
 export type GatewayInfoPayload = Record<string, string | number | boolean | null | undefined>;
 export type GatewayConfigPayload = {
   configVersion?: number;
@@ -135,6 +151,10 @@ export function listGatewayReports(params: { gatewayCode?: string; serviceType?:
 
 export function listGatewayInfoHistory(params: { gatewayCode?: string; page?: number; size?: number }) {
   return request<GatewayInfoHistoryPage>({ url: '/api/gateway-manage/info-history', method: 'GET', params });
+}
+
+export function listGatewayOnlineLog(params: { gatewayCode?: string; page?: number; size?: number }) {
+  return request<GatewayOnlineLogPage>({ url: '/api/gateway-manage/online-log', method: 'GET', params });
 }
 
 export function listGatewayConfigs(params: { gatewayCode?: string; limit?: number }) {

@@ -4,14 +4,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
 import jakarta.annotation.PostConstruct;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proxy.model.CommonTransportMessage;
 import com.proxy.persistence.DeviceInfoService;
 import com.proxy.persistence.GatewayRecordService;
@@ -120,6 +124,47 @@ public class GatewayAuthService {
 		public byte[] token;
 	}
 
+	/** 网关 TCP 连接事件转发平台的交换机与路由键（platform 消费落 iot_gateway_online_log）。 */
+	static final String CONNECTION_EVENT_EXCHANGE = "iot.exchange";
+	static final String CONNECTION_EVENT_ROUTING_KEY = "proxy.connection";
+
+	private static final String EVENT_ONLINE = "ONLINE";
+	private static final String EVENT_OFFLINE = "OFFLINE";
+
+	/** 网关 TCP 连接/断开事件发布；为 null（单测/未注入）时跳过发布。 */
+	@Autowired(required = false)
+	private RabbitTemplate rabbitTemplate;
+
+	private final ObjectMapper eventMapper = new ObjectMapper();
+
+	/**
+	 * 发布网关 TCP 连接事件到平台（iot.exchange / proxy.connection）。
+	 * 发布失败只记日志，不影响收发主链路；ONLINE 由 recordConnection 的连接去重保证单连接单事件。
+	 */
+	private void publishConnectionEvent(String deviceId, String ip, int port, String eventType, String connectType) {
+		if (rabbitTemplate == null) {
+			return;
+		}
+		try {
+			ObjectNode node = eventMapper.createObjectNode();
+			node.put("deviceId", deviceId);
+			node.put("ip", ip);
+			node.put("port", port);
+			node.put("eventType", eventType);
+			if (connectType != null && !connectType.isEmpty()) {
+				node.put("connectType", connectType);
+			}
+			node.put("eventTime", System.currentTimeMillis());
+			rabbitTemplate.convertAndSend(CONNECTION_EVENT_EXCHANGE, CONNECTION_EVENT_ROUTING_KEY,
+					eventMapper.writeValueAsString(node));
+			logger.info("Gateway connection event published: deviceId=" + deviceId + ", eventType=" + eventType
+					+ (connectType == null ? "" : ", connectType=" + connectType) + ", ip=" + ip + ":" + port);
+		} catch (Exception e) {
+			logger.error("Failed to publish gateway connection event: deviceId=" + deviceId
+					+ ", eventType=" + eventType + ", error=" + e.getMessage());
+		}
+	}
+
 	/**
 	 * 处理网关认证请求：校验已入库网关的预共享密钥，成功则签发新 token（旧 token 作废）。
 	 */
@@ -183,6 +228,8 @@ public class GatewayAuthService {
 			}
 			gatewayRecordService.saveReconnectRecord(deviceId, ip, port, type);
 			logger.info("Gateway " + type + " connection: deviceId=" + deviceId + ", ip=" + ip + ":" + port);
+			// 连接去重后转发 ONLINE 事件到平台（FIRST/RECONNECT 随事件携带）
+			publishConnectionEvent(deviceId, ip, port, EVENT_ONLINE, type);
 		} catch (Exception e) {
 			logger.error("Failed to save reconnect record: deviceId=" + deviceId + ", error=" + e.getMessage());
 		}
@@ -233,6 +280,8 @@ public class GatewayAuthService {
 		if (session != null && session.ip.equals(ip) && session.port == port) {
 			sessions.remove(deviceId);
 		}
+		// 断开即记下线：已知网关的 TCP 断开转发平台（未发过任何上行的裸连接无 deviceId，不记录）
+		publishConnectionEvent(deviceId, ip, port, EVENT_OFFLINE, null);
 		try {
 			gatewayTokenStoreService.invalidateTokens(deviceId);
 			logger.info("Gateway connection closed, session removed and token invalidated: deviceId=" + deviceId);

@@ -8,13 +8,14 @@ import com.iot.platform.service.gateway.GatewayConfigDownlinkService;
 import com.iot.platform.service.gateway.GatewayConfigService;
 import com.iot.platform.service.gateway.GatewayInfoHistoryService;
 import com.iot.platform.service.gateway.GatewayNodeService;
+import com.iot.platform.service.gateway.GatewayOnlineLogService;
 import com.iot.platform.service.gateway.GatewayReportService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 网关管理业务接口：上报查询、信息查询、命令日志与远程重启。 */
+/** 网关管理业务接口：上报查询、信息查询、命令日志、上下线历史与远程重启。 */
 @RestController
 @RequestMapping("/api/gateway-manage")
 public class GatewayManageController {
@@ -24,17 +25,20 @@ public class GatewayManageController {
     private final GatewayInfoHistoryService infoHistoryService;
     private final GatewayConfigService configService;
     private final GatewayNodeService nodeService;
+    private final GatewayOnlineLogService onlineLogService;
 
     public GatewayManageController(GatewayReportService reportService,
                                    GatewayConfigDownlinkService downlinkService,
                                    GatewayInfoHistoryService infoHistoryService,
                                    GatewayConfigService configService,
-                                   GatewayNodeService nodeService) {
+                                   GatewayNodeService nodeService,
+                                   GatewayOnlineLogService onlineLogService) {
         this.reportService = reportService;
         this.downlinkService = downlinkService;
         this.infoHistoryService = infoHistoryService;
         this.configService = configService;
         this.nodeService = nodeService;
+        this.onlineLogService = onlineLogService;
     }
 
     /** 网关下节点列表：编码/名称/类型/入网时间/上报频率 + 传感器与设备数量统计。 */
@@ -95,6 +99,17 @@ public class GatewayManageController {
                                    @RequestParam(required = false) Integer serviceType,
                                    @RequestParam(defaultValue = "100") int limit) {
         return ApiResponse.success(downlinkService.logs(gatewayCode, serviceType, limit));
+    }
+
+    /** 网关 TCP 上下线历史：时间倒序分页（ProxyTcp 连接事件经 MQ 落库）。 */
+    @GetMapping("/online-log")
+    public ApiResponse<?> onlineLog(@RequestParam(required = false) String gatewayCode,
+                                    @RequestParam(defaultValue = "1") int page,
+                                    @RequestParam(defaultValue = "10") int size) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", onlineLogService.count(gatewayCode));
+        result.put("records", onlineLogService.list(gatewayCode, page, size));
+        return ApiResponse.success(result);
     }
 
     @PostMapping("/reboot")

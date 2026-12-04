@@ -32,6 +32,8 @@ public class RabbitConfig {
     private String proxyUplink;
     @Value("${app.mq.proxy-downlink}")
     private String proxyDownlink;
+    @Value("${app.mq.proxy-connection}")
+    private String proxyConnection;
 
     @Bean
     public TopicExchange iotExchange() {
@@ -61,6 +63,11 @@ public class RabbitConfig {
     }
 
     @Bean
+    public Queue proxyConnectionQueue() {
+        return durableWithDlq(proxyConnection);
+    }
+
+    @Bean
     public Queue deadLetterQueue() {
         return new Queue(DLQ, true);
     }
@@ -73,6 +80,11 @@ public class RabbitConfig {
     @Bean
     public Binding bindProxyDownlink() {
         return new Binding(proxyDownlink, Binding.DestinationType.QUEUE, exchange, proxyDownlink, null);
+    }
+
+    @Bean
+    public Binding bindProxyConnection() {
+        return new Binding(proxyConnection, Binding.DestinationType.QUEUE, exchange, proxyConnection, null);
     }
 
     @Bean

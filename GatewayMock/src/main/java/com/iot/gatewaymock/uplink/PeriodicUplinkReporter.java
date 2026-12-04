@@ -25,6 +25,8 @@ public final class PeriodicUplinkReporter {
 
     public static final int HEARTBEAT_SERVICE_TYPE = 0x01;
     public static final int SENSOR_DATA_SERVICE_TYPE = 0x18;
+    /** 0x04 时间同步申请：网关发起的空报文，认证成功后发送一次。 */
+    public static final int TIME_SYNC_REQUEST_SERVICE_TYPE = 0x04;
 
     private static final List<Integer> SCHEDULED_SERVICE_TYPES = Collections.unmodifiableList(
             Arrays.asList(HEARTBEAT_SERVICE_TYPE, SENSOR_DATA_SERVICE_TYPE));
@@ -131,6 +133,28 @@ public final class PeriodicUplinkReporter {
                 log.warn("resend failed eventId={} messageId={}: {}",
                         entry.getEventId(), entry.getMessageId(), e.getMessage());
             }
+        }
+    }
+
+    /**
+     * 时间同步申请（0x04 空报文）：认证成功后调用，模拟真实网关开机校时。
+     * 与心跳同为无重发队列的一次性上行；丢失时依赖重连后再次触发。
+     */
+    public void sendTimeSyncRequest() {
+        int sequence = cycle.incrementAndGet();
+        try {
+            int messageId = nextMessageId();
+            int eventId = nextEventId();
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
+                    config.getNodeId(), TIME_SYNC_REQUEST_SERVICE_TYPE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, messageId,
+                    tokenSupplier.get(), new byte[0]);
+            connection.send(payload);
+            log.info("time sync request sent (0x04): sequence={} messageId={} eventId={}",
+                    sequence, messageId, eventId);
+        } catch (RuntimeException | IOException e) {
+            log.warn("time sync request (0x04) failed: {}", e.getMessage());
         }
     }
 

@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS `iot_gateway` (
   `org_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '所属机构编码（数据权限前缀匹配）',
   `owner_user_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '归属用户（SELF 数据权限）',
   `last_seen` datetime(6) DEFAULT NULL,
+  `last_time_sync_at` datetime(6) DEFAULT NULL COMMENT '最近一次时间同步申请（0x04）到达时间',
   `created_at` datetime(6) DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
   `address` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '安装地点',
@@ -201,6 +202,18 @@ CREATE TABLE IF NOT EXISTS `iot_gateway` (
   KEY `idx_iot_gateway_status` (`status`),
   KEY `idx_gateway_area` (`area_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='网关（由 iot_device 迁移）';
+CREATE TABLE IF NOT EXISTS `iot_gateway_online_log` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '主键',
+  `gateway_code` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '网关编码',
+  `event_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'ONLINE / OFFLINE',
+  `connect_type` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'FIRST / RECONNECT（仅 ONLINE）',
+  `ip` varchar(45) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '网关来源 IP',
+  `port` int DEFAULT NULL COMMENT '网关来源端口',
+  `event_time` datetime(6) NOT NULL COMMENT '事件时间（TCP 连接/断开）',
+  `created_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_gateway_time` (`gateway_code`, `event_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='网关 TCP 上下线历史（ProxyTcp 事件经 MQ 落库）';
 CREATE TABLE IF NOT EXISTS `iot_gateway_command_log` (
   `id` varchar(36) NOT NULL COMMENT '主键',
   `gateway_code` varchar(64) NOT NULL COMMENT '网关编码',

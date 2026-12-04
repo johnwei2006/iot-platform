@@ -89,6 +89,22 @@ public class BusinessDispatcherHandlerTest {
     }
 
     @Test
+    public void dispatchesEmptyDecodeStatusForEmptyPayloadProtocols() throws Exception {
+        // 0x01/0x04 等空报文上行解码成功但 decodeStatus=EMPTY，必须同样进入业务分派
+        UplinkProtocolService service = mock(UplinkProtocolService.class);
+        when(service.serviceType()).thenReturn(ServiceType.GATEWAY_TIME_SYNC_REQUEST);
+        when(service.process(any(UplinkMessage.class)))
+                .thenReturn(ProcessResult.success(1, 0));
+        BusinessDispatcherHandler handler =
+                new BusinessDispatcherHandler(Collections.singletonList(service));
+
+        ProcessResult result = handler.dispatch(message(4, null, "EMPTY"));
+
+        assertEquals(ProcessResult.STATUS_OK, result.getStatus());
+        verify(service).process(any(UplinkMessage.class));
+    }
+
+    @Test
     public void returnsNoServiceWhenNothingRegistered() throws Exception {
         BusinessDispatcherHandler handler = new BusinessDispatcherHandler(
                 Collections.<UplinkProtocolService>emptyList());

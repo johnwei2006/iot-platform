@@ -99,8 +99,10 @@ public class BusinessDispatcherHandler implements UplinkHandler {
 
     private boolean canDispatch(UplinkMessage message) {
         // 老消息可能不带 decodeStatus，此时只要有 serviceType 就允许分派；
+        // EMPTY 表示空报文协议解码成功（如 0x01 心跳、0x04 时间同步申请），同样允许分派；
         // 是否需要 serviceDataDecoded 由协议 service 自己判断（空报文协议没有结构化字段）。
         String status = message.getDecodeStatus();
-        return status == null || status.isEmpty() || "OK".equalsIgnoreCase(status);
+        return status == null || status.isEmpty()
+                || "OK".equalsIgnoreCase(status) || "EMPTY".equalsIgnoreCase(status);
     }
 }

@@ -7,6 +7,7 @@ import GatewayInfoPanel from './components/GatewayInfoPanel.vue';
 import GatewayInfoHistory from './components/GatewayInfoHistory.vue';
 import GatewayConfigForm from './components/GatewayConfigForm.vue';
 import GatewaySendLogTable from './components/GatewaySendLogTable.vue';
+import GatewayOnlineLogTable from './components/GatewayOnlineLogTable.vue';
 import {
   GATEWAY_CONFIG_FIELDS,
   configRadio,
@@ -14,6 +15,7 @@ import {
   listGatewayCommands,
   listGatewayConfigs,
   listGatewayInfoHistory,
+  listGatewayOnlineLog,
   listGatewayReports,
   rebootGateway,
   type GatewayCommandRecord,
@@ -21,6 +23,7 @@ import {
   type GatewayConfigRecord,
   type GatewayInfoHistoryRecord,
   type GatewayInfoPayload,
+  type GatewayOnlineLogRecord,
   type GatewayReportRecord,
 } from '@/api/iot/gatewayManage';
 
@@ -31,6 +34,11 @@ const infoHistoryPage = ref(1);
 const infoHistorySize = ref(10);
 const infoHistoryTotal = ref(0);
 const infoHistoryLoading = ref(false);
+const onlineLog = ref<GatewayOnlineLogRecord[]>([]);
+const onlineLogPage = ref(1);
+const onlineLogSize = ref(10);
+const onlineLogTotal = ref(0);
+const onlineLogLoading = ref(false);
 const configReports = ref<GatewayReportRecord[]>([]);
 const configRecords = ref<GatewayConfigRecord[]>([]);
 const commands = ref<GatewayCommandRecord[]>([]);
@@ -64,6 +72,23 @@ async function loadInfoHistory() {
     console.error('gateway infoHistory load failed', error);
   } finally {
     infoHistoryLoading.value = false;
+  }
+}
+
+async function loadOnlineLog() {
+  onlineLogLoading.value = true;
+  try {
+    const res = await listGatewayOnlineLog({
+      gatewayCode: gatewayCode.value,
+      page: onlineLogPage.value,
+      size: onlineLogSize.value,
+    });
+    onlineLog.value = res.data?.records ?? [];
+    onlineLogTotal.value = res.data?.total ?? 0;
+  } catch (error) {
+    console.error('gateway onlineLog load failed', error);
+  } finally {
+    onlineLogLoading.value = false;
   }
 }
 
@@ -108,7 +133,7 @@ async function loadCommands() {
 
 async function load() {
   if (!gatewayCode.value) return;
-  await Promise.all([loadGatewayInfo(), loadInfoHistory(), loadConfig(), loadCommands()]);
+  await Promise.all([loadGatewayInfo(), loadInfoHistory(), loadOnlineLog(), loadConfig(), loadCommands()]);
   applyConfig();
 }
 
@@ -116,6 +141,12 @@ function onInfoHistoryChange(page: number, size: number) {
   infoHistoryPage.value = page;
   infoHistorySize.value = size;
   void loadInfoHistory();
+}
+
+function onOnlineLogChange(page: number, size: number) {
+  onlineLogPage.value = page;
+  onlineLogSize.value = size;
+  void loadOnlineLog();
 }
 
 async function send() {
@@ -161,10 +192,13 @@ async function reboot() {
 
 watch(gatewayCode, () => {
   infoHistoryPage.value = 1;
+  onlineLogPage.value = 1;
   info.value = {};
   infoReportedAt.value = undefined;
   infoHistory.value = [];
   infoHistoryTotal.value = 0;
+  onlineLog.value = [];
+  onlineLogTotal.value = 0;
   configRecords.value = [];
   configReports.value = [];
   commands.value = [];
@@ -201,6 +235,17 @@ onMounted(load);
         <h3 class="panel-title">{{ $t('gatewayManage.sendRecord') }}</h3>
         <GatewaySendLogTable :commands="commands" />
       </section>
+      <section class="panel quadrant onlinelog-quadrant">
+        <h3 class="panel-title">{{ $t('gatewayManage.onlineLog') }}</h3>
+        <GatewayOnlineLogTable
+          :records="onlineLog"
+          :total="onlineLogTotal"
+          :page="onlineLogPage"
+          :size="onlineLogSize"
+          :loading="onlineLogLoading"
+          @change="onOnlineLogChange"
+        />
+      </section>
     </div>
   </GatewayConsole>
 </template>
@@ -209,7 +254,7 @@ onMounted(load);
 .quad-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  grid-template-areas: 'info config' 'history sendlog';
+  grid-template-areas: 'info config' 'history sendlog' 'onlinelog onlinelog';
   gap: 16px;
   align-items: stretch;
 }
@@ -217,8 +262,9 @@ onMounted(load);
 .config-quadrant { grid-area: config; }
 .history-quadrant { grid-area: history; }
 .sendlog-quadrant { grid-area: sendlog; }
+.onlinelog-quadrant { grid-area: onlinelog; }
 .quadrant { min-width: 0; min-height: 0; }
 @media (max-width: 1100px) {
-  .quad-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'info' 'config' 'history' 'sendlog'; }
+  .quad-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'info' 'config' 'history' 'sendlog' 'onlinelog'; }
 }
 </style>

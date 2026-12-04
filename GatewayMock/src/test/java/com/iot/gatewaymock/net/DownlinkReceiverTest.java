@@ -635,6 +635,32 @@ public class DownlinkReceiverTest {
         assertEquals(9, call.downlink.path("action").asInt());
     }
 
+    @Test
+    public void timeSyncResponseDownlinkGetsAckOnly() throws Exception {
+        FakeConnection connection = new FakeConnection();
+        DownlinkReceiver receiver = receiver(connection);
+        ProtocolCodec codec = new ProtocolCodec();
+        // 平台回显 0x04 的同一 eventId，六个 u8 时间字段（year 两位，2026 -> 26）
+        ObjectNode timeFields = codec.sample(3).deepCopy();
+        timeFields.put("year", 26);
+        timeFields.put("month", 12);
+        timeFields.put("date", 4);
+        timeFields.put("hour", 10);
+        timeFields.put("minute", 20);
+        timeFields.put("second", 30);
+        byte[] downlink = GatewayFrameCodec.buildPayload("30261203001", 3,
+                codec.encode(3, timeFields), 12345, 9, TOKEN);
+
+        receiver.accept(GatewayFrameCodec.decodePayload(downlink, codec));
+
+        assertEquals(1, connection.sent.size(),
+                "0x03 is downlink-only: transport ACK but no business uplink");
+        TransportMessage ack = GatewayFrameCodec.decodePayload(connection.sent.get(0), codec);
+        assertEquals(0, ack.getServiceType());
+        assertEquals(12345, ack.getEventId(), "ACK echoes the time-sync eventId");
+        assertEquals(9, ack.getMessageId());
+    }
+
     private static DownlinkReceiver receiver(FakeConnection connection) {
         return new DownlinkReceiver(new GatewayConfig(), connection,
                 new ProtocolCodec(), () -> TOKEN);

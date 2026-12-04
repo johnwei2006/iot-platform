@@ -25,6 +25,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
 
     private static final Logger log = LoggerFactory.getLogger(DownlinkReceiver.class);
     private static final int MAX_SEEN_EVENTS = 4096;
+    private static final int GATEWAY_TIME_SYNC_RESPONSE = 3;
     private static final int GATEWAY_INFO_QUERY = 5;
     private static final int GATEWAY_INFO_REPORT = 6;
     private static final int GATEWAY_CONFIG_QUERY = 7;
@@ -168,7 +169,27 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         } else if (!duplicate && serviceType == GATEWAY_REBOOT) {
             rebootListener.onReboot(eventId, message.getMessageId(),
                     business == null ? null : business.getBusiness());
+        } else if (!duplicate && serviceType == GATEWAY_TIME_SYNC_RESPONSE) {
+            logTimeSyncApplied(eventId, business == null ? null : business.getBusiness());
         }
+    }
+
+    /**
+     * 0x03 时间同步反馈：0x04 申请的响应，回显同一 eventId；无网关业务上行响应，
+     * 传输层 ACK 已由通用逻辑完成，此处仅按固件 20YY 约定记录校时结果。
+     */
+    private void logTimeSyncApplied(int eventId, JsonNode downlink) {
+        if (downlink == null || downlink.path("year").isMissingNode()) {
+            log.warn("time sync response missing fields: eventId={}", eventId);
+            return;
+        }
+        int year = downlink.path("year").asInt();
+        String time = String.format("%04d-%02d-%02d %02d:%02d:%02d",
+                year < 100 ? 2000 + year : year,
+                downlink.path("month").asInt(), downlink.path("date").asInt(),
+                downlink.path("hour").asInt(), downlink.path("minute").asInt(),
+                downlink.path("second").asInt());
+        log.info("time sync applied: eventId={} time={}", eventId, time);
     }
 
     /** 0x05 查询 -> 0x06 上报：eventId 原样回显，messageId 作为新传输标识重新生成。 */
