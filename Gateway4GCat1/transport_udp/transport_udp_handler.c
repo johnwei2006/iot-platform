@@ -238,7 +238,10 @@ static void cloud_uplink_process(void* data){
 				put_cloud_uplink_message(&raw_udp_message);
 
         //7. free gateway_uplink_message, ignore: after ack message processed in remove_uplink_message_cache
-        if(transport_udp_message != RT_NULL && transport_udp_message->transport_udp_data != RT_NULL && transport_udp_message->transport_udp_data->service_type == SERVICE_TYPE_HEARTBEAT){
+        //   心跳与认证请求 0x69 均不入缓存，必须在发送后立即释放，否则每次认证重试泄漏整条消息
+        if(transport_udp_message != RT_NULL && transport_udp_message->transport_udp_data != RT_NULL
+                && (transport_udp_message->transport_udp_data->service_type == SERVICE_TYPE_HEARTBEAT
+                || transport_udp_message->transport_udp_data->service_type == SERVICE_TYPE_GATEWAY_AUTH_REQUEST)){
           free_transport_udp_message(transport_udp_message);
           transport_udp_message = RT_NULL;
         }

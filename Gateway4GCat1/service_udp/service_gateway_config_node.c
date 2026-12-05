@@ -17,6 +17,10 @@ rt_err_t service_execute_gateway_config_node(void* transport_udp_message, void* 
         rt_kprintf("Info: gateway_node_config is NULL\n");
         return RT_EINVAL;
     }
+    if(gateway_node_config->node_size > MAX_NODES){
+        rt_kprintf("Warning: node_size %d exceeds MAX_NODES, clamp!\n", gateway_node_config->node_size);
+        gateway_node_config->node_size = MAX_NODES;
+    }
     rt_kprintf("Info: Updating gateway node configuration...\n");
     rt_kprintf("Info: Node Size: %d\n", gateway_node_config->node_size);
 

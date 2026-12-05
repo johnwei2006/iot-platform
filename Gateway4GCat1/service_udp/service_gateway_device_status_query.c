@@ -21,8 +21,10 @@ rt_err_t service_execute_gateway_device_status_query(void* transport_udp_message
     rt_err_t taken = take_business_data_cache(downlink_message_ptr->transport_udp_data->event_id, (void **)&status_query);
     if (taken != RT_EOK || status_query == RT_NULL) {
         status_query = (service_data_gateway_device_status_query_t *)downlink_message_ptr->service_data->business_data;
-        downlink_message_ptr->service_data->business_data = RT_NULL;
     }
+    // 无论数据来自 cache 还是消息，都必须清空下行消息指针：decode 把同一指针
+    // 同时挂在消息与 cache 上，handler 随后 release 会 free 消息侧指针
+    downlink_message_ptr->service_data->business_data = RT_NULL;
     if (status_query == RT_NULL) {
         rt_kprintf("0x1D: status query business data not found, event_id: %d\n",
                    downlink_message_ptr->transport_udp_data->event_id);

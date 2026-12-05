@@ -216,6 +216,10 @@ flash_status update_config_node(config_node_list_t *config_node_list){
         rt_kprintf("read_config_by_key: read gateway config failed!\n");
         return RT_FALSE;
     }
+    if(config_node_list->nodes_count > MAX_NODES){
+        rt_kprintf("update_config_node: nodes_count %d exceeds MAX_NODES, clamp!\n", config_node_list->nodes_count);
+        config_node_list->nodes_count = MAX_NODES;
+    }
     // 1. check and delete nodes that are not in config_node_list
 
     uint16_t block_nums_to_free[MAX_NODES];
@@ -282,7 +286,11 @@ flash_status query_config_node_list(config_node_list_t *config_node_list){
         return RT_FALSE;
     }
     config_node_list->nodes_count = gateway_config.nodes_count;
-    for(uint8_t i = 0; i < gateway_config.nodes_count; i++){
+    if(config_node_list->nodes_count > MAX_NODES){
+        rt_kprintf("query_config_node_list: nodes_count %d exceeds MAX_NODES, clamp!\n", config_node_list->nodes_count);
+        config_node_list->nodes_count = MAX_NODES;
+    }
+    for(uint8_t i = 0; i < config_node_list->nodes_count; i++){
         config_node_serial_t config_node = {0};
         status = block_read(gateway_config.node_block_numbers[i], &config_node, sizeof(config_node_serial_t)); 
         if(status != FLASH_OK){
@@ -292,8 +300,8 @@ flash_status query_config_node_list(config_node_list_t *config_node_list){
         config_node_list->config_nodes[i].node_type = config_node.node_type;
         memcpy(config_node_list->config_nodes[i].node_id, config_node.node_id, NODE_ID_LENGTH);  
         config_node_list->config_nodes[i].report_interval = config_node.report_interval;
-        config_node_list->config_nodes[i].sensors_count = config_node.sensors_count;
-        config_node_list->config_nodes[i].devices_count = config_node.devices_count;
+        config_node_list->config_nodes[i].sensors_count = config_node.sensors_count > MAX_CHANNELS ? MAX_CHANNELS : config_node.sensors_count;
+        config_node_list->config_nodes[i].devices_count = config_node.devices_count > MAX_CHANNELS ? MAX_CHANNELS : config_node.devices_count;
     }
     rt_memcpy(config_node_list->config_time, gateway_config.config_time, sizeof(gateway_config.config_time));
     return status;
@@ -413,6 +421,15 @@ flash_status update_config_sensor_list(config_sensor_list_t *config_sensor_list)
         return RT_FALSE;
     }
 
+    if(config_sensor_list->sensor_count > MAX_CHANNELS){
+        rt_kprintf("update_config_sensor_list: sensor_count %d exceeds MAX_CHANNELS, clamp!\n", config_sensor_list->sensor_count);
+        config_sensor_list->sensor_count = MAX_CHANNELS;
+    }
+    if(node_config.sensors_count > MAX_CHANNELS){
+        rt_kprintf("update_config_sensor_list: sensors_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.sensors_count);
+        node_config.sensors_count = MAX_CHANNELS;
+    }
+
     uint16_t block_nums_to_free[MAX_CHANNELS];
     uint8_t  block_nums_to_free_count = 0;
 
@@ -471,6 +488,10 @@ flash_status query_config_sensor_list(config_sensor_list_t *config_sensor_list){
     if(status != FLASH_OK){
         rt_kprintf("read_config_by_key: read node config failed!\n");
         return RT_FALSE;
+    }
+    if(node_config.sensors_count > MAX_CHANNELS){
+        rt_kprintf("query_config_sensor_list: sensors_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.sensors_count);
+        node_config.sensors_count = MAX_CHANNELS;
     }
     config_sensor_list->sensor_count = node_config.sensors_count;
     for (uint8_t i = 0; i < config_sensor_list->sensor_count; i++) {
@@ -555,6 +576,15 @@ flash_status update_config_device_list(config_device_list_t *config_device_list)
         return RT_FALSE;
     }
 
+    if(config_device_list->device_count > MAX_CHANNELS){
+        rt_kprintf("update_config_device_list: device_count %d exceeds MAX_CHANNELS, clamp!\n", config_device_list->device_count);
+        config_device_list->device_count = MAX_CHANNELS;
+    }
+    if(node_config.devices_count > MAX_CHANNELS){
+        rt_kprintf("update_config_device_list: devices_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.devices_count);
+        node_config.devices_count = MAX_CHANNELS;
+    }
+
     uint16_t block_nums_to_free[MAX_CHANNELS];
     uint8_t  block_nums_to_free_count = 0;
 
@@ -614,6 +644,10 @@ flash_status query_config_device_list(config_device_list_t *config_device_list){
         rt_kprintf("read_config_by_key: read node config failed!\n");
         return RT_FALSE;
     }
+    if(node_config.devices_count > MAX_CHANNELS){
+        rt_kprintf("query_config_device_list: devices_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.devices_count);
+        node_config.devices_count = MAX_CHANNELS;
+    }
     for(uint8_t i = 0; i < node_config.devices_count; i++){
         status = read_config_device(&config_device_list->devices[i], config_device_list->node_id, node_config.device_block_numbers[i]);
         if(status != FLASH_OK){
@@ -648,6 +682,10 @@ flash_status query_config_task_list(config_gateway_task_list_t *config_task_list
     config_task_list->task_count = block_size_by_type(BLOCK_TYPE_TASK);
     if(config_task_list->task_count == 0xFFFF){
         return FLASH_ERROR_NOT_FOUND;
+    }
+    if(config_task_list->task_count > MAX_TASKS_COUNT){
+        rt_kprintf("query_config_task_list: task_count %d exceeds MAX_TASKS_COUNT, clamp!\n", config_task_list->task_count);
+        config_task_list->task_count = MAX_TASKS_COUNT;
     }
     for(uint8_t i = 0; i < config_task_list->task_count; i++){
         uint16_t block_num = block_find_by_type(BLOCK_TYPE_TASK, i + 1);

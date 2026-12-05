@@ -237,12 +237,33 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 rt_kprintf("Error: Invalid business data payload length for node config\n");
                 ret = -RT_EINVAL;
                 break;
-            }            
+            }
             //decode gateway node config message
             service_data_config_node_t *node_config = (service_data_config_node_t *)rt_malloc(sizeof(service_data_config_node_t));
+            if (node_config == RT_NULL) {
+                rt_kprintf("malloc node_config failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
+            rt_memset(node_config, 0, sizeof(service_data_config_node_t));
             node_config->node_size = udp_message->service_data->business_data_payload[0];
-        
+            // count/length 边界校验：node_size 上限 MAX_NODES，载荷须覆盖全部节点项
+            if (node_config->node_size > MAX_NODES
+                    || udp_message->service_data->business_data_payload_length
+                       < (uint16_t)(1 + node_config->node_size * (NODE_ID_LENGTH + 4))) {
+                rt_kprintf("Error: node config node_size invalid: %d, payload_length: %d\n",
+                           node_config->node_size, udp_message->service_data->business_data_payload_length);
+                rt_free(node_config);
+                ret = -RT_EINVAL;
+                break;
+            }
             node_config->node_config_items = rt_malloc(sizeof(service_data_config_node_item_t) * node_config->node_size);
+            if (node_config->node_config_items == RT_NULL) {
+                rt_kprintf("malloc node_config_items failed\n");
+                rt_free(node_config);
+                ret = -RT_ENOMEM;
+                break;
+            }
             for(uint8_t i = 0; i < node_config->node_size; i++){
                 node_config->node_config_items[i].node_type = udp_message->service_data->business_data_payload[i*(NODE_ID_LENGTH + 4) + 1];
                 rt_memcpy(node_config->node_config_items[i].node_id, &udp_message->service_data->business_data_payload[i*(NODE_ID_LENGTH + 4) + 2], NODE_ID_LENGTH);
@@ -260,8 +281,24 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }        
             //decode gateway sensor report config message
             config_sensor_list_t *sensor_config = (config_sensor_list_t *)rt_calloc(1, sizeof(config_sensor_list_t));
+            if (sensor_config == RT_NULL) {
+                rt_kprintf("malloc sensor_config failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
             rt_memcpy(sensor_config->node_id, udp_message->service_data->business_data_payload, NODE_ID_LENGTH);
             sensor_config->sensor_count = udp_message->service_data->business_data_payload[NODE_ID_LENGTH];
+            // count/length 边界校验：sensor_count 上限 MAX_CHANNELS，载荷须覆盖全部传感器项
+            if (sensor_config->sensor_count > MAX_CHANNELS
+                    || udp_message->service_data->business_data_payload_length
+                       < (uint16_t)(NODE_ID_LENGTH + 1
+                                    + sensor_config->sensor_count * (3 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH))) {
+                rt_kprintf("Error: sensor config sensor_count invalid: %d, payload_length: %d\n",
+                           sensor_config->sensor_count, udp_message->service_data->business_data_payload_length);
+                rt_free(sensor_config);
+                ret = -RT_EINVAL;
+                break;
+            }
 
             for(uint8_t i = 0; i < sensor_config->sensor_count; i++){
                 sensor_config->sensors[i].channel = udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*(3 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH)];
@@ -280,8 +317,24 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }        
             //decode gateway device config message
             config_device_list_t *device_config = (config_device_list_t *)rt_calloc(1,sizeof(config_device_list_t));
+            if (device_config == RT_NULL) {
+                rt_kprintf("malloc device_config failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
             rt_memcpy(device_config->node_id, udp_message->service_data->business_data_payload, NODE_ID_LENGTH);
             device_config->device_count = udp_message->service_data->business_data_payload[NODE_ID_LENGTH];
+            // count/length 边界校验：device_count 上限 MAX_CHANNELS，载荷须覆盖全部设备项
+            if (device_config->device_count > MAX_CHANNELS
+                    || udp_message->service_data->business_data_payload_length
+                       < (uint16_t)(NODE_ID_LENGTH + 1
+                                    + device_config->device_count * (4 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH * 3))) {
+                rt_kprintf("Error: device config device_count invalid: %d, payload_length: %d\n",
+                           device_config->device_count, udp_message->service_data->business_data_payload_length);
+                rt_free(device_config);
+                ret = -RT_EINVAL;
+                break;
+            }
 
             for(uint8_t i = 0; i < device_config->device_count; i++){
                 device_config->devices[i].channel = udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*(4 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH*3)];
@@ -365,26 +418,48 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             
             //decode gateway task message
             config_gateway_task_t *config_task = (config_gateway_task_t *)rt_malloc(sizeof(config_gateway_task_t));
+            if (config_task == RT_NULL) {
+                rt_kprintf("malloc config_task failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
+            rt_memset(config_task, 0, sizeof(config_gateway_task_t));
             config_task->task_id = udp_message->service_data->business_data_payload[0];
             config_task->enabled = udp_message->service_data->business_data_payload[2];
-            rt_memcpy(config_task->trigger_time, &udp_message->service_data->business_data_payload[8], 4);
+            // count/length 边界校验：触发器上限 2（triggers[2]）、动作上限 3（actions[3]），
+            // 且载荷须覆盖 action_size 读取偏移，防止越界读
             config_task->trigger_size = udp_message->service_data->business_data_payload[12];
-            for(int i = 0; i < config_task->trigger_size; i++){
-                config_task->triggers[i].join_type = udp_message->service_data->business_data_payload[13 + i];
-                rt_memcpy(config_task->triggers[i].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
-                config_task->triggers[i].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
-                config_task->triggers[i].compare_type = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
-                config_task->triggers[i].value = (uint32_t)udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 2] << 24 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 3] << 16 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 5];  
+            rt_bool_t task_valid = (config_task->trigger_size <= 2)
+                && (udp_message->service_data->business_data_payload_length
+                    > (uint16_t)(12 + config_task->trigger_size * (NODE_ID_LENGTH + 7)));
+            if (task_valid) {
+                config_task->action_size = udp_message->service_data->business_data_payload[12 + config_task->trigger_size * (NODE_ID_LENGTH + 7)];
+                task_valid = (config_task->action_size <= 3);
             }
-            config_task->action_size = udp_message->service_data->business_data_payload[12 + config_task->trigger_size * (NODE_ID_LENGTH + 7)];
-            for(int i = 0; i < config_task->action_size; i++){
-                rt_memcpy(config_task->actions[i].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
-                config_task->actions[i].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
-                config_task->actions[i].action = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
-                config_task->actions[i].value = (uint16_t)udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 5];
-            }
+            if (task_valid) {
+                rt_memcpy(config_task->trigger_time, &udp_message->service_data->business_data_payload[8], 3);
+                for(int i = 0; i < config_task->trigger_size; i++){
+                    config_task->triggers[i].join_type = udp_message->service_data->business_data_payload[13 + i];
+                    rt_memcpy(config_task->triggers[i].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
+                    config_task->triggers[i].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
+                    config_task->triggers[i].compare_type = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
+                    config_task->triggers[i].value = (uint32_t)udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 2] << 24 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 3] << 16 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 5];
+                }
+                config_task->action_size = udp_message->service_data->business_data_payload[12 + config_task->trigger_size * (NODE_ID_LENGTH + 7)];
+                for(int i = 0; i < config_task->action_size; i++){
+                    rt_memcpy(config_task->actions[i].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
+                    config_task->actions[i].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
+                    config_task->actions[i].action = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
+                    config_task->actions[i].value = (uint16_t)udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 5];
+                }
 
-            put_business_data_cache(udp_message->transport_udp_data->event_id, config_task);
+                put_business_data_cache(udp_message->transport_udp_data->event_id, config_task);
+            } else {
+                rt_kprintf("Error: task config trigger_size/action_size invalid: %d/%d\n",
+                           config_task->trigger_size, config_task->action_size);
+                rt_free(config_task);
+                ret = -RT_EINVAL;
+            }
             break;
         case SERVICE_TYPE_GATEWAY_CONFIG_TASK_LIST:
            if(udp_message->service_data->business_data_payload_length < 43){
@@ -394,29 +469,50 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }          
             //decode gateway task message
             config_gateway_task_list_t *config_task_list = (config_gateway_task_list_t *)rt_malloc(sizeof(config_gateway_task_list_t));
+            if (config_task_list == RT_NULL) {
+                rt_kprintf("malloc config_task_list failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
+            rt_memset(config_task_list, 0, sizeof(config_gateway_task_list_t));
             config_task_list->task_count = udp_message->service_data->business_data_payload[0];
-            for(int i = 0; i < config_task_list->task_count; i++){
-                config_task_list->config_tasks[i].task_id = udp_message->service_data->business_data_payload[1 + i];
-                config_task_list->config_tasks[i].enabled = udp_message->service_data->business_data_payload[2 + i];
-                config_task_list->config_tasks[i].trigger_type = udp_message->service_data->business_data_payload[3 + i];
-                rt_memcpy(&config_task_list->config_tasks[i].trigger_time, &udp_message->service_data->business_data_payload[4 + i], 3);
-                config_task_list->config_tasks[i].trigger_size = udp_message->service_data->business_data_payload[8 + i];
-                for(int j = 0; j < config_task_list->config_tasks[i].trigger_size; j++){
-                    config_task_list->config_tasks[i].triggers[j].join_type = udp_message->service_data->business_data_payload[5 + i];
-                    rt_memcpy(&config_task_list->config_tasks[i].triggers[j].node_id, &udp_message->service_data->business_data_payload[5 + i], NODE_ID_LENGTH);
-                    config_task_list->config_tasks[i].triggers[j].channel = udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH];
-                    config_task_list->config_tasks[i].triggers[j].compare_type = udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 1];
-                    config_task_list->config_tasks[i].triggers[j].value = (uint32_t)udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 2] << 24 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 3] << 16 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 5];  
-                }
-                config_task_list->config_tasks[i].action_size = udp_message->service_data->business_data_payload[12 + i];
-                for(int j = 0; j < config_task_list->config_tasks[i].action_size; j++){
-                    rt_memcpy(&config_task_list->config_tasks[i].actions[j].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
-                    config_task_list->config_tasks[i].actions[j].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
-                    config_task_list->config_tasks[i].actions[j].action = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
-                    config_task_list->config_tasks[i].actions[j].value = (uint16_t)udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 5];
+            // count/size 边界校验：任务数上限 MAX_TASKS_COUNT，每任务触发器 ≤2、动作 ≤3，
+            // 防止越界写 config_tasks/triggers/actions 与越界读载荷
+            rt_bool_t task_list_valid = (config_task_list->task_count <= MAX_TASKS_COUNT);
+            for(int i = 0; task_list_valid && i < config_task_list->task_count; i++){
+                if (udp_message->service_data->business_data_payload[8 + i] > 2
+                        || udp_message->service_data->business_data_payload[12 + i] > 3) {
+                    task_list_valid = RT_FALSE;
                 }
             }
-            put_business_data_cache(udp_message->transport_udp_data->event_id, config_task_list);
+            if (task_list_valid) {
+                for(int i = 0; i < config_task_list->task_count; i++){
+                    config_task_list->config_tasks[i].task_id = udp_message->service_data->business_data_payload[1 + i];
+                    config_task_list->config_tasks[i].enabled = udp_message->service_data->business_data_payload[2 + i];
+                    config_task_list->config_tasks[i].trigger_type = udp_message->service_data->business_data_payload[3 + i];
+                    rt_memcpy(&config_task_list->config_tasks[i].trigger_time, &udp_message->service_data->business_data_payload[4 + i], 3);
+                    config_task_list->config_tasks[i].trigger_size = udp_message->service_data->business_data_payload[8 + i];
+                    for(int j = 0; j < config_task_list->config_tasks[i].trigger_size; j++){
+                        config_task_list->config_tasks[i].triggers[j].join_type = udp_message->service_data->business_data_payload[5 + i];
+                        rt_memcpy(&config_task_list->config_tasks[i].triggers[j].node_id, &udp_message->service_data->business_data_payload[5 + i], NODE_ID_LENGTH);
+                        config_task_list->config_tasks[i].triggers[j].channel = udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH];
+                        config_task_list->config_tasks[i].triggers[j].compare_type = udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 1];
+                        config_task_list->config_tasks[i].triggers[j].value = (uint32_t)udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 2] << 24 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 3] << 16 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 5];
+                    }
+                    config_task_list->config_tasks[i].action_size = udp_message->service_data->business_data_payload[12 + i];
+                    for(int j = 0; j < config_task_list->config_tasks[i].action_size; j++){
+                        rt_memcpy(&config_task_list->config_tasks[i].actions[j].node_id, &udp_message->service_data->business_data_payload[14 + i], NODE_ID_LENGTH);
+                        config_task_list->config_tasks[i].actions[j].channel = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH];
+                        config_task_list->config_tasks[i].actions[j].action = udp_message->service_data->business_data_payload[14 + i + NODE_ID_LENGTH + 1];
+                        config_task_list->config_tasks[i].actions[j].value = (uint16_t)udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 4] << 8 | udp_message->service_data->business_data_payload[5 + i + NODE_ID_LENGTH + 5];
+                    }
+                }
+                put_business_data_cache(udp_message->transport_udp_data->event_id, config_task_list);
+            } else {
+                rt_kprintf("Error: task list task_count/size invalid: %d\n", config_task_list->task_count);
+                rt_free(config_task_list);
+                ret = -RT_EINVAL;
+            }
             break;
         case SERVICE_TYPE_GATEWAY_INFO_QUERY:
         case SERVICE_TYPE_GATEWAY_CONFIG_QUERY:
@@ -520,7 +616,7 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             udp_message->service_data->business_data_payload = (uint8_t*)rt_malloc(udp_message->service_data->business_data_payload_length);
             if(udp_message->service_data->business_data_payload == RT_NULL){
                 rt_kprintf("Error: Failed to malloc memory for business data payload\n");
-                rt_free(gateway_config);
+                // gateway_config 由函数尾部 remove_business_data_cache 统一释放，此处不得重复 free
                 ret = -RT_ENOMEM;
                 break;
             }
