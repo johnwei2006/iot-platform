@@ -125,7 +125,7 @@ public class TransportDataEncoder {
     	System.arraycopy(payload, header.getTRANSPORT_LENGTH_INDEX(), transportDataLengthBytes, 0, header.getTRANSPORT_LENGTH_SIZE());
 		header.setTransportDataLength(ByteUtil.byte2BigArray2Short(transportDataLengthBytes));
 
-		// transport length must at least contain the fixed 41-byte transport part
+		// transport length must at least contain the fixed 45-byte transport part
 		if (header.getTransportDataLength() < UplinkTransportMessage.TRANSPORT_PART_FIX_LENGTH) {
 			throw new DecodeException(DecodeException.ERRORCODE_LENGTH_LESS_THEN_HEADER,
 					"(transport.length=" + header.getTransportDataLength() + "<"

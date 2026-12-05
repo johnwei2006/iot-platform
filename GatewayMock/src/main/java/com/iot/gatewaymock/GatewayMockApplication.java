@@ -6,8 +6,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.fault.FaultScheduler;
 import com.iot.gatewaymock.net.DownlinkReceiver;
 import com.iot.gatewaymock.net.GatewayAuthenticator;
 import com.iot.gatewaymock.net.GatewayTcpClient;
@@ -46,15 +48,19 @@ public final class GatewayMockApplication {
         }
 
         ProtocolCodec codec = new ProtocolCodec();
-        if (codec.size() != 37) {
-            throw new IllegalStateException("expected 37 protocols but schema has " + codec.size());
+        if (codec.size() != 38) {
+            throw new IllegalStateException("expected 38 protocols but schema has " + codec.size());
         }
+
+        FaultScheduler faultScheduler = new FaultScheduler(System.currentTimeMillis(),
+                config.getFaultDropAfterSec(), config.getFaultDropDurationSec(),
+                config.getFaultDropPeriodSec());
 
         GatewayTcpClient client = new GatewayTcpClient(config, codec);
         GatewayStateMachine stateMachine = new GatewayStateMachine(config);
         GatewayAuthenticator authenticator = new GatewayAuthenticator(config);
         UplinkResendQueue resendQueue = new UplinkResendQueue(config);
-        AtomicReference<byte[]> token = new AtomicReference<>(new byte[10]);
+        AtomicReference<byte[]> token = new AtomicReference<>(new byte[GatewayFrameCodec.TOKEN_LENGTH]);
         AtomicBoolean running = new AtomicBoolean(true);
         AtomicBoolean linkBroken = new AtomicBoolean();
         AtomicBoolean reauthRequested = new AtomicBoolean();
@@ -116,11 +122,22 @@ public final class GatewayMockApplication {
 
         while (running.get()) {
             try {
+                long now = System.currentTimeMillis();
+                if (faultScheduler.shouldDisconnect(now) && client.isConnected()) {
+                    log.warn("fault injection: simulating LTE drop");
+                    client.close();
+                    linkBroken.set(true);
+                }
                 if (reauthRequested.compareAndSet(true, false) && client.isConnected()) {
                     client.close();
                     linkBroken.set(true);
                 }
-                if (!client.isConnected()) {
+                if (faultScheduler.inDropWindow(now)) {
+                    // 断连窗口内禁止重连，保持 RECONNECTING
+                    if (stateMachine.is(GatewayState.ONLINE)) {
+                        stateMachine.transition(GatewayState.RECONNECTING);
+                    }
+                } else if (!client.isConnected()) {
                     ensureConnecting(stateMachine);
                     client.connect();
                     stateMachine.transition(GatewayState.AUTHENTICATING);

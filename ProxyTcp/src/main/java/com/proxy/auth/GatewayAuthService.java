@@ -24,7 +24,7 @@ import com.proxy.persistence.model.DeviceInfo;
 import com.proxy.utils.HexConvert;
 
 /**
- * 网关认证核心服务：校验 gateway_id + 预共享密钥、签发/验证 10 字节 token、
+ * 网关认证核心服务：校验 gateway_id + 预共享密钥、签发/验证 4 字节 token、
  * 维护连接会话（连接断开即失效，重连必须重新认证）、记录重连与 token 申请记录。
  */
 @Service
@@ -57,7 +57,7 @@ public class GatewayAuthService {
 	}
 
 	/**
-	 * 测试用万能 token：配置 gateway.auth.master-token，支持 10 字符 ASCII 或 20 位十六进制；
+	 * 测试用万能 token：配置 gateway.auth.master-token，支持 4 字符 ASCII 或 8 位十六进制；
 	 * 置空即关闭。该 token 绕过会话/IP/端口校验，仅用于联调测试，生产环境务必置空。
 	 */
 	@Value("${gateway.auth.master-token:}")
@@ -82,11 +82,11 @@ public class GatewayAuthService {
 				parsed = value.getBytes(StandardCharsets.US_ASCII);
 			}
 		} catch (Exception e) {
-			logger.warn("Invalid gateway.auth.master-token (must be 10 ASCII chars or 20 hex chars): " + value);
+			logger.warn("Invalid gateway.auth.master-token (must be 4 ASCII chars or 8 hex chars): " + value);
 			return;
 		}
 		if (parsed.length != CommonTransportMessage.TOKEN_LENGTH || isAllZero(parsed)) {
-			logger.warn("Invalid gateway.auth.master-token (must decode to exactly 10 non-zero bytes): " + value);
+			logger.warn("Invalid gateway.auth.master-token (must decode to exactly 4 non-zero bytes): " + value);
 			return;
 		}
 		masterToken = parsed;

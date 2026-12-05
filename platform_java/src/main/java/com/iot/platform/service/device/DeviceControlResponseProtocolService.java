@@ -55,7 +55,8 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
         int skipped = 0;
         for (JsonNode device : devices) {
             int channel = device.path("channel").asInt(-1);
-            int channelResult = device.path("channelResult").asInt(0);
+            // channelResult 1=成功；字段缺失时按成功处理（兼容旧固件不带该字段的报文）
+            int channelResult = device.path("channelResult").asInt(ControlExecutionService.FEEDBACK_OK);
             Integer status = device.hasNonNull("status") ? device.path("status").asInt() : null;
             Integer value = device.hasNonNull("value") ? device.path("value").asInt() : null;
             ControlLog target = null;
@@ -95,12 +96,13 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
         if (feedbackService == null || message == null) {
             return;
         }
-        int controlResponse = decoded.path("controlResponse").asInt(0);
+        // controlResponse/channelResult 1=成功；字段缺失时按成功处理（兼容旧固件报文）
+        int controlResponse = decoded.path("controlResponse").asInt(ControlExecutionService.FEEDBACK_OK);
         boolean channelFailed = false;
         JsonNode devices = decoded.path("devices");
         if (devices.isArray()) {
             for (JsonNode device : devices) {
-                if (device.path("channelResult").asInt(0) != ControlExecutionService.FEEDBACK_OK) {
+                if (device.path("channelResult").asInt(ControlExecutionService.FEEDBACK_OK) != ControlExecutionService.FEEDBACK_OK) {
                     channelFailed = true;
                     break;
                 }

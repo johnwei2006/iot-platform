@@ -11,11 +11,11 @@ import com.proxy.model.UplinkTransportMessage;
 import com.proxy.utils.ByteUtil;
 
 /**
- * 传输层编解码器 V3：在 V2 定长段（41 字节）末尾追加 10 字节网关认证 token。
+ * 传输层编解码器 V3：在 V2 定长段（41 字节）末尾追加 4 字节网关认证 token。
  *
- * 定长段布局（51 字节）：
+ * 定长段布局（45 字节）：
  * deviceId(11) + nodeId(11) + time(6) + messageId(4) + serviceType(1) + serviceVersion(1)
- * + encoding(1) + protocolVersion(1) + encryption(1) + eventId(4) + token(10)
+ * + encoding(1) + protocolVersion(1) + encryption(1) + eventId(4) + token(4)
  *
  * 对应传输版本 TRANSPORT_VERSION_2 = 2；认证请求报文的 token 字段为全 0。
  */

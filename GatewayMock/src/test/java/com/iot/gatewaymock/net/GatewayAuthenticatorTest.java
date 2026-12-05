@@ -17,26 +17,26 @@ import com.iot.gatewaymock.model.TransportMessage;
 
 public class GatewayAuthenticatorTest {
 
-    private static final byte[] TOKEN = { 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 };
+    private static final byte[] TOKEN = { 9, 8, 7, 6 };
 
     @Test
     public void parsesAsciiAndHexTokens() {
-        assertArrayEquals("MASTER0001".getBytes(StandardCharsets.US_ASCII),
-                GatewayAuthenticator.parseToken("MASTER0001"));
-        assertArrayEquals("MASTER0001".getBytes(StandardCharsets.US_ASCII),
-                GatewayAuthenticator.parseToken("4d415354455230303031"));
+        assertArrayEquals("MST1".getBytes(StandardCharsets.US_ASCII),
+                GatewayAuthenticator.parseToken("MST1"));
+        assertArrayEquals("MST1".getBytes(StandardCharsets.US_ASCII),
+                GatewayAuthenticator.parseToken("4d535431"));
         assertThrows(IllegalArgumentException.class, () -> GatewayAuthenticator.parseToken("short"));
     }
 
     @Test
     public void masterTokenSkipsHandshake() throws Exception {
         GatewayConfig config = new GatewayConfig();
-        config.setMasterToken("MASTER0001");
+        config.setMasterToken("MST1");
         FakeConnection connection = new FakeConnection();
 
         byte[] token = new GatewayAuthenticator(config).authenticate(connection);
 
-        assertArrayEquals("MASTER0001".getBytes(StandardCharsets.US_ASCII), token);
+        assertArrayEquals("MST1".getBytes(StandardCharsets.US_ASCII), token);
         assertTrue(connection.sent.isEmpty(), "master token must not send 0x69");
     }
 
@@ -50,13 +50,13 @@ public class GatewayAuthenticatorTest {
                 TransportMessage request = GatewayFrameCodec.decodePayload(payload, codec);
                 assertEquals(GatewayAuthenticator.AUTH_REQUEST, request.getServiceType());
                 assertNotEquals(request.getMessageId(), request.getEventId());
-                byte[] data = new byte[11];
+                byte[] data = new byte[5];
                 data[0] = GatewayAuthenticator.SUCCESS;
                 System.arraycopy(TOKEN, 0, data, 1, TOKEN.length);
                 byte[] response = GatewayFrameCodec.buildPayload(config.getDeviceId(),
                         GatewayAuthenticator.AUTH_RESPONSE, data,
                         ProtocolCodec.ENCODING_BINARY,
-                        request.getEventId(), request.getMessageId(), new byte[10]);
+                        request.getEventId(), request.getMessageId(), new byte[4]);
                 connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -79,7 +79,7 @@ public class GatewayAuthenticatorTest {
                         GatewayAuthenticator.AUTH_RESPONSE,
                         new byte[] { GatewayAuthenticator.INVALID_SECRET },
                         ProtocolCodec.ENCODING_BINARY,
-                        request.getEventId(), request.getMessageId(), new byte[10]);
+                        request.getEventId(), request.getMessageId(), new byte[4]);
                 connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -101,13 +101,13 @@ public class GatewayAuthenticatorTest {
         connection.sendHook = payload -> {
             try {
                 TransportMessage request = GatewayFrameCodec.decodePayload(payload, codec);
-                byte[] data = new byte[11];
+                byte[] data = new byte[5];
                 data[0] = GatewayAuthenticator.SUCCESS;
                 System.arraycopy(TOKEN, 0, data, 1, TOKEN.length);
                 byte[] response = GatewayFrameCodec.buildPayload(config.getDeviceId(),
                         GatewayAuthenticator.AUTH_RESPONSE, data,
                         ProtocolCodec.ENCODING_BINARY,
-                        request.getEventId() + 1, request.getMessageId(), new byte[10]);
+                        request.getEventId() + 1, request.getMessageId(), new byte[4]);
                 connection.deliver(GatewayFrameCodec.decodePayload(response, codec));
             } catch (Exception e) {
                 throw new IllegalStateException(e);

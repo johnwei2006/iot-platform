@@ -72,35 +72,27 @@ static void cloud_downlink_process(void* data){
 
         free_raw_udp_message(raw_udp_message);
 
-        // 3. token 校验：除认证响应外，所有下行报文必须携带有效 token
-        if (transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_AUTH_RESPONSE) {
-          if (!service_gateway_auth_validate_downlink_token(transport_udp_message->transport_udp_data->token)) {
-            rt_kprintf("Warning: drop downlink message (unauthenticated or invalid token), service_type: %d, message_id: %d\n",
-              transport_udp_message->transport_udp_data->service_type,
-              transport_udp_message->transport_udp_data->message_id);
-            release_transport_udp_message(transport_udp_message);
-            if(cloud_downlink_mutex != RT_NULL) {
-              rt_mutex_release(cloud_downlink_mutex);
+        // 2.1 版本 2 下行报文校验网关认证 token（0x69/0x6A/ACK 放行）
+        if (transport_udp_message->transport_udp_header->transport_version >= TRANSPORT_VERSION_2
+                && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_ACK
+                && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_AUTH_REQUEST
+                && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_AUTH_RESPONSE) {
+            if (!service_gateway_auth_validate_downlink_token(
+                    transport_udp_message->transport_udp_data->gateway_auth_token)) {
+                rt_kprintf("Warning: downlink token invalid, drop message, service_type: %d, message_id: %d\n",
+                    transport_udp_message->transport_udp_data->service_type,
+                    transport_udp_message->transport_udp_data->message_id);
+                release_transport_udp_message(transport_udp_message);
+                if(cloud_downlink_mutex != RT_NULL) {
+                    rt_mutex_release(cloud_downlink_mutex);
+                }
+                rt_thread_mdelay(10);
+                continue;
             }
-            rt_thread_mdelay(10);
-            continue;
-          }
         }
 
-        // 3.1 deal ack message
+        // 3. deal ack message
         if (transport_udp_message->transport_udp_data->service_type == SERVICE_TYPE_ACK) {
-          // NAK：错误 ACK 携带 1 字节 serviceData 错误码，非 0 表示拒绝（1:token 无效 2:未认证）
-          if (transport_udp_message->service_data->business_data_payload_length >= 1 &&
-              transport_udp_message->service_data->business_data_payload[0] != 0) {
-            uint8_t nak_code = transport_udp_message->service_data->business_data_payload[0];
-            rt_kprintf("Warning: downlink ack is NAK, code: %d, message_id: %d\n",
-              nak_code, transport_udp_message->transport_udp_data->message_id);
-            if (nak_code == 1 || nak_code == 2) {
-              // token 无效/未认证：重置认证状态并立即重新申请 token
-              service_gateway_auth_invalidate();
-              service_gateway_auth_request_execute(RT_NULL, RT_NULL);
-            }
-          }
           handler_deal_ack_message(transport_udp_message);
           if(cloud_downlink_mutex != RT_NULL) {
             rt_mutex_release(cloud_downlink_mutex);
@@ -172,8 +164,8 @@ static void cloud_uplink_process(void* data){
 				transport_udp_message->transport_udp_data->service_data_encoding         = SERVICE_DATA_ENCODING_BINARY;
 				transport_udp_message->transport_udp_data->service_data_protocol_version = SERVICE_DATA_PROTOCOL_VERSION_1;
 				transport_udp_message->transport_udp_data->service_data_encryption       = SERVICE_DATA_ENCRYPTION_NONE;
-				// 2.2 填充网关认证 token（未认证/认证请求报文为全 0）
-				service_gateway_auth_fill_token(transport_udp_message->transport_udp_data->token);
+				// 2.1.1 fill gateway auth token（未认证时为全 0，认证请求 0x69 亦如此）
+				service_gateway_auth_fill_token(transport_udp_message->transport_udp_data->gateway_auth_token);
 
         //3. service encode transport_udp_message  service_data->business_data to service_data->business_data_payload and set service_data->business_data_payload_length
 				int encode_result = transport_udp_service_encode(transport_udp_message);
@@ -187,7 +179,7 @@ static void cloud_uplink_process(void* data){
 					rt_thread_mdelay(10);
 					continue;
 				}
-				transport_udp_message->transport_udp_header->transport_data_length = transport_udp_message->service_data->business_data_payload_length + TRANSPORT_DATA_FIX_LENGTH;
+				transport_udp_message->transport_udp_header->transport_data_length = transport_udp_message->service_data->business_data_payload_length + TRANSPORT_DATA_FIX_LENGTH_V2;
 					
         rt_kprintf("\r\ncloud_uplink_process send data: ++++++++++++++++++++++++++++++++++++++++++ \r\n");
         rt_kprintf("service_type  : %d \r\n", transport_udp_message->transport_udp_data->service_type);
@@ -200,7 +192,10 @@ static void cloud_uplink_process(void* data){
         rt_kprintf("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ \r\n");
 
         //4. put uplink message to cache, waiting for ack message from platform
-        if(transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_HEARTBEAT && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_ACK){
+        //   认证请求 0x69 平台不回 ACK（认证重试由 auth 服务定时器负责），不入缓存
+        if(transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_HEARTBEAT
+                && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_ACK
+                && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_AUTH_REQUEST){
 				  put_uplink_message_cache(transport_udp_message);
           if(get_uplink_message_cache_size() >= UPLINK_MESSAGE_CACHE_LIMIT){
             LOG_W("uplink message cache full (%d), triggering flow control\n", get_uplink_message_cache_size());
@@ -284,8 +279,11 @@ static int handler_send_ack_message(transport_udp_message_t *transport_udp_messa
         return RT_ENOMEM;
     }
 
-    // transport_data_length = 定长段(51) + serviceData 长度；ACK 无 serviceData（原实现误加了 4 字节头长度）
-    ack_transport_udp_message->transport_udp_header->transport_data_length = TRANSPORT_DATA_FIX_LENGTH;
+    // ACK 定长段长度跟随入站报文版本（版本 2 携带 4 字节 token）
+    uint16_t ack_transport_fix_length =
+        (transport_udp_message->transport_udp_header->transport_version >= TRANSPORT_VERSION_2)
+            ? TRANSPORT_DATA_FIX_LENGTH_V2 : TRANSPORT_DATA_FIX_LENGTH;
+    ack_transport_udp_message->transport_udp_header->transport_data_length = TRANSPORT_HEADER_FIX_LENGTH + ack_transport_fix_length + 1;
     ack_transport_udp_message->transport_udp_header->transport_data_encoding = transport_udp_message->transport_udp_header->transport_data_encoding;
     ack_transport_udp_message->transport_udp_header->transport_version = transport_udp_message->transport_udp_header->transport_version;
     
@@ -299,8 +297,13 @@ static int handler_send_ack_message(transport_udp_message_t *transport_udp_messa
     ack_transport_udp_message->transport_udp_data->service_data_protocol_version = transport_udp_message->transport_udp_data->service_data_protocol_version;
     ack_transport_udp_message->transport_udp_data->service_data_encryption = transport_udp_message->transport_udp_data->service_data_encryption;
     ack_transport_udp_message->transport_udp_data->event_id = transport_udp_message->transport_udp_data->event_id;
-    // ACK 报文回带收到的 token，供平台校验 ACK 来源合法性
-    rt_memcpy(ack_transport_udp_message->transport_udp_data->token, transport_udp_message->transport_udp_data->token, GATEWAY_AUTH_TOKEN_LENGTH);
+    // 版本 2 ACK 携带 token：镜像入站报文 token（0x6A 的下行 token 字段即新签发 token，
+    // 平台 ACK 校验的是当前有效 token，镜像可保证认证响应的 ACK 在认证完成前也合法）
+    if (ack_transport_fix_length == TRANSPORT_DATA_FIX_LENGTH_V2) {
+        rt_memcpy(ack_transport_udp_message->transport_udp_data->gateway_auth_token,
+                  transport_udp_message->transport_udp_data->gateway_auth_token,
+                  GATEWAY_AUTH_TOKEN_LENGTH);
+    }
     
     ack_transport_udp_message->service_data->business_data = RT_NULL;
     ack_transport_udp_message->service_data->business_data_payload = RT_NULL;

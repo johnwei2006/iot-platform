@@ -134,6 +134,35 @@ rt_err_t get_business_data_cache(uint32_t event_id, void **business_data)
 }
 
 /**
+ * @brief 取出业务数据并清空槽位但不释放（所有权移交调用方）
+ * @param event_id      事件ID（key）
+ * @param business_data 输出：数据指针
+ * @return RT_EOK 成功
+ */
+rt_err_t take_business_data_cache(uint32_t event_id, void **business_data)
+{
+    if (business_data == RT_NULL)
+        return -RT_EINVAL;
+
+    rt_mutex_take(&cache_mutex, RT_WAITING_FOREVER);
+
+    cache_node_t *node = cache_find_node(event_id);
+    if (node == RT_NULL)
+    {
+        rt_mutex_release(&cache_mutex);
+        return RT_ERROR;  // 未找到
+    }
+
+    *business_data = node->business_data;
+    node->business_data = RT_NULL;
+    node->used = RT_FALSE;
+    node->event_id = 0;
+
+    rt_mutex_release(&cache_mutex);
+    return RT_EOK;
+}
+
+/**
  * @brief 删除缓存（自动释放内存）
  * @param event_id 事件ID
  * @return RT_EOK 成功

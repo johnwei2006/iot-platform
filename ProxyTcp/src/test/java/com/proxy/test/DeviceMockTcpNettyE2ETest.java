@@ -26,7 +26,7 @@ import com.proxy.test.protocol.MockServiceCase;
  * DeviceMockTCP × ProxyTcp Netty 接入层端到端测试。
  *
  * <p>启动真实的 NettyTcpServer（UplinkFrameDecoder + UplinkChannelHandler +
- * NettyDownlinkSender），DeviceMockTCP 通过真实 TCP 逐条发送 37 类业务上行；
+ * NettyDownlinkSender），DeviceMockTCP 通过真实 TCP 逐条发送 38 类业务上行；
  * 测试侧从 receiveQueue 取 payload 校验，再经 sendQueue 回写同类型下行，
  * DeviceMockTCP 接收并解码业务字段。
  *
@@ -50,7 +50,7 @@ public class DeviceMockTcpNettyE2ETest {
 
     @Test
     @org.junit.jupiter.api.Timeout(90)
-    public void sendsAndReceivesAll37ServiceTypes() throws Exception {
+    public void sendsAndReceivesAll38ServiceTypes() throws Exception {
         System.setProperty("tcpport", "0");
         // 网关认证服务用 Mockito 桩：refresh 前手动注册单例，绕开 Spring 对 mock 的字段注入
         AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext();
@@ -75,7 +75,7 @@ public class DeviceMockTcpNettyE2ETest {
 
             MockProtocolCodec codec = new MockProtocolCodec();
             List<MockServiceCase> cases = codec.allCases();
-            assertEquals(37, cases.size());
+            assertEquals(38, cases.size());
 
             String deviceId = "30261203001";
             device = new DeviceMockTCP(codec);
@@ -146,8 +146,8 @@ public class DeviceMockTcpNettyE2ETest {
                 }
             }
 
-            assertEquals(37L, device.getReceiveCount(),
-                    "all 37 service types should be received");
+            assertEquals(38L, device.getReceiveCount(),
+                    "all 38 service types should be received");
         } finally {
             if (device != null) {
                 device.close();

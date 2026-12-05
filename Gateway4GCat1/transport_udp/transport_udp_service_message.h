@@ -18,12 +18,6 @@ typedef struct{
 
 typedef struct
 {
-    uint8_t           result;                       // 0:SUCCESS 1:UNKNOWN_DEVICE 2:INVALID_SECRET 3:ERROR
-    uint8_t           token[GATEWAY_AUTH_TOKEN_LENGTH]; // 认证成功时的新 token
-} service_data_gateway_auth_response_t;
-
-typedef struct
-{
     uint8_t           channel;
     uint8_t           action;   //1: on, 2: off, 3: stop, 4: set | control result : 1 : success, 0: failed
     uint8_t           value[4];  
@@ -111,8 +105,46 @@ typedef struct
 
 typedef struct
 {
-    uint8_t           node_id[11];       
-    uint8_t           device_size;   
+    uint8_t           node_id[11];
+    uint8_t           device_size;
     service_data_gateway_device_control_response_item_t  *device_control_response_items;
 } service_data_gateway_device_control_response_t;
+
+/* 0x1D 设备状态查询下行载荷：仅 nodeId(11)，回复复用 0x1A */
+typedef struct
+{
+    uint8_t           node_id[11];
+} service_data_gateway_device_status_query_t;
+
+/* 0x1B 批量控制下行：nodeSize(1) + n x {nodeId(11) + deviceSize(1) + m x item}，item 同 0x19 */
+typedef struct
+{
+    uint8_t           node_id[11];
+    uint8_t           items_length;
+    service_data_gateway_device_control_item_t  *items;
+} service_data_gateway_device_control_batch_node_t;
+
+typedef struct
+{
+    uint8_t           node_size;
+    service_data_gateway_device_control_batch_node_t  *nodes;
+} service_data_gateway_device_control_batch_t;
+
+/* 0x17 传感器采集通知下行载荷：仅 nodeId(11)，回复 0x18 */
+typedef struct
+{
+    uint8_t           node_id[11];
+} service_data_gateway_sensor_data_notice_t;
+
+/* 0x6A 网关认证响应下行载荷：result(1) + token(4)，token 仅 result=0 时有效
+ * result 码与平台 GatewayAuthConstants 对齐 */
+#define GATEWAY_AUTH_RESULT_SUCCESS          0
+#define GATEWAY_AUTH_RESULT_UNKNOWN_DEVICE   1
+#define GATEWAY_AUTH_RESULT_INVALID_SECRET   2
+#define GATEWAY_AUTH_RESULT_ERROR            3
+typedef struct
+{
+    uint8_t           result;
+    uint8_t           token[GATEWAY_AUTH_TOKEN_LENGTH];
+} service_data_gateway_auth_response_t;
 #endif /*TRANSPORT_UDP_SERVICE_MESSAGE_H_*/

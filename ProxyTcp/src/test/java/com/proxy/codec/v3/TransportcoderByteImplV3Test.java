@@ -18,12 +18,12 @@ import com.proxy.model.UplinkTransportMessage;
 import com.proxy.utils.ByteUtil;
 
 /**
- * 传输层 V3 编解码器（51 字节定长段 + 10 字节 token）单元测试。
+ * 传输层 V3 编解码器（45 字节定长段 + 4 字节 token）单元测试。
  */
 public class TransportcoderByteImplV3Test {
 
 	private static final String DEVICE_ID = "GW00000001";
-	private static final byte[] TOKEN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+	private static final byte[] TOKEN = { 1, 2, 3, 4 };
 
 	private byte[] buildTransportBytes(byte[] token) {
 		byte[] bytes = new byte[CommonTransportMessage.TRANSPORT_PART_FIX_LENGTH];
@@ -84,7 +84,7 @@ public class TransportcoderByteImplV3Test {
 
 		byte[] encoded = coder.encode(downlink);
 		assertEquals(CommonTransportMessage.TRANSPORT_PART_FIX_LENGTH, encoded.length);
-		assertArrayEquals(TOKEN, java.util.Arrays.copyOfRange(encoded, 41, 51));
+		assertArrayEquals(TOKEN, java.util.Arrays.copyOfRange(encoded, 41, 45));
 
 		UplinkTransportMessage decoded = coder.decode(encoded);
 		assertArrayEquals(TOKEN, decoded.getToken());
@@ -107,7 +107,7 @@ public class TransportcoderByteImplV3Test {
 		downlink.setEventId(2);
 
 		byte[] encoded = coder.encode(downlink);
-		byte[] tokenSlice = java.util.Arrays.copyOfRange(encoded, 41, 51);
+		byte[] tokenSlice = java.util.Arrays.copyOfRange(encoded, 41, 45);
 		assertArrayEquals(new byte[CommonTransportMessage.TOKEN_LENGTH], tokenSlice);
 	}
 

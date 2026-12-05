@@ -6,8 +6,27 @@
 #include "../gateway_manager/gateway_info.h"
 #include "../transport_udp/transport_message_cache.h"
 #include "../transport_udp/business_data_cache.h"
+#include "../transport_udp/device_state_store.h"
 
 void gateway_manager_get_reboot_time(uint8_t* reboot_time);
+
+/** 释放 0x1B 批量控制解析结构（解码失败或复用前清理）。 */
+static void free_device_control_batch(service_data_gateway_device_control_batch_t *batch)
+{
+    if (batch == RT_NULL) {
+        return;
+    }
+    if (batch->nodes != RT_NULL) {
+        for (uint8_t i = 0; i < batch->node_size; i++) {
+            if (batch->nodes[i].items != RT_NULL) {
+                rt_free(batch->nodes[i].items);
+            }
+        }
+        rt_free(batch->nodes);
+    }
+    rt_free(batch);
+}
+
 // from udp_message->service_data->business_data_payload to udp_message->service_data->business_data
 int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **business_data){
     uint8_t service_type = udp_message->transport_udp_data->service_type;
@@ -69,13 +88,130 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }
             rt_memset(device_control->gateway_device_control_items, 0, sizeof(service_data_gateway_device_control_item_t) * device_control->gateway_device_control_items_length);
             //4. parse business_data_payload to gateway_device_control_items
+            //item 布局：nodeId(11) + deviceSize(1) + n x {channel(1) + action(1) + value(4)}，步长 6
+            if((udp_message->service_data->business_data_payload_length - NODE_ID_LENGTH - 1)
+                    != (uint16_t)(device_control->gateway_device_control_items_length * DEVICE_CONTROL_ITEM_LENGTH)){
+                rt_kprintf("Error: device control payload length mismatch, len: %d, items: %d\n",
+                           udp_message->service_data->business_data_payload_length,
+                           device_control->gateway_device_control_items_length);
+                rt_free(device_control->gateway_device_control_items);
+                rt_free(device_control);
+                ret = -RT_EINVAL;
+                break;
+            }
             for(uint8_t i = 0; i < device_control->gateway_device_control_items_length; i++){
-                device_control->gateway_device_control_items[i].channel = udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*4];
-                device_control->gateway_device_control_items[i].action  = udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 2 + i*4];
-                rt_memcpy(device_control->gateway_device_control_items[i].value, &udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 3 + i*4], 4);
+                uint16_t base = NODE_ID_LENGTH + 1 + i * DEVICE_CONTROL_ITEM_LENGTH;
+                device_control->gateway_device_control_items[i].channel = udp_message->service_data->business_data_payload[base];
+                device_control->gateway_device_control_items[i].action  = udp_message->service_data->business_data_payload[base + 1];
+                rt_memcpy(device_control->gateway_device_control_items[i].value, &udp_message->service_data->business_data_payload[base + 2], 4);
             }
             udp_message->service_data->business_data = device_control;
             put_business_data_cache(udp_message->transport_udp_data->event_id, device_control);//, sizeof(service_data_gateway_device_control_t) + sizeof(service_data_gateway_device_control_item_t) * device_control->gateway_device_control_items_length);
+            break;
+        case SERVICE_TYPE_GATEWAY_DEVICE_STATUS_QUERY:
+            /* 0x1D 设备状态查询：仅 nodeId(11)，回复复用 0x1A */
+            if(udp_message->service_data->business_data_payload_length < NODE_ID_LENGTH){
+                rt_kprintf("Error: Invalid business data payload length for device status query\n");
+                ret = -RT_EINVAL;
+                break;
+            }
+            {
+                service_data_gateway_device_status_query_t *status_query =
+                    (service_data_gateway_device_status_query_t *)rt_malloc(sizeof(service_data_gateway_device_status_query_t));
+                if (status_query == RT_NULL) {
+                    rt_kprintf("malloc device_status_query failed\n");
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(status_query, 0, sizeof(service_data_gateway_device_status_query_t));
+                rt_memcpy(status_query->node_id, &udp_message->service_data->business_data_payload[0], NODE_ID_LENGTH);
+                udp_message->service_data->business_data = status_query;
+                put_business_data_cache(udp_message->transport_udp_data->event_id, status_query);
+            }
+            break;
+        case SERVICE_TYPE_GATEWAY_DEVICE_CONTROL_BATCH:
+            /* 0x1B 批量控制：nodeSize(1) + n x {nodeId(11) + deviceSize(1) + m x {channel(1) + action(1) + value(4)}} */
+            {
+                if(udp_message->service_data->business_data_payload_length < 1 + NODE_ID_LENGTH + 1){
+                    rt_kprintf("Error: Invalid business data payload length for batch control\n");
+                    ret = -RT_EINVAL;
+                    break;
+                }
+                service_data_gateway_device_control_batch_t *batch =
+                    (service_data_gateway_device_control_batch_t *)rt_malloc(sizeof(service_data_gateway_device_control_batch_t));
+                if (batch == RT_NULL) {
+                    rt_kprintf("malloc device_control_batch failed\n");
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(batch, 0, sizeof(service_data_gateway_device_control_batch_t));
+                batch->node_size = udp_message->service_data->business_data_payload[0];
+                batch->nodes = rt_malloc(sizeof(service_data_gateway_device_control_batch_node_t) * batch->node_size);
+                if (batch->nodes == RT_NULL) {
+                    rt_kprintf("malloc device_control_batch nodes failed\n");
+                    rt_free(batch);
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(batch->nodes, 0, sizeof(service_data_gateway_device_control_batch_node_t) * batch->node_size);
+                uint16_t offset = 1;
+                rt_err_t parse_err = RT_EOK;
+                for (uint8_t i = 0; i < batch->node_size && parse_err == RT_EOK; i++) {
+                    if (offset + NODE_ID_LENGTH + 1 > udp_message->service_data->business_data_payload_length) {
+                        parse_err = -RT_EINVAL;
+                        break;
+                    }
+                    rt_memcpy(batch->nodes[i].node_id, &udp_message->service_data->business_data_payload[offset], NODE_ID_LENGTH);
+                    offset += NODE_ID_LENGTH;
+                    batch->nodes[i].items_length = udp_message->service_data->business_data_payload[offset];
+                    offset += 1;
+                    if (batch->nodes[i].items_length > MAX_CHANNELS
+                            || offset + (uint16_t)batch->nodes[i].items_length * DEVICE_CONTROL_ITEM_LENGTH
+                               > udp_message->service_data->business_data_payload_length) {
+                        parse_err = -RT_EINVAL;
+                        break;
+                    }
+                    batch->nodes[i].items = rt_malloc(sizeof(service_data_gateway_device_control_item_t) * batch->nodes[i].items_length);
+                    if (batch->nodes[i].items == RT_NULL) {
+                        parse_err = -RT_ENOMEM;
+                        break;
+                    }
+                    for (uint8_t j = 0; j < batch->nodes[i].items_length; j++) {
+                        batch->nodes[i].items[j].channel = udp_message->service_data->business_data_payload[offset];
+                        batch->nodes[i].items[j].action  = udp_message->service_data->business_data_payload[offset + 1];
+                        rt_memcpy(batch->nodes[i].items[j].value, &udp_message->service_data->business_data_payload[offset + 2], 4);
+                        offset += DEVICE_CONTROL_ITEM_LENGTH;
+                    }
+                }
+                if (parse_err != RT_EOK) {
+                    free_device_control_batch(batch);
+                    ret = parse_err;
+                    break;
+                }
+                udp_message->service_data->business_data = batch;
+                put_business_data_cache(udp_message->transport_udp_data->event_id, batch);
+            }
+            break;
+        case SERVICE_TYPE_GATEWAY_SENSOR_DATA_UPLOAD_NOTICE:
+            /* 0x17 通知节点传感器数据上报：仅 nodeId(11)，回复 0x18 */
+            if(udp_message->service_data->business_data_payload_length < NODE_ID_LENGTH){
+                rt_kprintf("Error: Invalid business data payload length for sensor upload notice\n");
+                ret = -RT_EINVAL;
+                break;
+            }
+            {
+                service_data_gateway_sensor_data_notice_t *notice =
+                    (service_data_gateway_sensor_data_notice_t *)rt_malloc(sizeof(service_data_gateway_sensor_data_notice_t));
+                if (notice == RT_NULL) {
+                    rt_kprintf("malloc sensor_data_notice failed\n");
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(notice, 0, sizeof(service_data_gateway_sensor_data_notice_t));
+                rt_memcpy(notice->node_id, &udp_message->service_data->business_data_payload[0], NODE_ID_LENGTH);
+                udp_message->service_data->business_data = notice;
+                put_business_data_cache(udp_message->transport_udp_data->event_id, notice);
+            }
             break;
         case SERVICE_TYPE_GATEWAY_CONFIG:
             if(udp_message->service_data->business_data_payload_length < GATEWAY_ID_LENGTH + PROJECT_ID_MAX_LENGTH + SERVER_URL_MAX_LENGTH + 8){
@@ -160,7 +296,6 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             break;  
         case SERVICE_TYPE_GATEWAY_CONFIG_SENSOR_QUERY:
         case SERVICE_TYPE_GATEWAY_CONFIG_DEVICE_QUERY:
-        case SERVICE_TYPE_GATEWAY_SENSOR_DATA_UPLOAD_NOTICE:
             if(udp_message->service_data->business_data_payload_length < NODE_ID_LENGTH){
                 rt_kprintf("Error: Invalid business data payload length for query or notice\n");
                 ret = -RT_EINVAL;
@@ -169,6 +304,27 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             uint8_t *node_id = (uint8_t*)rt_malloc(NODE_ID_LENGTH);
             rt_memcpy(node_id, udp_message->service_data->business_data_payload, NODE_ID_LENGTH); 
             udp_message->service_data->business_data = node_id;
+            break;
+        case SERVICE_TYPE_GATEWAY_AUTH_RESPONSE:
+            /* 0x6A 网关认证响应：result(1) + token(4)，token 仅 result=0（成功）时有效 */
+            if(udp_message->service_data->business_data_payload_length < 1 + GATEWAY_AUTH_TOKEN_LENGTH){
+                rt_kprintf("Error: Invalid business data payload length for gateway auth response\n");
+                ret = -RT_EINVAL;
+                break;
+            }
+            {
+                service_data_gateway_auth_response_t *auth_response =
+                    (service_data_gateway_auth_response_t *)rt_malloc(sizeof(service_data_gateway_auth_response_t));
+                if (auth_response == RT_NULL) {
+                    rt_kprintf("malloc gateway_auth_response failed\n");
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(auth_response, 0, sizeof(service_data_gateway_auth_response_t));
+                auth_response->result = udp_message->service_data->business_data_payload[0];
+                rt_memcpy(auth_response->token, &udp_message->service_data->business_data_payload[1], GATEWAY_AUTH_TOKEN_LENGTH);
+                udp_message->service_data->business_data = auth_response;
+            }
             break;
         case SERVICE_TYPE_GATEWAY_REBOOT:
             if(udp_message->service_data->business_data_payload_length < 2){
@@ -261,24 +417,6 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 }
             }
             put_business_data_cache(udp_message->transport_udp_data->event_id, config_task_list);
-            break;
-        case SERVICE_TYPE_GATEWAY_AUTH_RESPONSE:
-            if(udp_message->service_data->business_data_payload_length != 1 + GATEWAY_AUTH_TOKEN_LENGTH){
-                rt_kprintf("Error: Invalid business data payload length for gateway auth response, length: %d\n",
-                    udp_message->service_data->business_data_payload_length);
-                ret = -RT_EINVAL;
-                break;
-            }
-            service_data_gateway_auth_response_t* auth_response =
-                (service_data_gateway_auth_response_t *)rt_malloc(sizeof(service_data_gateway_auth_response_t));
-            if (auth_response == RT_NULL) {
-                rt_kprintf("malloc auth_response failed\n");
-                ret = -RT_ENOMEM;
-                break;
-            }
-            auth_response->result = udp_message->service_data->business_data_payload[0];
-            rt_memcpy(auth_response->token, udp_message->service_data->business_data_payload + 1, GATEWAY_AUTH_TOKEN_LENGTH);
-            *business_data = auth_response;
             break;
         case SERVICE_TYPE_GATEWAY_INFO_QUERY:
         case SERVICE_TYPE_GATEWAY_CONFIG_QUERY:
@@ -549,31 +687,113 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             udp_message->service_data->business_data_payload_length = payload_len;
             break;
         case SERVICE_TYPE_GATEWAY_DEVICE_CONTROL_RESPONSE:
-            /* device control response 
-            service_data_gateway_device_control_response_t* device_control_response = (service_data_gateway_device_control_response_t*)udp_message->service_data->business_data;
-            rt_memcpy(&udp_message->service_data->business_data_payload, device_control_response->node_id, NODE_ID_LENGTH);
-            udp_message->service_data->business_data_payload[NODE_ID_LENGTH] = device_control_response->device_size;
-            for(uint8_t i = 0; i < device_control_response->device_size; i++){
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i]     = device_control_response->device_control_response_items[i].channel;
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i + 1] = device_control_response->device_control_response_items[i].result;
+            /* 0x1A 新格式：node_id(11) + controlResponse(1) + deviceSize(1) +
+             * n x {channel(1) + channelResult(1) + status(1) + value(4, 大端回显)} */
+            service_data_gateway_device_control_t *device_control =
+                (service_data_gateway_device_control_t *)udp_message->service_data->business_data;
+            if (device_control == RT_NULL) {
+                cache_result = get_business_data_cache(udp_message->transport_udp_data->event_id, (void**)&device_control);
             }
-            udp_message->service_data->business_data_payload_length = NODE_ID_LENGTH + 1 + device_control_response->device_size * 2;    
-            */
-            // get business data from cache
-            service_data_gateway_device_control_t *device_control = RT_NULL;
-            cache_result = get_business_data_cache(udp_message->transport_udp_data->event_id, (void**)&device_control);
-            if(cache_result != RT_EOK || device_control == RT_NULL){
-                rt_kprintf("Error: Failed to get device_control from cache, event_id: %d\n", udp_message->transport_udp_data->event_id);
+            if (device_control == RT_NULL){
+                rt_kprintf("Error: Failed to get device_control for 0x1A, event_id: %d\n", udp_message->transport_udp_data->event_id);
                 ret = -RT_ENOMEM;
                 break;
             }
-            rt_memcpy(&udp_message->service_data->business_data_payload[0], device_control->node_id, NODE_ID_LENGTH);
-            udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 6] = device_control->gateway_device_control_items_length;
-            for(uint8_t i = 0; i < device_control->gateway_device_control_items_length; i++){
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 7 + i * 2]     = device_control->gateway_device_control_items[i].channel;
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 7 + i * 2 + 1] = device_control->gateway_device_control_items[i].action;
+            {
+                uint8_t item_count = device_control->gateway_device_control_items_length;
+                uint8_t all_ok = 1;
+                for (uint8_t i = 0; i < item_count; i++) {
+                    if (device_control->gateway_device_control_items[i].action != 1) {
+                        all_ok = 0;
+                        break;
+                    }
+                }
+                uint16_t payload_len = NODE_ID_LENGTH + 2 + item_count * 8;
+                uint8_t *new_payload = (uint8_t *)rt_malloc(payload_len);
+                if (new_payload == RT_NULL) {
+                    rt_kprintf("Error: Failed to malloc 0x1A payload, event_id: %d\n",
+                               udp_message->transport_udp_data->event_id);
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(new_payload, 0, payload_len);
+                rt_memcpy(&new_payload[0], device_control->node_id, NODE_ID_LENGTH);
+                new_payload[NODE_ID_LENGTH] = all_ok ? 1 : 0;      /* controlResponse: 1-成功 */
+                new_payload[NODE_ID_LENGTH + 1] = item_count;      /* deviceSize */
+                for (uint8_t i = 0; i < item_count; i++) {
+                    uint8_t *item = &new_payload[NODE_ID_LENGTH + 2 + i * 8];
+                    item[0] = device_control->gateway_device_control_items[i].channel;
+                    item[1] = device_control->gateway_device_control_items[i].action;   /* channelResult: 1-成功 0-失败 */
+                    uint8_t status = DEVICE_STATE_STATUS_OFF;
+                    uint8_t value_be[4] = {0};
+                    device_state_store_get(device_control->node_id, item[0], &status, value_be);
+                    item[2] = status;                               /* 1-开 2-关 */
+                    rt_memcpy(&item[3], value_be, 4);
+                }
+                /* 0x1A 载荷大于下行缓冲，重新分配并释放下行缓冲 */
+                if (udp_message->service_data->business_data_payload != RT_NULL) {
+                    rt_free(udp_message->service_data->business_data_payload);
+                }
+                udp_message->service_data->business_data_payload = new_payload;
+                udp_message->service_data->business_data_payload_length = payload_len;
+                /* items 数组在此释放；结构体由函数尾部 remove_business_data_cache 释放 */
+                rt_free(device_control->gateway_device_control_items);
+                device_control->gateway_device_control_items = RT_NULL;
             }
-            udp_message->service_data->business_data_payload_length = NODE_ID_LENGTH + 6 + device_control->gateway_device_control_items_length * 2;
+            break;
+        case SERVICE_TYPE_GATEWAY_DEVICE_CONTROL_BATCH_RESPONSE:
+            /* 0x1C 批量控制反馈：nodeSize(1) + n x {nodeId(11) + deviceSize(1) + m x {result(1)}}，result: 1-成功 */
+            {
+                service_data_gateway_device_control_batch_t *batch =
+                    (service_data_gateway_device_control_batch_t *)udp_message->service_data->business_data;
+                if (batch == RT_NULL) {
+                    cache_result = get_business_data_cache(udp_message->transport_udp_data->event_id, (void**)&batch);
+                }
+                if (batch == RT_NULL) {
+                    rt_kprintf("Error: Failed to get device_control_batch for 0x1C, event_id: %d\n",
+                               udp_message->transport_udp_data->event_id);
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                uint16_t payload_len = 1;
+                for (uint8_t i = 0; i < batch->node_size; i++) {
+                    payload_len += NODE_ID_LENGTH + 1 + batch->nodes[i].items_length;
+                }
+                uint8_t *new_payload = (uint8_t *)rt_malloc(payload_len);
+                if (new_payload == RT_NULL) {
+                    rt_kprintf("Error: Failed to malloc 0x1C payload, event_id: %d\n",
+                               udp_message->transport_udp_data->event_id);
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(new_payload, 0, payload_len);
+                new_payload[0] = batch->node_size;
+                uint16_t offset = 1;
+                for (uint8_t i = 0; i < batch->node_size; i++) {
+                    rt_memcpy(&new_payload[offset], batch->nodes[i].node_id, NODE_ID_LENGTH);
+                    offset += NODE_ID_LENGTH;
+                    new_payload[offset] = batch->nodes[i].items_length;
+                    offset += 1;
+                    for (uint8_t j = 0; j < batch->nodes[i].items_length; j++) {
+                        /* items[j].action 已被批量控制服务改写为执行结果：1-成功 0-失败 */
+                        new_payload[offset] = batch->nodes[i].items[j].action;
+                        offset += 1;
+                    }
+                }
+                if (udp_message->service_data->business_data_payload != RT_NULL) {
+                    rt_free(udp_message->service_data->business_data_payload);
+                }
+                udp_message->service_data->business_data_payload = new_payload;
+                udp_message->service_data->business_data_payload_length = payload_len;
+                for (uint8_t i = 0; i < batch->node_size; i++) {
+                    if (batch->nodes[i].items != RT_NULL) {
+                        rt_free(batch->nodes[i].items);
+                        batch->nodes[i].items = RT_NULL;
+                    }
+                }
+                rt_free(batch->nodes);
+                batch->nodes = RT_NULL;
+            }
             break;
         case SERVICE_TYPE_GATEWAY_UPGRADE_STATUS:
             service_data_gateway_upgrade_status_t* upgrade_status;
@@ -631,10 +851,6 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
                     udp_message->service_data->business_data_payload[i * sizeof(config_gateway_task_t) + 17 + NODE_ID_LENGTH*2+ j] = config_task_list->config_tasks[i].actions[j].value;
                 }
             }
-            break;
-        case SERVICE_TYPE_GATEWAY_AUTH_REQUEST:
-            // 认证请求的 business_data_payload（预共享密钥）由认证服务预先填充，此处保持原样
-            ret = RT_EOK;
             break;
         default:
             rt_kprintf("Encode Info: transport_udp_service_encode service_type: %d with no service data\n", service_type);

@@ -17,12 +17,12 @@ import com.proxy.utils.MD5Util;
  * 模拟设备侧的 TCP 帧与传输层编解码。
  *
  * <p>外层帧：0xFF 0xEE + 2 字节小端长度 + payload。
- * payload：4 字节传输头 + 41 字节 transport + serviceData + 1 字节 XOR CRC。
+ * payload：4 字节传输头 + 45 字节 transport + serviceData + 1 字节 XOR CRC。
  */
 public final class MockFrameCodec {
 
     public static final int FRAME_HEADER_SIZE = 4;
-    public static final int TRANSPORT_PART_LENGTH = 41;
+    public static final int TRANSPORT_PART_LENGTH = 45;
     public static final int MAX_FRAME_LENGTH = 10 * 1024 * 1024;
 
     private MockFrameCodec() {

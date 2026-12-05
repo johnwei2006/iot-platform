@@ -21,7 +21,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *
  * <p>不依赖 platform_java 模块，直接读取 test resources 下的 protocol-schemas.json，
  * 按字段顺序编解码 u8/u16/u32/string/hex/time6/time3/repeat，供 DeviceMockTCP
- * 生成和解析 37 类平台-网关协议报文。
+ * 生成和解析 38 类平台-网关协议报文。
  */
 public final class MockProtocolCodec {
 

@@ -274,6 +274,7 @@ void print_usage()
     rt_kprintf("#ST CONFIG_SENSOR.$NODE_ID$ $CONFIG_JSON$ \r\n");
     rt_kprintf("#RD CONFIG_DEVICE.$NODE_ID$ \r\n");
     rt_kprintf("#ST CONFIG_DEVICE.$NODE_ID$ $CONFIG_JSON$ \r\n");
+    rt_kprintf("#ST GATEWAY_SECRET <secret> (1-%d ASCII chars) \r\n", AUTH_SECRET_MAX_LENGTH);
     rt_kprintf("#MD COMMAND_HEX 010380400002EC1F \r\n");
     rt_kprintf("#SR $NODE_ID$ \r\n");
      rt_kprintf("*************************************\r\n");

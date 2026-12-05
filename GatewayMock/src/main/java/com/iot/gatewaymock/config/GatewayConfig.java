@@ -20,6 +20,10 @@ public final class GatewayConfig {
     private int reconnectBaseMs = 1_000;
     private int reconnectMaxMs = 30_000;
     private int receiveQueueCapacity = 256;
+    private FaultControlMode faultControl = FaultControlMode.NONE;
+    private int faultDropAfterSec = 0;
+    private int faultDropDurationSec = 10;
+    private int faultDropPeriodSec = 0;
     private boolean help;
 
     public static GatewayConfig parse(String[] args) {
@@ -57,6 +61,11 @@ public final class GatewayConfig {
                 case "--max-resend": config.maxResendCount = Integer.parseInt(value(args, i, inline, key)); break;
                 case "--reconnect-base": config.reconnectBaseMs = Integer.parseInt(value(args, i, inline, key)); break;
                 case "--reconnect-max": config.reconnectMaxMs = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--fault-control": config.faultControl = FaultControlMode.valueOf(
+                        value(args, i, inline, key).replace('-', '_').toUpperCase(java.util.Locale.ROOT)); break;
+                case "--fault-drop-after": config.faultDropAfterSec = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--fault-drop-duration": config.faultDropDurationSec = Integer.parseInt(value(args, i, inline, key)); break;
+                case "--fault-drop-period": config.faultDropPeriodSec = Integer.parseInt(value(args, i, inline, key)); break;
                 default: throw new IllegalArgumentException("unknown option: " + key);
             }
             if (inline == null) {
@@ -102,6 +111,9 @@ public final class GatewayConfig {
         if (reconnectBaseMs < 100 || reconnectMaxMs < reconnectBaseMs) {
             throw new IllegalArgumentException("invalid reconnect backoff settings");
         }
+        if (faultDropAfterSec < 0 || faultDropDurationSec < 1 || faultDropPeriodSec < 0) {
+            throw new IllegalArgumentException("invalid fault drop settings");
+        }
     }
 
     public static String usage() {
@@ -112,7 +124,7 @@ public final class GatewayConfig {
                 "  --device-id=30261203001     gateway id (<=11 chars)",
                 "  --node-id=c0261203001       virtual node id (one node, two sensors, one device)",
                 "  --auth-secret=SECRET        pre-shared key, 0x69/0x6A handshake",
-                "  --token=MASTER0001          master token: 10 ASCII chars or 20 hex chars",
+                "  --token=MST1                master token: 4 ASCII chars or 8 hex chars",
                 "  --heartbeat-interval=180000 gateway heartbeat (0x01) period in ms",
                 "  --sensor-interval=300000    sensor data (0x18) period in ms",
                 "  --device-status-interval=300000 device status (0x1A) period in ms",
@@ -120,7 +132,11 @@ public final class GatewayConfig {
                 "  --resend-interval=60000     resend interval for unacked uplinks",
                 "  --max-resend=8              max resend attempts per uplink",
                 "  --reconnect-base=1000       reconnect backoff base ms",
-                "  --reconnect-max=30000       reconnect backoff cap ms");
+                "  --reconnect-max=30000       reconnect backoff cap ms",
+                "  --fault-control=none        device control (0x19) fault: none|no-response|fail",
+                "  --fault-drop-after=0        simulate LTE drop N seconds after startup (0=off)",
+                "  --fault-drop-duration=10    LTE drop window length in seconds",
+                "  --fault-drop-period=0       repeat drop every N seconds (0=drop once)");
     }
 
     public void setMasterToken(String masterToken) { this.masterToken = masterToken; }
@@ -141,6 +157,10 @@ public final class GatewayConfig {
     public void setMaxResendCount(int maxResendCount) { this.maxResendCount = maxResendCount; }
     public void setReconnectBaseMs(int reconnectBaseMs) { this.reconnectBaseMs = reconnectBaseMs; }
     public void setReconnectMaxMs(int reconnectMaxMs) { this.reconnectMaxMs = reconnectMaxMs; }
+    public void setFaultControl(FaultControlMode faultControl) { this.faultControl = faultControl; }
+    public void setFaultDropAfterSec(int faultDropAfterSec) { this.faultDropAfterSec = faultDropAfterSec; }
+    public void setFaultDropDurationSec(int faultDropDurationSec) { this.faultDropDurationSec = faultDropDurationSec; }
+    public void setFaultDropPeriodSec(int faultDropPeriodSec) { this.faultDropPeriodSec = faultDropPeriodSec; }
 
     public String getHost() { return host; }
     public int getPort() { return port; }
@@ -162,5 +182,9 @@ public final class GatewayConfig {
     public int getReconnectBaseMs() { return reconnectBaseMs; }
     public int getReconnectMaxMs() { return reconnectMaxMs; }
     public int getReceiveQueueCapacity() { return receiveQueueCapacity; }
+    public FaultControlMode getFaultControl() { return faultControl; }
+    public int getFaultDropAfterSec() { return faultDropAfterSec; }
+    public int getFaultDropDurationSec() { return faultDropDurationSec; }
+    public int getFaultDropPeriodSec() { return faultDropPeriodSec; }
     public boolean isHelp() { return help; }
 }

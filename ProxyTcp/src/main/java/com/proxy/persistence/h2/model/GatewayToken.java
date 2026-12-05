@@ -22,7 +22,7 @@ public class GatewayToken {
 	@Column(name = "deviceId")
 	private String deviceId;
 
-	/** token 十六进制字符串（20 字符 = 10 字节） */
+	/** token 十六进制字符串（8 字符 = 4 字节） */
 	@Column(name = "tokenHex")
 	private String tokenHex;
 

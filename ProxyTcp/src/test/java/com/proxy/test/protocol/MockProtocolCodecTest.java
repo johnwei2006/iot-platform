@@ -24,9 +24,9 @@ public class MockProtocolCodecTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    public void loadsAll37Protocols() {
+    public void loadsAll38Protocols() {
         MockProtocolCodec codec = new MockProtocolCodec();
-        assertEquals(37, codec.size());
+        assertEquals(38, codec.size());
         assertNotNull(codec.protocol(1));
         assertNotNull(codec.protocol(3));
         assertNotNull(codec.protocol(99));
@@ -38,7 +38,7 @@ public class MockProtocolCodecTest {
     public void everySupportedProtocolRoundTrips() {
         MockProtocolCodec codec = new MockProtocolCodec();
         List<MockServiceCase> cases = codec.allCases();
-        assertEquals(37, cases.size());
+        assertEquals(38, cases.size());
 
         for (MockServiceCase testCase : cases) {
             int type = testCase.getServiceType();

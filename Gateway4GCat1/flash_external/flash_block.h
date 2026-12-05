@@ -20,7 +20,8 @@ typedef enum {
     BLOCK_TYPE_NODE_CONFIG    = 2,    // 节点信息（包括节点Lora）
     BLOCK_TYPE_NODE_SENSOR    = 3,    // 节点传感器
     BLOCK_TYPE_NODE_DEVICE    = 4,    // 节点设备
-    BLOCK_TYPE_TASK           = 5     // 任务配置
+    BLOCK_TYPE_TASK           = 5,    // 任务配置
+    BLOCK_TYPE_AUTH_SECRET    = 6     // 网关认证预共享密钥
 } block_type_t;
 
 // 块索引项（映射块号与业务属性）

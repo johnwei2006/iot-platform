@@ -7,7 +7,7 @@ package com.proxy.persistence;
 public interface GatewayTokenStoreService {
 
 	/**
-	 * 作废该网关现有 token 并签发新 token（10 字节随机）。
+	 * 作废该网关现有 token 并签发新 token（4 字节随机）。
 	 * @return 新 token 字节
 	 */
 	byte[] issueToken(String deviceId);

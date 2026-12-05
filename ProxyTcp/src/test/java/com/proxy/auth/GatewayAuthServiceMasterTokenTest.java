@@ -16,7 +16,7 @@ import com.proxy.persistence.GatewayTokenStoreService;
 /** 测试用万能 token 行为：绕过会话/IP 校验、下行填充、关闭后严格校验。 */
 public class GatewayAuthServiceMasterTokenTest {
 
-	private static final byte[] MASTER = "MASTER0001".getBytes(StandardCharsets.US_ASCII);
+	private static final byte[] MASTER = "MST1".getBytes(StandardCharsets.US_ASCII);
 
 	private GatewayAuthService service;
 
@@ -45,14 +45,14 @@ public class GatewayAuthServiceMasterTokenTest {
 
 	@Test
 	public void testOtherTokenRejectedWithoutSession() {
-		byte[] other = "ABCDEFGHIJ".getBytes(StandardCharsets.US_ASCII);
+		byte[] other = "ABCD".getBytes(StandardCharsets.US_ASCII);
 		assertFalse(service.isMasterToken(other));
 		assertFalse(service.validateToken("NOT_REGISTERED", other, "10.0.0.1", 50001));
 	}
 
 	@Test
 	public void testAllZeroTokenRejected() {
-		assertFalse(service.validateToken("NOT_REGISTERED", new byte[10], "10.0.0.1", 50001));
+		assertFalse(service.validateToken("NOT_REGISTERED", new byte[4], "10.0.0.1", 50001));
 	}
 
 	@Test
@@ -73,8 +73,8 @@ public class GatewayAuthServiceMasterTokenTest {
 		setField("masterToken", null);
 		setField("tokenCheckEnabled", false);
 		assertFalse(service.isTokenCheckEnabled());
-		assertTrue(service.validateToken("NOT_REGISTERED", new byte[10], "10.0.0.1", 50001));
-		assertTrue(service.validateToken("NOT_REGISTERED", "ABCDEFGHIJ".getBytes(StandardCharsets.US_ASCII),
+		assertTrue(service.validateToken("NOT_REGISTERED", new byte[4], "10.0.0.1", 50001));
+		assertTrue(service.validateToken("NOT_REGISTERED", "ABCD".getBytes(StandardCharsets.US_ASCII),
 				"10.0.0.1", 50001));
 	}
 }

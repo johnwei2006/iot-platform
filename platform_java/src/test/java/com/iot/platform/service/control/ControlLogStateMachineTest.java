@@ -48,9 +48,9 @@ class ControlLogStateMachineTest {
         ControlLogStateMachine sm = new ControlLogStateMachine(logRepository, executionService());
         ControlLog pending = logOf("l1", ControlExecutionService.RESULT_PENDING);
 
-        assertTrue(sm.applyFeedback(pending, 0));
+        assertTrue(sm.applyFeedback(pending, ControlExecutionService.FEEDBACK_OK));
         assertEquals(ControlExecutionService.RESULT_SUCCESS, pending.getResult());
-        assertFalse(sm.applyFeedback(pending, 0), "final state must not transition again");
+        assertFalse(sm.applyFeedback(pending, ControlExecutionService.FEEDBACK_OK), "final state must not transition again");
 
         ControlLog failing = logOf("l2", ControlExecutionService.RESULT_PENDING);
         assertTrue(sm.applyFeedback(failing, 2));

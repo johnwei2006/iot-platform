@@ -20,7 +20,7 @@ import com.iot.gatewaymock.model.TransportMessage;
 public class GatewayFrameCodecTest {
 
     private static final byte[] TIME6 = { 26, 11, 29, 10, 30, 45 };
-    private static final byte[] TOKEN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+    private static final byte[] TOKEN = { 1, 2, 3, 4 };
 
     @Test
     public void v3LayoutIsLittleEndianWithTokenAtTail() throws Exception {
@@ -32,14 +32,14 @@ public class GatewayFrameCodecTest {
 
         assertEquals(2, payload[0]);
         assertEquals(2, payload[1]);
-        assertEquals(53, (payload[2] & 0xFF) | ((payload[3] & 0xFF) << 8));
+        assertEquals(47, (payload[2] & 0xFF) | ((payload[3] & 0xFF) << 8));
 
         int o = 4;
         assertArrayEquals(new byte[] { 4, 3, 2, 1 }, Arrays.copyOfRange(payload, o + 28, o + 32));
         assertEquals(99, payload[o + 32] & 0xFF);
         assertArrayEquals(new byte[] { 8, 7, 6, 5 }, Arrays.copyOfRange(payload, o + 37, o + 41));
-        assertArrayEquals(TOKEN, Arrays.copyOfRange(payload, o + 41, o + 51));
-        assertArrayEquals(data, Arrays.copyOfRange(payload, o + 51, o + 53));
+        assertArrayEquals(TOKEN, Arrays.copyOfRange(payload, o + 41, o + 45));
+        assertArrayEquals(data, Arrays.copyOfRange(payload, o + 45, o + 47));
         assertEquals(GatewayFrameCodec.xorChecksum(payload, 0, payload.length - 1),
                 payload[payload.length - 1]);
 
@@ -116,7 +116,7 @@ public class GatewayFrameCodecTest {
         assertEquals(1, message.getTransportVersion());
         assertEquals(42, message.getMessageId());
         assertEquals(43, message.getEventId());
-        assertArrayEquals(new byte[10], message.getToken());
+        assertArrayEquals(new byte[4], message.getToken());
         assertArrayEquals(data, message.getServiceData());
     }
 

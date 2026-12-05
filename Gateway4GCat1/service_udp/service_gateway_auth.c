@@ -12,7 +12,7 @@
 /**
  * 网关认证服务：
  * 1. 连接建立后发送认证请求（gateway_id + 预共享密钥，token 全 0）
- * 2. 收到认证响应后保存 10 字节 token，认证成功才触发时间同步等后续服务
+ * 2. 收到认证响应后保存 4 字节 token，认证成功才触发时间同步等后续服务
  * 3. 未认证或认证失败时由重试线程定期重发；断线重连必须重新认证
  */
 
@@ -54,13 +54,13 @@ static void auth_state_unlock(void)
  */
 rt_err_t service_gateway_auth_request_execute(void* p_data, void* business_data)
 {
-    config_gateway_serial_t gateway_config;
-    flash_status status = read_config_gateway_serial(&gateway_config);
+    uint8_t auth_secret[AUTH_SECRET_MAX_LENGTH + 1];
+    flash_status status = read_config_auth_secret(auth_secret, AUTH_SECRET_MAX_LENGTH);
     if (status != FLASH_OK) {
-        rt_kprintf("Error: gateway auth request failed to read config, status: %d\n", status);
+        rt_kprintf("Error: gateway auth request failed to read auth secret, status: %d, use console command #ST GATEWAY_SECRET <secret> to set it\n", status);
         return -RT_ERROR;
     }
-    size_t secret_len = rt_strlen((const char *)gateway_config.auth_secret);
+    size_t secret_len = rt_strlen((const char *)auth_secret);
     if (secret_len == 0) {
         rt_kprintf("Error: gateway auth secret is empty, use console command #ST GATEWAY_SECRET <secret> to set it\n");
         return -RT_ERROR;
@@ -105,7 +105,7 @@ rt_err_t service_gateway_auth_request_execute(void* p_data, void* business_data)
         free_transport_udp_message(gateway_uplink_message);
         return RT_ENOMEM;
     }
-    rt_memcpy(gateway_uplink_message->service_data->business_data_payload, gateway_config.auth_secret, secret_len);
+    rt_memcpy(gateway_uplink_message->service_data->business_data_payload, auth_secret, secret_len);
     gateway_uplink_message->service_data->business_data = RT_NULL;
 
     rt_kprintf("Gateway auth request sent, event_id: %d, secret_len: %d\n",
@@ -130,7 +130,7 @@ rt_err_t service_gateway_auth_response_execute(void* p_data, void* business_data
         return -RT_ERROR;
     }
 
-    if (auth_response->result == 0) { // AUTH_RESULT_SUCCESS
+    if (auth_response->result == GATEWAY_AUTH_RESULT_SUCCESS) {
         auth_state_lock();
         rt_memcpy(auth_state.token, auth_response->token, GATEWAY_AUTH_TOKEN_LENGTH);
         auth_state.authenticated = RT_TRUE;
@@ -143,9 +143,9 @@ rt_err_t service_gateway_auth_response_execute(void* p_data, void* business_data
         if (service != RT_NULL) {
             service->service_execute(RT_NULL, RT_NULL);
         }
-    } else if (auth_response->result == 1) {
+    } else if (auth_response->result == GATEWAY_AUTH_RESULT_UNKNOWN_DEVICE) {
         rt_kprintf("Error: gateway auth failed, device not registered (UNKNOWN_DEVICE)\n");
-    } else if (auth_response->result == 2) {
+    } else if (auth_response->result == GATEWAY_AUTH_RESULT_INVALID_SECRET) {
         rt_kprintf("Error: gateway auth failed, invalid secret (INVALID_SECRET)\n");
     } else {
         rt_kprintf("Error: gateway auth failed, result code: %d\n", auth_response->result);

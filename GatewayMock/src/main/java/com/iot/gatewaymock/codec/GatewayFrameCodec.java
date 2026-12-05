@@ -13,20 +13,20 @@ import com.iot.gatewaymock.model.TransportMessage;
  * 自包含的网关帧与传输层编解码器（与 ProxyTcp V3 / 固件字节布局逐字节兼容）。
  *
  * <p>外层帧：{@code FF EE + 2 字节小端长度 + payload}；
- * payload：{@code 4 字节传输头 + 51 字节定长段 + serviceData + 1 字节 XOR CRC}。
+ * payload：{@code 4 字节传输头 + 45 字节定长段 + serviceData + 1 字节 XOR CRC}。
  *
  * <p>传输头：{@code [0]=serviceDataEncoding(2)、[1]=transportVersion(2)、[2..3]=transportDataLength(小端)}。
  * 定长段偏移：deviceId(0,11)、nodeId(11,11)、time(22,6)、messageId(28,4)、serviceType(32)、
- * serviceVersion(33)、encoding(34)、protocolVersion(35)、encryption(36)、eventId(37,4)、token(41,10)。
+ * serviceVersion(33)、encoding(34)、protocolVersion(35)、encryption(36)、eventId(37,4)、token(41,4)。
  * 注意 messageId / eventId / 长度字段均为**小端**（尽管 ProxyTcp 的 Java 方法名带 Big）。
  */
 public final class GatewayFrameCodec {
 
     public static final int FRAME_HEADER_SIZE = 4;
     public static final int TRANSPORT_HEAD_SIZE = 4;
-    public static final int TRANSPORT_FIX_LENGTH = 51;
+    public static final int TRANSPORT_FIX_LENGTH = 45;
     public static final int LEGACY_TRANSPORT_FIX_LENGTH = 41;
-    public static final int TOKEN_LENGTH = 10;
+    public static final int TOKEN_LENGTH = 4;
     public static final int TRANSPORT_DATA_ENCODING = 2;
     public static final int TRANSPORT_VERSION = 2;
     public static final int SERVICE_VERSION = 1;

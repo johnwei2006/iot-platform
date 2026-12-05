@@ -53,8 +53,8 @@ public class ControlExecutionService {
     public static final int OP_STOP = 2;
     public static final int OP_LEVEL = 3;
 
-    /** 0x1A controlResponse / channelResult：0 视为成功，非 0 失败。 */
-    public static final int FEEDBACK_OK = 0;
+    /** 0x1A controlResponse / channelResult：1 视为成功（与固件 bool 约定一致），其余视为失败。 */
+    public static final int FEEDBACK_OK = 1;
 
     private final DownlinkService downlinkService;
     private final ControlLogRepository controlLogRepository;

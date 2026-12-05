@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iot.gatewaymock.codec.DecodeResult;
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
+import com.iot.gatewaymock.config.FaultControlMode;
 import com.iot.gatewaymock.config.GatewayConfig;
 import com.iot.gatewaymock.model.GatewayVirtualProfile;
 import com.iot.gatewaymock.model.TransportMessage;
@@ -57,8 +58,9 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
     private static final int GATEWAY_UPGRADE = 91;
     private static final int GATEWAY_UPGRADE_STATUS = 92;
     private static final int GATEWAY_REBOOT = 99;
-    /** 0x1A 通道执行结果：1-执行成功。 */
+    /** 0x1A 通道执行结果：1-执行成功；2-执行失败（故障注入 fail 模式使用）。 */
     private static final int RESULT_OK = 1;
+    private static final int RESULT_FAIL = 2;
     private static final SecureRandom ID_RANDOM = new SecureRandom();
 
     /**
@@ -210,10 +212,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
     /** 0x05 查询 -> 0x06 上报：eventId 原样回显，messageId 作为新传输标识重新生成。 */
     private void sendGatewayInfoReport(int eventId, int queryMessageId) {
         try {
-            JsonNode sample = codec.sample(GATEWAY_INFO_REPORT).deepCopy();
-            if (sample instanceof ObjectNode) {
-                ((ObjectNode) sample).put("gatewayId", config.getDeviceId());
-            }
+            JsonNode sample = GatewayVirtualProfile.gatewayInfoReport(codec, config.getDeviceId());
             byte[] serviceData = codec.encode(GATEWAY_INFO_REPORT, sample);
             int reportMessageId = nextReportMessageId(queryMessageId);
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
@@ -513,6 +512,12 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
 
     /** 0x19 设备控制 -> 0x1A 设备控制反馈：eventId 原样回显，messageId 重新生成。反馈含通道执行结果、设备状态（1-开；2-关）与开度。 */
     private void sendDeviceControlResponse(int eventId, int controlMessageId, JsonNode downlink) {
+        if (config.getFaultControl() == FaultControlMode.NO_RESPONSE) {
+            log.warn("fault injection: suppress 0x1A response for eventId={} controlMessageId={}",
+                    eventId, controlMessageId);
+            return;
+        }
+        boolean faultFail = config.getFaultControl() == FaultControlMode.FAIL;
         try {
             JsonNode sample = codec.sample(GATEWAY_DEVICE_CONTROL_RESPONSE).deepCopy();
             if (sample instanceof ObjectNode) {
@@ -522,7 +527,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
                     nodeId = GatewayVirtualProfile.nodeId(config.getNodeId());
                 }
                 response.put("nodeId", nodeId);
-                response.put("controlResponse", 0);
+                response.put("controlResponse", RESULT_OK);
                 JsonNode devices = downlink == null ? null : downlink.path("devices");
                 if (devices != null && devices.isArray() && devices.size() > 0) {
                     response.put("deviceSize", devices.size());
@@ -531,7 +536,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
                         ObjectNode result = results.addObject();
                         int action = device.path("action").asInt(0);
                         result.put("channel", device.path("channel").asInt(1));
-                        result.put("channelResult", RESULT_OK);
+                        result.put("channelResult", faultFail ? RESULT_FAIL : RESULT_OK);
                         result.put("status", deviceStatusByAction(action));
                         result.put("value", device.path("value").asInt(0));
                     }
@@ -540,7 +545,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
                     JsonNode first = response.path("devices").path(0);
                     if (first instanceof ObjectNode) {
                         ((ObjectNode) first).put("channel", 1);
-                        ((ObjectNode) first).put("channelResult", RESULT_OK);
+                        ((ObjectNode) first).put("channelResult", faultFail ? RESULT_FAIL : RESULT_OK);
                         ((ObjectNode) first).put("status", deviceStatusByAction(0));
                         ((ObjectNode) first).put("value", 0);
                     }

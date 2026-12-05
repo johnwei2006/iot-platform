@@ -20,7 +20,7 @@ import com.iot.gatewaymock.uplink.UplinkResendQueue;
 
 public class DownlinkReceiverTest {
 
-    private static final byte[] TOKEN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+    private static final byte[] TOKEN = { 1, 2, 3, 4 };
 
     @Test
     public void businessDownlinkGetsServiceAckWithCurrentToken() throws Exception {
@@ -489,7 +489,7 @@ public class DownlinkReceiverTest {
         assertArrayEquals(TOKEN, response.getToken());
         var fields = response.getBusiness().getBusiness();
         assertEquals("c0261203001", fields.path("nodeId").asText());
-        assertEquals(0, fields.path("controlResponse").asInt());
+        assertEquals(1, fields.path("controlResponse").asInt());
         assertEquals(1, fields.path("deviceSize").asInt());
         assertEquals(1, fields.path("devices").path(0).path("channel").asInt());
         assertEquals(1, fields.path("devices").path(0).path("channelResult").asInt(),
@@ -527,7 +527,7 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
         var fields = report.getBusiness().getBusiness();
         assertEquals("c0261203001", fields.path("nodeId").asText());
-        assertEquals(0, fields.path("controlResponse").asInt());
+        assertEquals(1, fields.path("controlResponse").asInt());
         assertEquals(1, fields.path("devices").path(0).path("channelResult").asInt());
         assertTrue(fields.path("devices").path(0).has("status"), "status field must be present");
         assertTrue(fields.path("devices").path(0).has("value"), "value field must be present");
@@ -705,6 +705,90 @@ public class DownlinkReceiverTest {
         assertEquals(0, ack.getServiceType());
         assertEquals(12345, ack.getEventId(), "ACK echoes the time-sync eventId");
         assertEquals(9, ack.getMessageId());
+    }
+
+    @Test
+    public void faultControlNoResponseSuppressesFeedbackButKeepsAck() throws Exception {
+        FakeConnection connection = new FakeConnection();
+        GatewayConfig config = new GatewayConfig();
+        config.setFaultControl(com.iot.gatewaymock.config.FaultControlMode.NO_RESPONSE);
+        UplinkResendQueue queue = new UplinkResendQueue(config);
+        DownlinkReceiver receiver = new DownlinkReceiver(config, connection,
+                new ProtocolCodec(), () -> TOKEN, queue);
+        ProtocolCodec codec = new ProtocolCodec();
+        ObjectNode controlFields = codec.sample(25).deepCopy();
+        controlFields.put("nodeId", "c0261203001");
+        byte[] control = GatewayFrameCodec.buildPayload("30261203001", 25,
+                codec.encode(25, controlFields), 7, 9, TOKEN);
+
+        receiver.accept(GatewayFrameCodec.decodePayload(control, codec));
+
+        assertEquals(1, connection.sent.size(), "fault no-response: only transport ACK");
+        TransportMessage ack = GatewayFrameCodec.decodePayload(connection.sent.get(0), codec);
+        assertEquals(0, ack.getServiceType());
+        assertEquals(0, queue.size(), "suppressed feedback must not enter resend queue");
+    }
+
+    @Test
+    public void faultControlFailReportsFailureChannelResult() throws Exception {
+        FakeConnection connection = new FakeConnection();
+        GatewayConfig config = new GatewayConfig();
+        config.setFaultControl(com.iot.gatewaymock.config.FaultControlMode.FAIL);
+        UplinkResendQueue queue = new UplinkResendQueue(config);
+        DownlinkReceiver receiver = new DownlinkReceiver(config, connection,
+                new ProtocolCodec(), () -> TOKEN, queue);
+        ProtocolCodec codec = new ProtocolCodec();
+        ObjectNode controlFields = codec.sample(25).deepCopy();
+        controlFields.put("nodeId", "c0261203001");
+        var firstDevice = controlFields.path("devices").path(0);
+        ((ObjectNode) firstDevice).put("channel", 1);
+        ((ObjectNode) firstDevice).put("action", 1);
+        ((ObjectNode) firstDevice).put("value", 1);
+        byte[] control = GatewayFrameCodec.buildPayload("30261203001", 25,
+                codec.encode(25, controlFields), 7, 9, TOKEN);
+
+        receiver.accept(GatewayFrameCodec.decodePayload(control, codec));
+
+        assertEquals(2, connection.sent.size(), "fault fail still answers with 0x1A");
+        TransportMessage response = GatewayFrameCodec.decodePayload(connection.sent.get(1), codec);
+        assertEquals(26, response.getServiceType());
+        var fields = response.getBusiness().getBusiness();
+        assertEquals(1, fields.path("controlResponse").asInt());
+        assertEquals(2, fields.path("devices").path(0).path("channelResult").asInt(),
+                "fault fail must report non-success channelResult");
+        assertEquals(1, queue.size());
+    }
+
+    @Test
+    public void gatewayInfoReportIsStablePerDeviceAndRandomized() {
+        ProtocolCodec codec = new ProtocolCodec();
+        JsonNode first = com.iot.gatewaymock.model.GatewayVirtualProfile
+                .gatewayInfoReport(codec, "30261203001");
+        JsonNode second = com.iot.gatewaymock.model.GatewayVirtualProfile
+                .gatewayInfoReport(codec, "30261203001");
+        JsonNode other = com.iot.gatewaymock.model.GatewayVirtualProfile
+                .gatewayInfoReport(codec, "30261203002");
+
+        assertEquals(first.path("gatewayMcuid").asText(), second.path("gatewayMcuid").asText(),
+                "mcuid must be stable per device");
+        assertNotEquals(first.path("gatewayMcuid").asText(), other.path("gatewayMcuid").asText(),
+                "mcuid must differ between devices");
+        assertEquals(12, first.path("gatewayMcuid").asText().length());
+        assertEquals("30261203001", first.path("gatewayId").asText());
+
+        int memoryTotal = first.path("memoryTotal").asInt();
+        int memoryUsed = first.path("memoryUsed").asInt();
+        assertTrue(memoryTotal >= 8192 && memoryTotal <= 16384);
+        assertTrue(memoryUsed > 0 && memoryUsed < memoryTotal);
+        int flashTotal = first.path("flashTotal").asInt();
+        int flashUsed = first.path("flashUsed").asInt();
+        assertTrue(flashUsed > 0 && flashUsed < flashTotal);
+        String battery = first.path("battery").asText();
+        assertEquals(8, battery.length(), "battery is a 4-byte hex float voltage");
+        int adapter = first.path("adapterExists").asInt();
+        int charging = first.path("chargingEnabled").asInt();
+        assertTrue(adapter == 0 || adapter == 1);
+        assertTrue(charging == 0 || charging == 1);
     }
 
     private static DownlinkReceiver receiver(FakeConnection connection) {

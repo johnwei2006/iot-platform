@@ -1089,11 +1089,6 @@
               <FilePath>.\service_udp\service_gateway_heartbeat.c</FilePath>
             </File>
             <File>
-              <FileName>service_gateway_auth.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\service_udp\service_gateway_auth.c</FilePath>
-            </File>
-            <File>
               <FileName>service_gateway_time_sync_request.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\service_udp\service_gateway_time_sync_request.c</FilePath>
@@ -1117,6 +1112,26 @@
               <FileName>service_gateway_device_control.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\service_udp\service_gateway_device_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>service_gateway_device_control_batch.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\service_udp\service_gateway_device_control_batch.c</FilePath>
+            </File>
+            <File>
+              <FileName>service_gateway_device_status_query.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\service_udp\service_gateway_device_status_query.c</FilePath>
+            </File>
+            <File>
+              <FileName>service_gateway_sensor_data_notice.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\service_udp\service_gateway_sensor_data_notice.c</FilePath>
+            </File>
+            <File>
+              <FileName>service_gateway_auth.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\service_udp\service_gateway_auth.c</FilePath>
             </File>
             <File>
               <FileName>service_gateway_reboot.c</FileName>
@@ -1282,6 +1297,11 @@
               <FileName>business_data_cache.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\transport_udp\business_data_cache.c</FilePath>
+            </File>
+            <File>
+              <FileName>device_state_store.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\transport_udp\device_state_store.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -44,7 +44,7 @@ import com.proxy.test.protocol.MockServiceCase;
  *
  * <pre>
  * DeviceMockTCP                 无参数 / --test：运行内置完整测试套件
- * DeviceMockTCP --live          连接本机 50001，发送全部 37 类业务并等待下行
+ * DeviceMockTCP --live          连接本机 50001，发送全部 38 类业务并等待下行
  * DeviceMockTCP [host] [port] [--all] [--type=101] [--json={...}]
  *               [--listen=30] [--device-id=30261203001]
  *               [--auth-secret=secret | --token=hex]
@@ -63,7 +63,7 @@ public class DeviceMockTCP implements Closeable {
     private static final int DEFAULT_LISTEN_SECONDS = 20;
     private static final int SERVICE_TYPE_GATEWAY_AUTH_REQUEST = 105;  // 0x69
     private static final int SERVICE_TYPE_GATEWAY_AUTH_RESPONSE = 106; // 0x6A
-    private static final int GATEWAY_TOKEN_LENGTH = 10;
+    private static final int GATEWAY_TOKEN_LENGTH = 4;
 
     private static final Class<?>[] BUILTIN_TEST_CLASSES = {
             MockProtocolCodecTest.class,
@@ -168,7 +168,7 @@ public class DeviceMockTCP implements Closeable {
         return false;
     }
 
-    /** 解析 --token：支持 10 字符 ASCII 或 20 位十六进制。 */
+    /** 解析 --token：支持 4 字符 ASCII 或 8 位十六进制。 */
     private static byte[] parseGatewayToken(String value) {
         String v = value.trim();
         if (v.length() == GATEWAY_TOKEN_LENGTH * 2 && v.matches("(?i)[0-9a-f]+")) {
@@ -180,7 +180,7 @@ public class DeviceMockTCP implements Closeable {
         }
         byte[] ascii = v.getBytes(StandardCharsets.US_ASCII);
         if (ascii.length != GATEWAY_TOKEN_LENGTH) {
-            throw new IllegalArgumentException("token must be 10 ASCII chars or 20 hex chars: " + value);
+            throw new IllegalArgumentException("token must be 4 ASCII chars or 8 hex chars: " + value);
         }
         return ascii;
     }
@@ -645,7 +645,7 @@ public class DeviceMockTCP implements Closeable {
     }
 
     /**
-     * 内置完整测试套件：37 协议编解码 + schema 同步 + 真实 Netty 37 类上下行闭环。
+     * 内置完整测试套件：38 协议编解码 + schema 同步 + 真实 Netty 38 类上下行闭环。
      * 不依赖外部 ProxyTcp / RabbitMQ / DB。
      *
      * <p>迁移说明：JUnit 4 移除后 JUnitCore/RunListener 不可用，
@@ -756,10 +756,10 @@ public class DeviceMockTCP implements Closeable {
         System.out.println("Usage:");
         System.out.println("  DeviceMockTCP                       run built-in full test suite (default)");
         System.out.println("  DeviceMockTCP --test                same as above");
-        System.out.println("  DeviceMockTCP --live [host] [port]  connect a real ProxyTcp, send all 37 types");
+        System.out.println("  DeviceMockTCP --live [host] [port]  connect a real ProxyTcp, send all 38 types");
         System.out.println("  DeviceMockTCP [host] [port] [options]  live device simulation");
         System.out.println("Options (live mode):");
-        System.out.println("  --all                 send all 37 service types with schema samples");
+        System.out.println("  --all                 send all 38 service types with schema samples");
         System.out.println("  --type=<code>          send one service type (decimal or 0xHEX), repeatable");
         System.out.println("  --json=<jsonObject>    use custom decoded JSON for --type");
         System.out.println("  --listen=<seconds>     keep receiving downlinks after sending (default "
@@ -767,10 +767,10 @@ public class DeviceMockTCP implements Closeable {
         System.out.println("  --device-id=<id>       override simulated deviceId (default "
                 + DEFAULT_DEVICE_ID + ")");
         System.out.println("  --auth-secret=<secret> send 0x69 auth request, use returned token for uplink");
-        System.out.println("  --token=<hex|ascii>    explicit 10-byte token (20 hex chars or 10 ASCII chars)");
+        System.out.println("  --token=<hex|ascii>    explicit 4-byte token (8 hex chars or 4 ASCII chars)");
         System.out.println("Examples:");
-        System.out.println("  DeviceMockTCP                                   # 37-type codec + Netty closed-loop tests");
-        System.out.println("  DeviceMockTCP --live --listen=30                 # all 37 types to 127.0.0.1:50001");
+        System.out.println("  DeviceMockTCP                                   # 38-type codec + Netty closed-loop tests");
+        System.out.println("  DeviceMockTCP --live --listen=30                 # all 38 types to 127.0.0.1:50001");
         System.out.println("  DeviceMockTCP 127.0.0.1 50001 --type=101 --listen=15");
         System.out.println("  DeviceMockTCP 127.0.0.1 50001 --all --listen=30");
         System.out.println("  DeviceMockTCP 127.0.0.1 50001 --type=101 --json={\"appType\":1,\"action\":9}");

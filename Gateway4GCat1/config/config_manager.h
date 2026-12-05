@@ -9,7 +9,6 @@
 
 #define PROJECT_ID_MAX_LENGTH    11
 #define GATEWAY_ID_LENGTH        11
-#define AUTH_SECRET_MAX_LENGTH   32 // 网关认证预共享密钥最大长度（不含结束符）
 #define NODE_ID_LENGTH           11
 #define SERVER_URL_MAX_LENGTH    40
 #define FIRMWARE_VERSION_LENGTH  3
@@ -172,9 +171,15 @@ typedef struct {
   config_lora_t      config_lora;
   uint8_t            nodes_count;
   uint8_t            node_block_numbers[MAX_NODES];
-  uint8_t            config_time[6];
-  uint8_t            auth_secret[AUTH_SECRET_MAX_LENGTH + 1]; // 网关认证预共享密钥，末尾 +1 保存结束符
-} config_gateway_serial_t; // 用于传输的网关序列化配置结构体: 93 + 33 = 126 bytes
+  uint8_t            config_time[6];  
+} config_gateway_serial_t; // 用于传输的网关序列化配置结构体: 1+ 12 + 12 + 40 + 2 + 2 + 2 + 1 + 15 + 6= 93 bytes
+
+/* 网关认证预共享密钥（独立 flash 块存储，不占用 config_gateway_serial_t 布局） */
+#define AUTH_SECRET_MAX_LENGTH           32  //预共享密钥最大长度（ASCII）
+typedef struct {
+  uint8_t            secret_len;                 //实际密钥长度（0 表示未设置）
+  uint8_t            secret[AUTH_SECRET_MAX_LENGTH];
+} config_auth_secret_t; // 1 + 32 = 33 bytes < 块大小 96 bytes
 
 typedef struct {
   uint8_t            join_type;
@@ -268,6 +273,10 @@ bool config_manager_read_config(char* key, char* out_json_buf, uint32_t buf_len)
 flash_status read_config_gateway_serial(config_gateway_serial_t *gateway_config);
 static flash_status write_config_gateway_serial(config_gateway_serial_t *gateway_config);
 flash_status update_config_gateway(config_gateway_serial_t *gateway_config);
+
+// Gateway auth secret read/write from flash（独立块类型 BLOCK_TYPE_AUTH_SECRET）
+flash_status read_config_auth_secret(uint8_t *secret, uint8_t max_len);
+flash_status write_config_auth_secret(const uint8_t *secret, uint8_t len);
 
 // Node config read/write from flash
 flash_status read_config_node_serial(config_node_serial_t *config_node, const char* node_id);

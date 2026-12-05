@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -23,7 +24,7 @@ public final class GatewayVirtualProfile {
     public static final int NODE_TYPE = 3;
     public static final int NODE_REPORT_INTERVAL = 60;
 
-    /** 本地 iot_device_ctrl.status=0，同时与平台 FEEDBACK_OK=0 一致。 */
+    /** 本地 iot_device_ctrl.status=0 表示初始关闭；0x1A 协议层 status 1-开/2-关。 */
     public static final int DEVICE_STATUS = 0;
 
     private static final int GATEWAY_CONFIG_NODE_REPORT = 12;
@@ -31,7 +32,11 @@ public final class GatewayVirtualProfile {
     private static final int GATEWAY_CONFIG_DEVICE_REPORT = 20;
     private static final int GATEWAY_SENSOR_DATA_REPORT = 24;
     private static final int GATEWAY_DEVICE_CONTROL_RESPONSE = 26;
+    private static final int GATEWAY_INFO_REPORT = 6;
+    /** 0x18/0x10/0x14 的 result 与采集结果约定：0=成功。 */
     private static final int RESULT_OK = 0;
+    /** 0x1A 控制反馈约定：1=成功（与平台 FEEDBACK_OK、固件 bool 约定一致）。 */
+    private static final int CONTROL_RESULT_OK = 1;
     private static final String SENSOR_READ_HEX = "";
     private static final String DEVICE_COMMAND_HEX = "";
 
@@ -130,7 +135,7 @@ public final class GatewayVirtualProfile {
     }
 
     /**
-     * 0x1A 复用为设备状态上报：status 表示设备状态（1-开；2-关），channelResult=0 表示上报有效。
+     * 0x1A 复用为设备状态上报：status 表示设备状态（1-开；2-关），channelResult=1 表示上报有效。
      * 本地 iot_device_ctrl.status=0 视为关（2），非 0 视为开（1）。
      */
     public static int protocolDeviceStatus(int dbStatus) {
@@ -140,17 +145,70 @@ public final class GatewayVirtualProfile {
     public static JsonNode deviceStatusReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_DEVICE_CONTROL_RESPONSE);
         report.put("nodeId", nodeId);
-        report.put("controlResponse", RESULT_OK);
+        report.put("controlResponse", CONTROL_RESULT_OK);
         report.put("deviceSize", DEVICES.size());
         ArrayNode devices = report.putArray("devices");
         for (Device device : DEVICES) {
             ObjectNode item = devices.addObject();
             item.put("channel", device.channel);
-            item.put("channelResult", RESULT_OK);
+            item.put("channelResult", CONTROL_RESULT_OK);
             item.put("status", protocolDeviceStatus(device.status));
             item.put("value", 0);
         }
         return report;
+    }
+
+    /**
+     * 0x06 网关信息上报：模拟固件 0x06 的机况字段。
+     * gatewayMcuid 由 deviceId 派生、同一台设备稳定；内存/flash/电池等按设备基准值
+     * 加每次波动随机化，体现"每台网关取值不同"。
+     */
+    public static JsonNode gatewayInfoReport(ProtocolCodec codec, String deviceId) {
+        ObjectNode report = sample(codec, GATEWAY_INFO_REPORT);
+        String id = deviceId == null || deviceId.isEmpty() ? NODE_ID : deviceId;
+        report.put("gatewayId", id);
+        long seed = ((long) id.hashCode()) & 0xFFFFFFFFL;
+        report.put("gatewayMcuid", mcuid(seed));
+        Random random = new Random(seed ^ System.nanoTime());
+
+        int memoryTotal = 8192 + random.nextInt(9) * 1024;               // 8192..16384 KB
+        report.put("memoryTotal", memoryTotal);
+        report.put("memoryUsed", memoryTotal / 4 + random.nextInt(memoryTotal / 2));
+        int flashTotal = 131072 + random.nextInt(9) * 16384;             // 128..256 MB/1024
+        report.put("flashTotal", flashTotal);
+        report.put("flashUsed", flashTotal / 3 + random.nextInt(flashTotal / 3));
+
+        float voltage = 3.6f + random.nextFloat() * 0.6f;                // 3.6V..4.2V
+        report.put("battery", floatToHex(voltage));
+        report.put("adapterExists", random.nextInt(2));
+        report.put("chargingEnabled", random.nextInt(2));
+
+        ObjectNode current = currentTime6();
+        if (report.path("rtcTime").isObject()) {
+            report.set("rtcTime", current);
+        }
+        if (report.path("latestRebootTime").isObject()) {
+            report.set("latestRebootTime", current);
+        }
+        return report;
+    }
+
+    /** 模拟固件 "%08X%08X%08X" 截断为 12 位：同一设备稳定、不同设备不同。 */
+    private static String mcuid(long seed) {
+        Random random = new Random(seed);
+        char[] out = new char[12];
+        char[] hex = "0123456789ABCDEF".toCharArray();
+        for (int i = 0; i < out.length; i++) {
+            out[i] = hex[random.nextInt(hex.length)];
+        }
+        return new String(out);
+    }
+
+    /** IEEE-754 float 的 4 字节小端 hex（与固件 memcpy battery_voltage 到 payload 一致）。 */
+    private static String floatToHex(float value) {
+        int bits = Float.floatToIntBits(value);
+        return String.format("%02x%02x%02x%02x",
+                bits & 0xFF, (bits >>> 8) & 0xFF, (bits >>> 16) & 0xFF, (bits >>> 24) & 0xFF);
     }
 
     private static ObjectNode sample(ProtocolCodec codec, int serviceType) {

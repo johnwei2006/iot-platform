@@ -32,7 +32,7 @@ public class UplinkScheduleTest {
     @Test
     public void parsesDedicatedIntervals() {
         GatewayConfig config = GatewayConfig.parse(new String[] {
-                "--token=MASTER0001",
+                "--token=MST1",
                 "--heartbeat-interval=120000",
                 "--sensor-interval=240000",
                 "--device-status-interval=180000"
@@ -46,7 +46,7 @@ public class UplinkScheduleTest {
     @SuppressWarnings("deprecation")
     public void legacyIntervalSetsAllPeriods() {
         GatewayConfig config = GatewayConfig.parse(new String[] {
-                "--token=MASTER0001",
+                "--token=MST1",
                 "--interval=90000"
         });
         assertEquals(90_000, config.getHeartbeatIntervalMs());
@@ -68,7 +68,7 @@ public class UplinkScheduleTest {
         UplinkResendQueue queue = new UplinkResendQueue(config);
         RecordingConnection connection = new RecordingConnection();
         PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, connection,
-                () -> new byte[10], queue, () -> true);
+                () -> new byte[4], queue, () -> true);
 
         reporter.sendScheduled(PeriodicUplinkReporter.SENSOR_DATA_SERVICE_TYPE, "sensor data", 0L, true);
         reporter.sendScheduled(PeriodicUplinkReporter.DEVICE_STATUS_SERVICE_TYPE, "device status", 0L, true);
@@ -90,10 +90,10 @@ public class UplinkScheduleTest {
         JsonNode statusFields = status.getBusiness().getBusiness();
         assertEquals("c0261203001", status.getNodeId());
         assertEquals("c0261203001", statusFields.path("nodeId").asText());
-        assertEquals(0, statusFields.path("controlResponse").asInt());
+        assertEquals(1, statusFields.path("controlResponse").asInt());
         assertEquals(1, statusFields.path("deviceSize").asInt());
         assertEquals(1, statusFields.path("devices").path(0).path("channel").asInt());
-        assertEquals(0, statusFields.path("devices").path(0).path("channelResult").asInt());
+        assertEquals(1, statusFields.path("devices").path(0).path("channelResult").asInt());
         assertEquals(1, reporter.getSensorCount());
         assertEquals(1, reporter.getDeviceStatusCount());
         assertEquals(2, queue.size());
@@ -120,12 +120,12 @@ public class UplinkScheduleTest {
         ProtocolCodec codec = new ProtocolCodec();
         int serviceType = PeriodicUplinkReporter.SENSOR_DATA_SERVICE_TYPE;
         byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), serviceType,
-                codec.encode(serviceType, codec.sample(serviceType)), 700, 900, new byte[10]);
+                codec.encode(serviceType, codec.sample(serviceType)), 700, 900, new byte[4]);
         UplinkResendQueue queue = new UplinkResendQueue(config);
         queue.track(900, 700, serviceType, payload, 0L);
         RecordingConnection connection = new RecordingConnection();
         PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, connection,
-                () -> new byte[10], queue, () -> true);
+                () -> new byte[4], queue, () -> true);
 
         reporter.resendDue(60_000L);
         reporter.resendDue(120_000L);
@@ -149,7 +149,7 @@ public class UplinkScheduleTest {
         UplinkResendQueue queue = new UplinkResendQueue(config);
         RecordingConnection connection = new RecordingConnection();
         PeriodicUplinkReporter reporter = new PeriodicUplinkReporter(config, codec, connection,
-                () -> new byte[10], queue, () -> true);
+                () -> new byte[4], queue, () -> true);
 
         reporter.sendTimeSyncRequest();
 

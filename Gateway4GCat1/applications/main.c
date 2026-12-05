@@ -81,13 +81,19 @@ void connect_callback(lte_state_t lte_status){
         rt_kprintf("[LED] Setting LED to fast blink (300, 300)\n");
         manager_led_reset_period("blue_lora",  300, 300);
         manager_led_reset_period("green_sys",  300, 300);
-        // 连接建立：先重置认证状态并申请 token，认证成功后由认证响应服务触发时间同步
+        // 连接建立：重置认证状态并发起首次网关认证（认证成功后由 0x6A 响应触发时间同步）
         service_gateway_auth_invalidate();
-        service_gateway_auth_request_execute(RT_NULL, RT_NULL);
+        service_t* auth_service = query_service_by_type(SERVICE_TYPE_GATEWAY_AUTH_REQUEST);
+        if(auth_service != RT_NULL) {
+          rt_kprintf("Info: gateway auth request service executed\n");
+          auth_service->service_execute(RT_NULL, RT_NULL);
+        }
     }
-    else{ 
+    else{
         rt_kprintf("[LED] Setting LED to slow blink (2000, 2000)\n");
-        manager_led_reset_period("blue_lora",  2000, 2000); 
+        manager_led_reset_period("blue_lora",  2000, 2000);
         manager_led_reset_period("green_sys",  2000, 2000);
-    } 
+        // 断开连接：token 失效，重连后必须重新认证
+        service_gateway_auth_invalidate();
+    }
 }

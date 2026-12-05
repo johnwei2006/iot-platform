@@ -26,6 +26,8 @@ static cache_node_t *cache_alloc_node(void);
 static int cache_used_size(void);
 rt_err_t put_business_data_cache(uint32_t event_id, void *business_data);
 rt_err_t get_business_data_cache(uint32_t event_id, void **business_data);
+/** 取出业务数据并清空槽位但不释放：所有权移交给调用方（用于打破 cache 与消息共享指针）。 */
+rt_err_t take_business_data_cache(uint32_t event_id, void **business_data);
 rt_err_t remove_business_data_cache(uint32_t event_id);
 void clear_all_business_cache(void);
 #endif /*BUSINESS_DATA_CACHE_H_*/

@@ -401,7 +401,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 
 	/**
 	 * 处理网关认证请求：校验 gateway_id + 预共享密钥，签发/拒绝 token 并回认证响应。
-	 * 响应 serviceData：result(1) + token(10，成功时)；token 字段成功时为新 token。
+	 * 响应 serviceData：result(1) + token(4，成功时)；token 字段成功时为新 token。
 	 */
 	private void handleGatewayAuthRequest(UplinkTransportMessage authRequest, Message rawMsg) {
 		logger.info("Gateway auth request: deviceId=" + authRequest.getDeviceId()

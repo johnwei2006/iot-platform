@@ -18,7 +18,7 @@ import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
 import com.iot.gatewaymock.model.TransportMessage;
 
-/** 网关认证：master token 直通，或 0x69 请求 / 0x6A 响应握手取 10 字节 token。 */
+/** 网关认证：master token 直通，或 0x69 请求 / 0x6A 响应握手取 4 字节 token。 */
 public final class GatewayAuthenticator {
 
     public static final int AUTH_REQUEST = 105;
@@ -106,7 +106,8 @@ public final class GatewayAuthenticator {
         if (raw == null || raw.isEmpty()) {
             throw new IllegalArgumentException("token must not be empty");
         }
-        if (raw.length() == 20 && raw.chars().allMatch(c -> Character.digit(c, 16) >= 0)) {
+        if (raw.length() == GatewayFrameCodec.TOKEN_LENGTH * 2
+                && raw.chars().allMatch(c -> Character.digit(c, 16) >= 0)) {
             byte[] out = new byte[GatewayFrameCodec.TOKEN_LENGTH];
             for (int i = 0; i < out.length; i++) {
                 out[i] = (byte) ((Character.digit(raw.charAt(i * 2), 16) << 4)
@@ -116,7 +117,7 @@ public final class GatewayAuthenticator {
         }
         byte[] ascii = raw.getBytes(StandardCharsets.US_ASCII);
         if (ascii.length != GatewayFrameCodec.TOKEN_LENGTH) {
-            throw new IllegalArgumentException("token must be 10 ASCII chars or 20 hex chars");
+            throw new IllegalArgumentException("token must be 4 ASCII chars or 8 hex chars");
         }
         return ascii;
     }

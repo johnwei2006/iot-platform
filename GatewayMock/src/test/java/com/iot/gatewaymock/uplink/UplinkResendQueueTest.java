@@ -78,7 +78,7 @@ public class UplinkResendQueueTest {
         UplinkResendQueue queue = new UplinkResendQueue(config);
         ProtocolCodec codec = new ProtocolCodec();
         byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 0x18,
-                codec.encode(0x18, codec.sample(0x18)), 700, 900, new byte[10]);
+                codec.encode(0x18, codec.sample(0x18)), 700, 900, new byte[4]);
         queue.track(900, 700, 0x18, payload, 1_000L);
         AtomicInteger ids = new AtomicInteger(1_000);
 

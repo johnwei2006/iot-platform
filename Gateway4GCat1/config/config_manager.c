@@ -64,7 +64,52 @@ static flash_status write_config_gateway_serial(config_gateway_serial_t *gateway
         return FLASH_ERROR_ACCUPIED;
     }
 
-    return block_write(GATEWAY_CONFIG_BLOCK_NUM, gateway_config, sizeof(config_gateway_serial_t));  
+    return block_write(GATEWAY_CONFIG_BLOCK_NUM, gateway_config, sizeof(config_gateway_serial_t));
+};
+
+flash_status read_config_auth_secret(uint8_t *secret, uint8_t max_len){
+    if (secret == NULL || max_len == 0) {
+        return FLASH_ERROR_PARAM;
+    }
+    uint16_t block_num = block_find_by_type(BLOCK_TYPE_AUTH_SECRET, 1);
+    if (block_num == 0xFFFF) {
+        return FLASH_ERROR_NOT_FOUND;
+    }
+    config_auth_secret_t stored;
+    flash_status status = block_read(block_num, &stored, sizeof(config_auth_secret_t));
+    if (status != FLASH_OK) {
+        return status;
+    }
+    if (stored.secret_len == 0 || stored.secret_len > AUTH_SECRET_MAX_LENGTH) {
+        return FLASH_ERROR_INVALID;
+    }
+    uint8_t copy_len = stored.secret_len < max_len ? stored.secret_len : max_len;
+    memset(secret, 0, max_len);
+    memcpy(secret, stored.secret, copy_len);
+    return FLASH_OK;
+};
+
+flash_status write_config_auth_secret(const uint8_t *secret, uint8_t len){
+    if (secret == NULL || len == 0 || len > AUTH_SECRET_MAX_LENGTH) {
+        return FLASH_ERROR_PARAM;
+    }
+    uint8_t gateway_id[GATEWAY_ID_LENGTH] = {0};
+    config_gateway_serial_t gateway_config;
+    if (read_config_gateway_serial(&gateway_config) == FLASH_OK) {
+        memcpy(gateway_id, gateway_config.gateway_id, GATEWAY_ID_LENGTH);
+    }
+    config_auth_secret_t stored;
+    memset(&stored, 0, sizeof(config_auth_secret_t));
+    stored.secret_len = len;
+    memcpy(stored.secret, secret, len);
+    uint16_t block_num = block_find(BLOCK_TYPE_AUTH_SECRET, gateway_id, -1);
+    if (block_num == 0xFFFF) {
+        block_num = block_alloc(BLOCK_TYPE_AUTH_SECRET, gateway_id, -1, -1);
+        if (block_num == 0xFFFF) {
+            return FLASH_ERROR_FULL;
+        }
+    }
+    return block_write(block_num, &stored, sizeof(config_auth_secret_t));
 };
 
 flash_status update_config_gateway(config_gateway_serial_t *gateway_config){
@@ -102,10 +147,6 @@ flash_status update_config_gateway(config_gateway_serial_t *gateway_config){
         }
 				if(gateway_config->config_lora.loraFreqGroup == 0){
             gateway_config->config_lora.loraFreqGroup = gateway_config_existed.config_lora.loraFreqGroup;
-        }
-        // 保留已有认证密钥（GATEWAY_CONFIG 更新不带密钥时不覆盖）
-        if(gateway_config->auth_secret[0] == '\0'){
-            rt_strncpy((char *)gateway_config->auth_secret, (const char *)gateway_config_existed.auth_secret, AUTH_SECRET_MAX_LENGTH);
         }
         // preserve existing node configs in gateway_config_existed
         gateway_config->nodes_count = gateway_config_existed.nodes_count;
@@ -705,17 +746,6 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
         config_gateway_to_json(&gateway_config, value);
         //rt_kprintf("read_config_by_key: gateway config json: %s\n", value);
         return RT_TRUE;
-    //2.1 read GATEWAY SECRET (网关认证预共享密钥，仅限本地运维调试)
-    } else if(strncasecmp(key, "GATEWAY_SECRET", rt_strlen("GATEWAY_SECRET")) == 0){
-        config_gateway_serial_t gateway_config;
-        flash_status status = read_config_gateway_serial(&gateway_config);
-        if(status != FLASH_OK){
-            rt_kprintf("read_config_by_key: read gateway config failed!\n");
-            return RT_FALSE;
-        }
-        rt_strncpy(value, (const char *)gateway_config.auth_secret, value_len - 1);
-        value[value_len - 1] = '\0';
-        return RT_TRUE;
     //3. read NODE CONFIG
     } else if(strncasecmp(key, "CONFIG_NODE", rt_strlen("CONFIG_NODE")) == 0){
         config_gateway_serial_t gateway_config;
@@ -905,27 +935,6 @@ bool config_manager_write_config(char* key, const char* json_value){
             return RT_FALSE;
         }
         return RT_TRUE;
-    //1.1 write GATEWAY SECRET（网关认证预共享密钥，格式: #ST GATEWAY_SECRET <secret>）
-    } else if(rt_strncmp(key, "GATEWAY_SECRET", rt_strlen("GATEWAY_SECRET")) == 0){
-        config_gateway_serial_t gateway_config;
-        flash_status secret_status = read_config_gateway_serial(&gateway_config);
-        if(secret_status != FLASH_OK){
-            rt_kprintf("write_config_by_key: read gateway config failed!\n");
-            return RT_FALSE;
-        }
-        size_t secret_len = rt_strlen(json_value);
-        if(secret_len == 0 || secret_len > AUTH_SECRET_MAX_LENGTH){
-            rt_kprintf("write_config_by_key: secret length must be 1~%d!\n", AUTH_SECRET_MAX_LENGTH);
-            return RT_FALSE;
-        }
-        rt_memset(gateway_config.auth_secret, 0, sizeof(gateway_config.auth_secret));
-        rt_strncpy((char *)gateway_config.auth_secret, json_value, AUTH_SECRET_MAX_LENGTH);
-        secret_status = update_config_gateway(&gateway_config);
-        if(secret_status != FLASH_OK){
-            rt_kprintf("write_config_by_key: update gateway secret failed!\n");
-            return RT_FALSE;
-        }
-        return RT_TRUE;
     //2. write NODE CONFIG
     } else if (rt_strncmp(key, "CONFIG_NODE", rt_strlen("CONFIG_NODE")) == 0){
         config_node_list_t *config_node_list = rt_calloc(1, sizeof(config_node_list_t));
@@ -974,8 +983,21 @@ bool config_manager_write_config(char* key, const char* json_value){
             return RT_FALSE;
         }
         return RT_TRUE;
-    } else if(rt_strcasecmp(key, "FLASH_BLOCK_RESET") == 0){
-        status = flash_block_reset();
+    } else if(rt_strcasecmp(key, "GATEWAY_SECRET") == 0){
+        // #ST GATEWAY_SECRET <secret>：预共享密钥为原始 ASCII（非 JSON）
+        size_t secret_len = strlen(json_value);
+        if (secret_len == 0 || secret_len > AUTH_SECRET_MAX_LENGTH) {
+            rt_kprintf("write_config_by_key: gateway secret length invalid (1-%d)!\n", AUTH_SECRET_MAX_LENGTH);
+            return RT_FALSE;
+        }
+        status = write_config_auth_secret((const uint8_t *)json_value, (uint8_t)secret_len);
+        if(status != FLASH_OK){
+            rt_kprintf("write_config_by_key: write gateway secret failed! status: %d\n", status);
+            return RT_FALSE;
+        }
+        rt_kprintf("write_config_by_key: gateway secret saved, len: %d\n", secret_len);
+        return RT_TRUE;
+    } else if(rt_strcasecmp(key, "FLASH_BLOCK_RESET") == 0){        status = flash_block_reset();
         if(status != FLASH_OK){
             rt_kprintf("write_config_by_key: reset flash block failed!\n");
             return RT_FALSE;

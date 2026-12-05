@@ -7,7 +7,7 @@ import com.proxy.model.MessageHeader;
 /**
  * Factory for creating {@link TransportCoder}.
  *
- * 传输版本 2（TRANSPORT_VERSION_2）起，传输层定长段扩展为 51 字节并携带 10 字节网关认证 token，
+ * 传输版本 2（TRANSPORT_VERSION_2）起，传输层定长段扩展为 45 字节并携带 4 字节网关认证 token，
  * 由 {@link TransportcoderByteImplV3} 编解码；版本 1（旧固件，无 token）自协议升级起不再被接受。
  */
 public class MessageCoderFactory {

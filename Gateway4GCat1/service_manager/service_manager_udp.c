@@ -1,7 +1,6 @@
 #include "service_manager_udp.h"
 #include <rtthread.h>
 #include "../service_udp/service_gateway_heartbeat.h"
-#include "../service_udp/service_gateway_auth.h"
 #include "../service_udp/service_gateway_config.h"
 #include "../service_udp/service_gateway_config_query.h"
 #include "../service_udp/service_gateway_config_node.h"
@@ -16,6 +15,10 @@
 #include "../service_udp/service_gateway_info_query.h"
 #include "../service_udp/service_gateway_sensor_report.h"
 #include "../service_udp/service_gateway_device_control.h"
+#include "../service_udp/service_gateway_device_control_batch.h"
+#include "../service_udp/service_gateway_device_status_query.h"
+#include "../service_udp/service_gateway_sensor_data_notice.h"
+#include "../service_udp/service_gateway_auth.h"
 #include "../service_udp/service_gateway_upgrade.h"
 #include "../service_udp/service_gateway_config_task.h"
 #include "../service_udp/service_gateway_config_task_query.h"
@@ -231,22 +234,6 @@ int service_manager_udp_init(void){
 		}			
     cps_list_add(&service_head_node, service_gateway_heartbeat);	
 
-		//	1.2 service_gateway_auth_request（网关认证请求）
-		service_gateway_auth_t* service_gateway_auth_request = service_gateway_auth_request_create();
-    if (service_gateway_auth_request == NULL) {
-				rt_kprintf("Failed to create service_gateway_auth_request!\n");
-				return -RT_ENOMEM;				
-		}			
-    cps_list_add(&service_head_node, service_gateway_auth_request);	
-
-		//	1.3 service_gateway_auth_response（网关认证响应）
-		service_gateway_auth_t* service_gateway_auth_response = service_gateway_auth_response_create();
-    if (service_gateway_auth_response == NULL) {
-				rt_kprintf("Failed to create service_gateway_auth_response!\n");
-				return -RT_ENOMEM;				
-		}			
-    cps_list_add(&service_head_node, service_gateway_auth_response);	
-
 		//	2.2 service_time_sync_request   
 		service_gateway_time_sync_request_t* service_gateway_time_sync_request = service_gateway_time_sync_request_create();
     if (service_gateway_time_sync_request == NULL) {
@@ -387,10 +374,50 @@ int service_manager_udp_init(void){
     service_gateway_config_task_query_t* service_gateway_config_task_query = service_gateway_config_task_query_create();
 		if (service_gateway_config_task_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_config_task_query!\n");
-				return -RT_ENOMEM;				
-		}		    
-    cps_list_add(&service_head_node, service_gateway_config_task_query);	 
-    
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_config_task_query);
+
+    //  2.16 gateway device control batch (0x1B -> 0x1C)
+    service_gateway_device_control_batch_t* service_gateway_device_control_batch = service_gateway_device_control_batch_create();
+		if (service_gateway_device_control_batch == NULL) {
+				rt_kprintf("Failed to create service_gateway_device_control_batch!\n");
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_device_control_batch);
+
+    //  2.17 gateway device status query (0x1D -> 0x1A)
+    service_gateway_device_status_query_t* service_gateway_device_status_query = service_gateway_device_status_query_create();
+		if (service_gateway_device_status_query == NULL) {
+				rt_kprintf("Failed to create service_gateway_device_status_query!\n");
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_device_status_query);
+
+    //  2.18 gateway sensor data upload notice (0x17 -> 0x18)
+    service_gateway_sensor_data_notice_t* service_gateway_sensor_data_notice = service_gateway_sensor_data_notice_create();
+		if (service_gateway_sensor_data_notice == NULL) {
+				rt_kprintf("Failed to create service_gateway_sensor_data_notice!\n");
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_sensor_data_notice);
+
+    //  2.19 gateway auth request (0x69 uplink)
+    service_gateway_auth_t* service_gateway_auth_request = service_gateway_auth_request_create();
+		if (service_gateway_auth_request == NULL) {
+				rt_kprintf("Failed to create service_gateway_auth_request!\n");
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_auth_request);
+
+    //  2.20 gateway auth response (0x6A downlink)
+    service_gateway_auth_t* service_gateway_auth_response = service_gateway_auth_response_create();
+		if (service_gateway_auth_response == NULL) {
+				rt_kprintf("Failed to create service_gateway_auth_response!\n");
+				return -RT_ENOMEM;
+		}
+    cps_list_add(&service_head_node, service_gateway_auth_response);
+
     //3.create and startup heartbeat_thread
     if(heartbeat_thread == RT_NULL){
         heartbeat_thread = rt_thread_create("heartbeat_thread", service_manager_heartbeat, RT_NULL, 768, 10, 30);
