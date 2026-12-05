@@ -1,5 +1,7 @@
 #include "service_gateway_upgrade.h"
 #include "../transport/transport_message_queue.h"
+#include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp/business_data_cache.h"
 #include <rtthread.h>
 #include "../lte/ec20_protocol_http.h"
 #include "../lte/lte_app.h"
@@ -511,7 +513,12 @@ static void report_gateway_upgrade_status(uint8_t status, uint8_t percent, uint8
     rt_kprintf("report upgrade status: status=%u, percent=%u, error=%u\n",
                (unsigned int)status, (unsigned int)percent, (unsigned int)error);
 
-    put_gateway_uplink_message(&gateway_uplink_message);
+    rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+    if (send_result != RT_EOK) {
+        rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
+        free_transport_udp_message(gateway_uplink_message);
+    }
 }
 
 /**

@@ -117,6 +117,7 @@ typedef struct
     transport_udp_data_t    *transport_udp_data;
     service_data_t          *service_data;
     uint8_t                  crc;
+    uint32_t                 uplink_cache_tick;   // 入上行缓存时刻（tick），用于 TTL 过期清理
 } transport_udp_message_t;
 
 #endif /*TRANSPORT_UDP_MESSAGE_H_*/

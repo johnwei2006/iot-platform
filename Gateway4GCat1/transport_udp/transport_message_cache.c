@@ -17,6 +17,7 @@ rt_err_t put_uplink_message_cache(transport_udp_message_t *transport_udp_message
     rt_kprintf("before to put_uplink_message_cache: current list_size: %d \r\n", list_size);
     rt_kprintf("put_uplink_message_cache: message_id: %d \r\n", transport_udp_message->transport_udp_data->message_id);
     rt_mutex_take(uplink_message_cache_mutex, RT_WAITING_FOREVER);
+    transport_udp_message->uplink_cache_tick = rt_tick_get();
     cps_list_add(&uplink_message_cache_head_node, transport_udp_message);
     
     list_size = cps_list_size(uplink_message_cache_head_node);
@@ -73,6 +74,46 @@ transport_udp_message_t* get_next_uplink_message_cache(void){
     transport_udp_message_t *temp_transport_udp_message = (transport_udp_message_t *)cps_list_get_node(uplink_message_cache_head_node, current_resend_uplink_message_index);
     rt_mutex_release(uplink_message_cache_mutex);
     return temp_transport_udp_message;
+}
+
+void uplink_message_cache_expire_process(void){
+    rt_mutex_take(uplink_message_cache_mutex, RT_WAITING_FOREVER);
+    // 倒序遍历，删除驻留超过 TTL 的条目并释放消息
+    uint8_t list_size = cps_list_size(uplink_message_cache_head_node);
+    for(uint8_t i = list_size; i >= 1; i--){
+        transport_udp_message_t *temp = (transport_udp_message_t *)cps_list_get_node(uplink_message_cache_head_node, i);
+        if(temp == RT_NULL || temp->transport_udp_data == RT_NULL){
+            continue;
+        }
+        rt_tick_t age = rt_tick_get() - temp->uplink_cache_tick;
+        if(age >= UPLINK_MESSAGE_CACHE_TTL_TICKS){
+            rt_kprintf("uplink_message_cache_expire: message_id: %d expired, age: %d ticks\n",
+                       temp->transport_udp_data->message_id, age);
+            cps_list_node_t* deleted_node = cps_list_delete(&uplink_message_cache_head_node, i);
+            if(deleted_node != RT_NULL){
+                transport_udp_message_t *expired = (transport_udp_message_t *)deleted_node->data;
+                rt_free(deleted_node);
+                free_transport_udp_message(expired);
+            }
+        }
+    }
+    rt_mutex_release(uplink_message_cache_mutex);
+}
+
+void clear_uplink_message_cache(void){
+    rt_mutex_take(uplink_message_cache_mutex, RT_WAITING_FOREVER);
+    uint8_t list_size = cps_list_size(uplink_message_cache_head_node);
+    for(uint8_t i = list_size; i >= 1; i--){
+        cps_list_node_t* deleted_node = cps_list_delete(&uplink_message_cache_head_node, i);
+        if(deleted_node != RT_NULL){
+            transport_udp_message_t *expired = (transport_udp_message_t *)deleted_node->data;
+            rt_free(deleted_node);
+            free_transport_udp_message(expired);
+        }
+    }
+    current_resend_uplink_message_index = 0;
+    rt_mutex_release(uplink_message_cache_mutex);
+    rt_kprintf("clear_uplink_message_cache: cleared %d messages\n", list_size);
 }
 
 rt_err_t free_transport_udp_message(transport_udp_message_t *transport_udp_message) {

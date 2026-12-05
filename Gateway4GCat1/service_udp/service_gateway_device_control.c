@@ -2,6 +2,7 @@
 #include "../config/config_manager.h"
 #include "../transport_udp/device_state_store.h"
 #include "../transport_udp/business_data_cache.h"
+#include "../transport_udp/transport_message_cache.h"
 #include "../transport/transport_message_queue.h"
 #include <crc16.h>
 
@@ -184,7 +185,17 @@ rt_err_t service_execute_gateway_device_control(void* transport_udp_message, voi
     uplink_message->transport_udp_data->service_version  = SERVICE_VERSION_1;
     uplink_message->service_data->business_data          = RT_NULL;
     uplink_message->service_data->business_data_payload  = RT_NULL;
-    put_gateway_uplink_message(&uplink_message);
+    rt_err_t send_result = put_gateway_uplink_message(&uplink_message);
+    if(send_result != RT_EOK){
+        rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        if(device_control != RT_NULL && device_control->gateway_device_control_items != RT_NULL){
+            rt_free(device_control->gateway_device_control_items);
+            device_control->gateway_device_control_items = RT_NULL;
+        }
+        remove_business_data_cache(uplink_message->transport_udp_data->event_id);
+        free_transport_udp_message(uplink_message);
+        return send_result;
+    }
     return return_value;
 }
 

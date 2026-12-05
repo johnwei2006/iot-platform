@@ -6,6 +6,9 @@
 #include "../transport_udp/transport_udp_message.h"
 #include <stdbool.h>
 
+// 上行缓存条目最大驻留时间（超时未 ACK 即释放，防止缓存无限增长）
+#define UPLINK_MESSAGE_CACHE_TTL_TICKS   (60u * RT_TICK_PER_SECOND)
+
 extern struct   cps_list_node *uplink_message_cache_head_node;
 extern rt_uint8_t current_resend_uplink_message_index;
 extern rt_mutex_t uplink_message_cache_mutex;
@@ -15,6 +18,12 @@ rt_err_t put_uplink_message_cache(transport_udp_message_t *transport_udp_message
 rt_err_t query_uplink_message_cache_by_message_id(transport_udp_message_t *transport_udp_message, rt_uint32_t message_id);  
 
 rt_err_t remove_uplink_message_cache(rt_uint32_t message_id);
+
+/** 释放上行缓存中驻留超过 TTL 的消息（周期调用） */
+void uplink_message_cache_expire_process(void);
+
+/** 清空上行缓存并释放全部消息（认证 invalidate/断线重连时调用） */
+void clear_uplink_message_cache(void);
 
 transport_udp_message_t* get_next_uplink_message_cache(void);
 

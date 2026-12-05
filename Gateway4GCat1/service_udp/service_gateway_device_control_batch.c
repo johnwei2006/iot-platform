@@ -2,6 +2,7 @@
 #include "service_gateway_device_control.h"
 #include "../transport/transport_message_queue.h"
 #include "../transport_udp/business_data_cache.h"
+#include "../transport_udp/transport_message_cache.h"
 
 /**
  * @brief 执行 0x1B 批量设备控制服务
@@ -76,7 +77,25 @@ rt_err_t service_execute_gateway_device_control_batch(void* transport_udp_messag
     uplink_message->transport_udp_data->service_version  = SERVICE_VERSION_1;
     uplink_message->service_data->business_data          = RT_NULL;
     uplink_message->service_data->business_data_payload  = RT_NULL;
-    put_gateway_uplink_message(&uplink_message);
+    rt_err_t send_result = put_gateway_uplink_message(&uplink_message);
+    if(send_result != RT_EOK){
+        rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        if(batch != RT_NULL){
+            for(uint8_t i = 0; i < batch->node_size; i++){
+                if(batch->nodes[i].items != RT_NULL){
+                    rt_free(batch->nodes[i].items);
+                    batch->nodes[i].items = RT_NULL;
+                }
+            }
+            if(batch->nodes != RT_NULL){
+                rt_free(batch->nodes);
+                batch->nodes = RT_NULL;
+            }
+        }
+        remove_business_data_cache(uplink_message->transport_udp_data->event_id);
+        free_transport_udp_message(uplink_message);
+        return send_result;
+    }
     return return_value;
 }
 

@@ -14,6 +14,7 @@ typedef struct {
     rt_bool_t   used;               // 是否使用
     uint32_t    event_id;           // KEY：事件ID
     void        *business_data;     // VALUE：业务数据指针
+    uint32_t    stamp;              // 插入/更新序号（槽满时淘汰 stamp 最小的最旧条目）
     //uint32_t    data_len;           // 数据长度（可选）
 } cache_node_t;
 

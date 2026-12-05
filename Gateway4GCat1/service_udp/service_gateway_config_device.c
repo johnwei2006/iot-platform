@@ -1,4 +1,6 @@
 #include "service_gateway_config_device.h"
+#include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp/business_data_cache.h"
 
 rt_err_t service_execute_gateway_config_device(void* transport_udp_message, void* business_data){
     if(transport_udp_message == RT_NULL)
@@ -55,9 +57,10 @@ exit:
     rt_err_t result = put_gateway_uplink_message(&gateway_uplink_message);
     if(result != RT_EOK){
       rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+      remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
       free_transport_udp_message(gateway_uplink_message);  // 正确释放内存
       return result;
-    }        
+    }
 		return RT_EOK;
 };
 

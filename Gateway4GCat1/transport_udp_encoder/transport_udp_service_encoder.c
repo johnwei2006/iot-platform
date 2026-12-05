@@ -809,6 +809,11 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
                 if (new_payload == RT_NULL) {
                     rt_kprintf("Error: Failed to malloc 0x1A payload, event_id: %d\n",
                                udp_message->transport_udp_data->event_id);
+                    /* items 数组先释放，避免 break 后尾部仅释放顶层结构导致 items 泄漏 */
+                    if (device_control->gateway_device_control_items != RT_NULL) {
+                        rt_free(device_control->gateway_device_control_items);
+                        device_control->gateway_device_control_items = RT_NULL;
+                    }
                     ret = -RT_ENOMEM;
                     break;
                 }
@@ -859,6 +864,17 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
                 if (new_payload == RT_NULL) {
                     rt_kprintf("Error: Failed to malloc 0x1C payload, event_id: %d\n",
                                udp_message->transport_udp_data->event_id);
+                    /* 各节点 items 与 nodes 数组先释放，避免 break 后尾部仅释放顶层结构导致泄漏 */
+                    for (uint8_t i = 0; i < batch->node_size; i++) {
+                        if (batch->nodes[i].items != RT_NULL) {
+                            rt_free(batch->nodes[i].items);
+                            batch->nodes[i].items = RT_NULL;
+                        }
+                    }
+                    if (batch->nodes != RT_NULL) {
+                        rt_free(batch->nodes);
+                        batch->nodes = RT_NULL;
+                    }
                     ret = -RT_ENOMEM;
                     break;
                 }

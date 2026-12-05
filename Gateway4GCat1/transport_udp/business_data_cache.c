@@ -1,5 +1,7 @@
 #include "business_data_cache.h"
 
+static uint32_t g_cache_stamp = 0;  // 插入/更新序号计数器
+
 /**
  * @brief 缓存初始化（系统启动时调用一次）
  */
@@ -59,6 +61,34 @@ static int cache_used_size(void)
     }
     return count;
 }
+
+/**
+ * @brief 槽满时淘汰最旧条目（stamp 最小），释放其数据并返回该槽位（内部函数）
+ */
+static cache_node_t *cache_evict_oldest_node(void)
+{
+    cache_node_t *oldest = RT_NULL;
+    for (int i = 0; i < CACHE_MAX_COUNT; i++)
+    {
+        if (g_cache_table[i].used &&
+            (oldest == RT_NULL || g_cache_table[i].stamp < oldest->stamp))
+        {
+            oldest = &g_cache_table[i];
+        }
+    }
+    if (oldest != RT_NULL)
+    {
+        rt_kprintf("put_business_data_cache: cache full, evict oldest event_id: %d \r\n", oldest->event_id);
+        if (oldest->business_data != RT_NULL)
+        {
+            rt_free(oldest->business_data);
+            oldest->business_data = RT_NULL;
+        }
+        oldest->used = RT_FALSE;
+        oldest->event_id = 0;
+    }
+    return oldest;
+}
 // ==================== 你要的三个接口 ====================
 
 /**
@@ -85,20 +115,26 @@ rt_err_t put_business_data_cache(uint32_t event_id, void *business_data)
             rt_free(node->business_data);  // 释放旧数据
         }
         node->business_data = business_data;
+        node->stamp = ++g_cache_stamp;
         rt_mutex_release(&cache_mutex);
         return RT_EOK;
     }
 
-    // 3. 不存在 → 新建
+    // 3. 不存在 → 新建（槽满时淘汰最旧条目，防止服务早退路径残留导致槽位永久占满）
     node = cache_alloc_node();
     if (node == RT_NULL)
     {
-        rt_mutex_release(&cache_mutex);
-        return -RT_ENOMEM;  // 缓存满了
+        node = cache_evict_oldest_node();
+        if (node == RT_NULL)
+        {
+            rt_mutex_release(&cache_mutex);
+            return -RT_ENOMEM;  // 缓存满了且无法淘汰
+        }
     }
 
     node->event_id = event_id;
     node->business_data = business_data;
+    node->stamp = ++g_cache_stamp;
     
     int used_size = cache_used_size();
     rt_kprintf("put_business_data_cache: used_size: %d \r\n", used_size);

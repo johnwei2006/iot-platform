@@ -133,7 +133,9 @@ static void cloud_uplink_process(void* data){
 		raw_udp_message_t 			*raw_udp_message 				= RT_NULL;
 
   	while(1)
-    {  
+    {
+       /* 周期清理上行缓存中超时未 ACK 的消息（TTL），防止缓存无限增长 */
+       uplink_message_cache_expire_process();
        transport_udp_message = RT_NULL;
 			 rt_err_t result = get_gateway_uplink_message(&transport_udp_message);
        if (transport_udp_message == RT_NULL) {

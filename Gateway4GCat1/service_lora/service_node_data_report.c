@@ -1,5 +1,6 @@
 #include "service_node_data_report.h"
 #include "../transport/transport_message_queue.h"
+#include "../transport_udp/transport_message_cache.h"
 #include "../transport_udp/transport_udp_service_message.h"
 #include "../utils/utils.h"
 #include "../utils/time_utils.h"
@@ -54,14 +55,12 @@ rt_err_t service_execute_node_data_report(void* param)
 
     rt_kprintf("service_execute_sensor_data_report executed, event_id: %d \n", gateway_uplink_message->transport_udp_data->event_id);
 		// 发送消息
-		put_gateway_uplink_message(&gateway_uplink_message);
-
-    /*
-    rt_free(gateway_uplink_message->transport_udp_header);
-    rt_free(gateway_uplink_message->transport_udp_data);
-    rt_free(gateway_uplink_message->service_data);
-    rt_free(gateway_uplink_message);
-    */
+		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+		if(send_result != RT_EOK){
+		    rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+		    free_transport_udp_message(gateway_uplink_message);
+		    return send_result;
+		}
 		return RT_EOK;
 }
 

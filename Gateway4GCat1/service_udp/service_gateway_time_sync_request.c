@@ -1,5 +1,6 @@
 #include "service_gateway_time_sync_request.h"
 #include "../transport/transport_message_queue.h"
+#include "../transport_udp/transport_message_cache.h"
 #include "../utils/utils.h"
 #include <rtthread.h>
 /**
@@ -35,7 +36,12 @@ rt_err_t service_execute_gateway_time_sync_request(void* p_data, void* business_
         
     rt_kprintf("Time sync request service executed. \n");
 		// 发送消息
-		put_gateway_uplink_message(&gateway_uplink_message);
+		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+		if(send_result != RT_EOK){
+				rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+				free_transport_udp_message(gateway_uplink_message);
+				return send_result;
+		}
     return RT_EOK;
 }
 

@@ -1,4 +1,6 @@
 #include "service_gateway_info_query.h"
+#include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp/business_data_cache.h"
 #include "../transport/transport_message_queue.h"
 #include "../config/config_manager.h"
 #include "../transport_udp/transport_udp_service_message.h"
@@ -82,6 +84,7 @@ rt_err_t service_execute_gateway_info_query(void* transport_udp_message, void* b
 	  rt_err_t result = put_gateway_uplink_message(&gateway_uplink_message);
     if(result != RT_EOK){
         rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
         free_transport_udp_message(gateway_uplink_message);
 
         rt_free(gateway_info->lte_info);

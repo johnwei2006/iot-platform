@@ -1,4 +1,5 @@
 #include "../transport/transport_message_queue.h"
+#include "../transport_udp/transport_message_cache.h"
 #include "../transport_lora/lora_message.h"
 #include "service_node_join_request.h"
 #include "../utils/utils.h"
@@ -37,7 +38,11 @@ void service_execute_node_join_request(void* p_data){
         
     rt_kprintf("service_execute_node_join_request executed, event_id: %d \n", gateway_uplink_message->transport_udp_data->event_id);
 		//3. send to uplink message queue
-		put_gateway_uplink_message(&gateway_uplink_message);
+		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+		if(send_result != RT_EOK){
+		    rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+		    free_transport_udp_message(gateway_uplink_message);
+		}
 };
 
 service_node_join_request_t* service_node_join_request_create(){

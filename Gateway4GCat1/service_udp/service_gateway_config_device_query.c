@@ -1,4 +1,6 @@
 #include "service_gateway_config_device_query.h"
+#include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp/business_data_cache.h"
 
 rt_err_t service_execute_gateway_config_device_query(void* transport_udp_message, void* business_data){
 		transport_udp_message_t* gateway_uplink_message  	= (transport_udp_message_t*)rt_malloc(sizeof(transport_udp_message_t));
@@ -27,6 +29,7 @@ rt_err_t service_execute_gateway_config_device_query(void* transport_udp_message
     uint8_t *node_id = (uint8_t *)business_data;
     if(node_id == RT_NULL){
         rt_kprintf("Info: node_id is NULL\n");
+        free_transport_udp_message(gateway_uplink_message);
         return RT_EINVAL;
     }
      config_device_list_t *config_device_list = (config_device_list_t*)rt_malloc(sizeof(config_device_list_t));
@@ -49,7 +52,13 @@ rt_err_t service_execute_gateway_config_device_query(void* transport_udp_message
     put_business_data_cache(gateway_uplink_message->transport_udp_data->event_id, config_device_list);
     rt_kprintf("Gateway device config query service executed. \n");
 		// 发送消息
-		put_gateway_uplink_message(&gateway_uplink_message);
+		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+    if(send_result != RT_EOK){
+        rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
+        free_transport_udp_message(gateway_uplink_message);
+        return send_result;
+    }
     return RT_EOK;
 };
 

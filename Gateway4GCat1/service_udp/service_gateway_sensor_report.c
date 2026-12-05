@@ -7,6 +7,7 @@
 #include "../utils/time_utils.h"
 #include "../modbus/modbus_manager.h"
 #include "../transport_udp/business_data_cache.h"
+#include "../transport_udp/transport_message_cache.h"
 #include "../config/config_manager.h"
 #include "../sensor_read/sensor_read.h"
 
@@ -116,7 +117,17 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
     rt_kprintf("service_execute_gateway_sensor_report executed, event_id: %d \n", gateway_uplink_message->transport_udp_data->event_id);
 
 		// 发送消息
-		put_gateway_uplink_message(&gateway_uplink_message);
+		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
+		if(send_result != RT_EOK){
+		    rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+		    if(sensor_data_report != RT_NULL && sensor_data_report->sensor_data_report_items != RT_NULL){
+		        rt_free(sensor_data_report->sensor_data_report_items);
+		        sensor_data_report->sensor_data_report_items = RT_NULL;
+		    }
+		    remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
+		    free_transport_udp_message(gateway_uplink_message);
+		    return send_result;
+		}
 		return RT_EOK;
 }
 

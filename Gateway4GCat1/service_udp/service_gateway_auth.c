@@ -161,6 +161,8 @@ void service_gateway_auth_invalidate(void)
     auth_state.authenticated = RT_FALSE;
     auth_state.retry_count = 0;
     auth_state_unlock();
+    /* token 失效后，缓存中旧 token 消息重发必然被平台拒绝，清空上行缓存释放内存 */
+    clear_uplink_message_cache();
     rt_kprintf("Gateway auth state invalidated, re-auth required\n");
 }
 
