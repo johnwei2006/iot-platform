@@ -57,6 +57,11 @@ rt_err_t service_execute_gateway_config_node(void* transport_udp_message, void* 
     rt_free(gateway_node_config->node_config_items);
 
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate config node response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
     flash_status status = update_config_node(node_config_list);
     rt_free(node_config_list);
     

@@ -44,6 +44,11 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 break;
             }          
             service_data_time_sync_response_t* time_sync_response = (service_data_time_sync_response_t *)rt_malloc(sizeof(service_data_time_sync_response_t));
+            if (time_sync_response == RT_NULL) {
+                rt_kprintf("malloc time_sync_response failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
 			      time_sync_response->year   = udp_message->service_data->business_data_payload[0];
             time_sync_response->month  = udp_message->service_data->business_data_payload[1];
             time_sync_response->day    = udp_message->service_data->business_data_payload[2];
@@ -221,6 +226,11 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }           
             //decode gateway config message
             config_gateway_serial_t* gateway_config = (config_gateway_serial_t *)rt_malloc(sizeof(config_gateway_serial_t));
+            if (gateway_config == RT_NULL) {
+                rt_kprintf("malloc gateway_config failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
             gateway_config->config_version = udp_message->service_data->business_data_payload[0];
             rt_memcpy(gateway_config->gateway_id, udp_message->service_data->business_data_payload + 1, GATEWAY_ID_LENGTH);
             rt_memcpy(gateway_config->project_id, udp_message->service_data->business_data_payload + GATEWAY_ID_LENGTH + 1, PROJECT_ID_MAX_LENGTH);
@@ -355,7 +365,12 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 break;
             }
             uint8_t *node_id = (uint8_t*)rt_malloc(NODE_ID_LENGTH);
-            rt_memcpy(node_id, udp_message->service_data->business_data_payload, NODE_ID_LENGTH); 
+            if (node_id == RT_NULL) {
+                rt_kprintf("malloc node_id failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
+            rt_memcpy(node_id, udp_message->service_data->business_data_payload, NODE_ID_LENGTH);
             udp_message->service_data->business_data = node_id;
             break;
         case SERVICE_TYPE_GATEWAY_AUTH_RESPONSE:
@@ -387,6 +402,11 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }        
             //decode gateway reboot message
             service_data_reboot_t *service_data_reboot = (service_data_reboot_t *)rt_malloc(sizeof(service_data_reboot_t));
+            if (service_data_reboot == RT_NULL) {
+                rt_kprintf("malloc service_data_reboot failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
             service_data_reboot->app_type = udp_message->service_data->business_data_payload[0];
             service_data_reboot->action = udp_message->service_data->business_data_payload[1];
             put_business_data_cache(udp_message->transport_udp_data->event_id, service_data_reboot);
@@ -399,6 +419,11 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
             }        
             //decode gateway upgrade message
             service_data_gateway_upgrade_t *service_data_upgrade = (service_data_gateway_upgrade_t *)rt_malloc(sizeof(service_data_gateway_upgrade_t));
+            if (service_data_upgrade == RT_NULL) {
+                rt_kprintf("malloc service_data_upgrade failed\n");
+                ret = -RT_ENOMEM;
+                break;
+            }
 
             rt_memcpy(service_data_upgrade->upgrade_id, udp_message->service_data->business_data_payload, 64);
             service_data_upgrade->app_type = udp_message->service_data->business_data_payload[64];
@@ -571,7 +596,8 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             rt_memcpy(&udp_message->service_data->business_data_payload[GATEWAY_ID_LENGTH + 1 + PROJECT_ID_MAX_LENGTH + 4 + 6 + SERVER_URL_MAX_LENGTH + 2],gateway_info->hardware_version, FIRMWARE_VERSION_LENGTH);
             rt_memcpy(&udp_message->service_data->business_data_payload[GATEWAY_ID_LENGTH + 1 + PROJECT_ID_MAX_LENGTH + 4 + 6 + SERVER_URL_MAX_LENGTH + 2 + FIRMWARE_VERSION_LENGTH],gateway_info->firmware_version, FIRMWARE_VERSION_LENGTH);
 
-            uint8_t mcu_id_str[12] = {0};
+            /* 协议 gatewayMcuid 固定 12 字节：缓冲须容纳完整 24 hex 字符，再取前 12 字节 */
+            char mcu_id_str[25] = {0};
             snprintf(mcu_id_str, sizeof(mcu_id_str), "%08X%08X%08X",
                     gateway_info->gateway_mcuid[0],
                     gateway_info->gateway_mcuid[1],
@@ -670,8 +696,11 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
                 break;
             }
             
-            uint8_t device_config_length = 17 + COMMAND_HEX_MAX_LENGTH * 3 + 6;
-            udp_message->service_data->business_data_payload_length = NODE_ID_LENGTH + 1 + config_device_list->device_count * device_config_length;
+            /* 协议（schema 5.0）：每条 95B = channel(1)+switchType(1)+deviceType(2)+deviceCode(13)+on/off/set(26*3)，
+               configTime(6B) 在 repeat 之后；deviceSize 按实际写入条数上报 */
+            uint8_t device_item_length = 17 + COMMAND_HEX_MAX_LENGTH * 3;
+            uint8_t actual_device_count = (config_device_list->device_count < MAX_CHANNELS) ? config_device_list->device_count : MAX_CHANNELS;
+            udp_message->service_data->business_data_payload_length = NODE_ID_LENGTH + 1 + actual_device_count * device_item_length + 6;
 
             udp_message->service_data->business_data_payload = (uint8_t*)rt_malloc(udp_message->service_data->business_data_payload_length);
             if(udp_message->service_data->business_data_payload == RT_NULL){
@@ -680,23 +709,21 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
                 break;
             }
 
-            rt_memcpy(udp_message->service_data->business_data_payload, config_device_list->node_id, NODE_ID_LENGTH); 
-            udp_message->service_data->business_data_payload[NODE_ID_LENGTH] = config_device_list->device_count; 
+            rt_memcpy(udp_message->service_data->business_data_payload, config_device_list->node_id, NODE_ID_LENGTH);
+            udp_message->service_data->business_data_payload[NODE_ID_LENGTH] = actual_device_count;
 
-            uint8_t actual_device_count = (config_device_list->device_count < MAX_CHANNELS) ? config_device_list->device_count : MAX_CHANNELS;
-            
-            for(uint8_t i = 0; i < actual_device_count; i++){ 
+            for(uint8_t i = 0; i < actual_device_count; i++){
                 // 写入设备配置项
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length] = config_device_list->devices[i].channel; 
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 1] = config_device_list->devices[i].switch_type; 
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 2] = (uint8_t)(config_device_list->devices[i].device_type >> 8); 
-                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 3] = (uint8_t)(config_device_list->devices[i].device_type & 0xFF); 
-                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 4], config_device_list->devices[i].device_code, DEVICE_CODE_MAX_LENGTH); 
-                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 4 + DEVICE_CODE_MAX_LENGTH], config_device_list->devices[i].on_hex, COMMAND_HEX_MAX_LENGTH); 
-                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 4 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH], config_device_list->devices[i].off_hex, COMMAND_HEX_MAX_LENGTH); 
-                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_config_length + 4 + DEVICE_CODE_MAX_LENGTH + 2*COMMAND_HEX_MAX_LENGTH], config_device_list->devices[i].set_hex, COMMAND_HEX_MAX_LENGTH); 
+                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length] = config_device_list->devices[i].channel;
+                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 1] = config_device_list->devices[i].switch_type;
+                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 2] = (uint8_t)(config_device_list->devices[i].device_type >> 8);
+                udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 3] = (uint8_t)(config_device_list->devices[i].device_type & 0xFF);
+                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 4], config_device_list->devices[i].device_code, DEVICE_CODE_MAX_LENGTH);
+                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 4 + DEVICE_CODE_MAX_LENGTH], config_device_list->devices[i].on_hex, COMMAND_HEX_MAX_LENGTH);
+                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 4 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH], config_device_list->devices[i].off_hex, COMMAND_HEX_MAX_LENGTH);
+                rt_memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + i*device_item_length + 4 + DEVICE_CODE_MAX_LENGTH + 2*COMMAND_HEX_MAX_LENGTH], config_device_list->devices[i].set_hex, COMMAND_HEX_MAX_LENGTH);
             }
-            memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + actual_device_count * device_config_length + 4 + DEVICE_CODE_MAX_LENGTH + 2*COMMAND_HEX_MAX_LENGTH], config_device_list->config_time, 6);
+            memcpy(&udp_message->service_data->business_data_payload[NODE_ID_LENGTH + 1 + actual_device_count * device_item_length], config_device_list->config_time, 6);
             break;
         case SERVICE_TYPE_GATEWAY_CONFIG_SENSOR_REPORT:
             config_sensor_list_t *config_sensor_list = NULL;
@@ -781,6 +808,35 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             udp_message->service_data->business_data_payload[0]     = config_response->result;
             rt_memcpy(&udp_message->service_data->business_data_payload[1], config_response->message, payload_len - 1);
             udp_message->service_data->business_data_payload_length = payload_len;
+            break;
+        case SERVICE_TYPE_GATEWAY_CONFIG_TASK_LIST_RESPONSE:
+            /* 0x26 任务列表写入响应：taskCount(1) + n x {taskId(1) + result(1)} + message(变长) */
+            {
+                service_data_task_list_response_t *task_list_response = RT_NULL;
+                cache_result = get_business_data_cache(udp_message->transport_udp_data->event_id, (void**)&task_list_response);
+                if(cache_result != RT_EOK || task_list_response == RT_NULL){
+                    rt_kprintf("Error: Failed to get task_list_response from cache, event_id: %d\n", udp_message->transport_udp_data->event_id);
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                uint16_t task_resp_count = task_list_response->task_count > MAX_TASKS_COUNT ? MAX_TASKS_COUNT : task_list_response->task_count;
+                payload_len = (uint16_t)(1 + task_resp_count * 2 + strlen((char*)task_list_response->message));
+                udp_message->service_data->business_data_payload = (uint8_t*)rt_malloc(payload_len);
+                if(udp_message->service_data->business_data_payload == RT_NULL){
+                    rt_kprintf("Error: Failed to allocate memory for task list response payload\n");
+                    ret = -RT_ENOMEM;
+                    break;
+                }
+                rt_memset(udp_message->service_data->business_data_payload, 0, payload_len);
+                udp_message->service_data->business_data_payload[0] = (uint8_t)task_resp_count;
+                for(uint8_t i = 0; i < task_resp_count; i++){
+                    udp_message->service_data->business_data_payload[1 + i*2] = task_list_response->task_results[i].task_id;
+                    udp_message->service_data->business_data_payload[2 + i*2] = task_list_response->task_results[i].result;
+                }
+                rt_memcpy(&udp_message->service_data->business_data_payload[1 + task_resp_count*2],
+                          task_list_response->message, payload_len - 1 - task_resp_count*2);
+                udp_message->service_data->business_data_payload_length = (uint8_t)payload_len;
+            }
             break;
         case SERVICE_TYPE_GATEWAY_DEVICE_CONTROL_RESPONSE:
             /* 0x1A 新格式：node_id(11) + controlResponse(1) + deviceSize(1) +

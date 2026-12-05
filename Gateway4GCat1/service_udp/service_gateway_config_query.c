@@ -32,6 +32,11 @@ rt_err_t service_execute_gateway_config_query(void* transport_udp_message, void*
     gateway_uplink_message->transport_udp_data->service_version = SERVICE_VERSION_1;     
 
     config_gateway_serial_t *gateway_config = (config_gateway_serial_t*)rt_malloc(sizeof(config_gateway_serial_t));
+    if (gateway_config == RT_NULL) {
+        rt_kprintf("memory allocate gateway_config failed. \n");
+        free_transport_udp_message(gateway_uplink_message);
+        return RT_ENOMEM;
+    }
     flash_status status = read_config_gateway_serial(gateway_config);
     if (status != FLASH_OK) {
         free_transport_udp_message(gateway_uplink_message);

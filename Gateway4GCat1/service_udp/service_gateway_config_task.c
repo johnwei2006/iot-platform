@@ -22,6 +22,11 @@ rt_err_t service_execute_gateway_config_task(void* transport_udp_message, void* 
     rt_kprintf("Info: Updating gateway task configuration...\n");
     rt_kprintf("Info: Task ID: %s\n", config_task->task_id);
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate config task response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
     flash_status status = add_or_update_config_task(config_task);
     if(status != FLASH_OK){
        response->result = status;

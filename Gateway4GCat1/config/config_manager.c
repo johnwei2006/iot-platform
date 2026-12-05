@@ -392,7 +392,7 @@ flash_status add_or_update_config_sensor(config_sensor_t *config_sensor, const c
 static flash_status delete_config_sensor(config_sensor_t *config_sensor, const char* node_id){
     if (config_sensor == NULL || node_id == NULL) {
         return FLASH_ERROR_PARAM;
-    }    
+    }
     // 先查找是否已存在该传感器块
     uint16_t block_num = block_find(BLOCK_TYPE_NODE_SENSOR, node_id, config_sensor->channel);
     if (block_num != 0xFFFF) {
@@ -410,7 +410,8 @@ static flash_status delete_config_sensor(config_sensor_t *config_sensor, const c
         }
         status = block_write(node_block_num, &node_serial, sizeof(config_node_serial_t));
         return status;
-    } 
+    }
+    return FLASH_ERROR_NOT_FOUND;  // 传感器块不存在
 };
 
 flash_status update_config_sensor_list(config_sensor_list_t *config_sensor_list){
@@ -565,7 +566,8 @@ flash_status delete_config_device(config_device_t *config_device, const char* no
         }
         status = block_write(node_block_num, &node_serial, sizeof(config_node_serial_t));
         return status;
-    }     
+    }
+    return FLASH_ERROR_NOT_FOUND;  // 设备块不存在
 };
 
 flash_status update_config_device_list(config_device_list_t *config_device_list){
@@ -714,6 +716,7 @@ flash_status delete_config_task(config_gateway_task_t *config_task){
     if(status != FLASH_OK){
         return status;
     }
+    return FLASH_OK;
 };
 flash_status add_or_update_config_task(config_gateway_task_t *config_task){
     if(config_task == NULL){

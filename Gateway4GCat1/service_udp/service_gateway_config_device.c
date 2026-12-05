@@ -17,7 +17,12 @@ rt_err_t service_execute_gateway_config_device(void* transport_udp_message, void
     rt_kprintf("Info: Node Size: %d\n", gateway_config_device->device_count);
 
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
-    flash_status status = update_config_device_list(gateway_config_device);    
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate config device response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
+    flash_status status = update_config_device_list(gateway_config_device);
     if(status != FLASH_OK){
         rt_kprintf("Error: update_config_device failed, status: %d\n", status);
         response->result = status;

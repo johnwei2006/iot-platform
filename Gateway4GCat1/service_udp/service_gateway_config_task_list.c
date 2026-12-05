@@ -27,20 +27,35 @@ rt_err_t service_execute_gateway_config_task_list(void* transport_udp_message, v
         rt_kprintf("Info: Existing Task %d: %s\n", i, existing_config_task_list.config_tasks[i].task_id);
         delete_config_task(&existing_config_task_list.config_tasks[i]);
     }
-    //2. add new task configurations from the received data
+    //2. add new task configurations from the received data，逐任务记录结果（0x26 协议要求每任务 result）
     flash_status status;
-    service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
+    if(config_task_list->task_count > MAX_TASKS_COUNT){
+        rt_kprintf("Warning: task_count %d exceeds MAX_TASKS_COUNT, clamp!\n", config_task_list->task_count);
+        config_task_list->task_count = MAX_TASKS_COUNT;
+    }
+    service_data_task_list_response_t* response = (service_data_task_list_response_t*)rt_malloc(sizeof(service_data_task_list_response_t));
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate task list response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
+    rt_memset(response, 0, sizeof(service_data_task_list_response_t));
+    uint8_t failed_count = 0;
+    response->task_count = config_task_list->task_count;
     for(int i = 0; i < config_task_list->task_count; i++){
-        rt_kprintf("Info: Task %d: %s\n", i, config_task_list->config_tasks[i].task_id);
         status = add_or_update_config_task(&config_task_list->config_tasks[i]);
+        response->task_results[i].task_id = config_task_list->config_tasks[i].task_id;
+        response->task_results[i].result  = (status == FLASH_OK) ? RT_EOK : status;
         if(status != FLASH_OK){
-            response->result = status;
-            strcpy(response->message, "updated config task failed.");
-            goto exit;
+            rt_kprintf("Error: update task %d config failed, status: %d\n", i, status);
+            failed_count++;
         }
     }
-    response->result = RT_EOK;
-    strcpy(response->message, "updated config task success.");
+    if(failed_count > 0){
+        strcpy((char*)response->message, "updated config task partly failed.");
+    } else {
+        strcpy((char*)response->message, "updated config task success.");
+    }
 exit:
 		remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
 		transport_udp_message_t* gateway_uplink_message  	= (transport_udp_message_t*)rt_malloc(sizeof(transport_udp_message_t));

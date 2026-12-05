@@ -30,6 +30,11 @@ rt_err_t service_execute_gateway_config(void* transport_udp_message, void* busin
     rt_kprintf("Info: lora_freq_group: %d\n", gateway_config->config_lora.loraFreqGroup);
 
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate config response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
     if(gateway_config == RT_NULL || gateway_config->gateway_id == RT_NULL){
         rt_kprintf("Error: gateway_config is NULL\n");
         response->result = RT_EEMPTY;

@@ -27,6 +27,12 @@ rt_err_t service_execute_gateway_config_node_query(void* transport_udp_message, 
   gateway_uplink_message->service_data->business_data 		    = RT_NULL;
   
   config_node_list_t *config_node_list = (config_node_list_t*)rt_malloc(sizeof(config_node_list_t));
+  if (config_node_list == RT_NULL) {
+      rt_kprintf("memory allocate config_node_list failed. \n");
+      free_transport_udp_message(gateway_uplink_message);
+      return RT_ENOMEM;
+  }
+  rt_memset(config_node_list, 0, sizeof(config_node_list_t));
   flash_status status = query_config_node_list(config_node_list);
   if(status != FLASH_OK){
     rt_kprintf("Error: query_config_node_list failed, status: %d\n", status);

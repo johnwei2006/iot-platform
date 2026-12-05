@@ -23,7 +23,12 @@ rt_err_t service_execute_gateway_config_sensor(void* transport_udp_message, void
     rt_kprintf("Info: Sensor Size: %d\n", config_sensor_list->sensor_count);
 
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
-    flash_status status = update_config_sensor_list(config_sensor_list);    
+    if(response == RT_NULL){
+        rt_kprintf("memory allocate config sensor response failed. \n");
+        remove_business_data_cache(transport_udp_message_ptr->transport_udp_data->event_id);
+        return RT_ENOMEM;
+    }
+    flash_status status = update_config_sensor_list(config_sensor_list);
     if(status != FLASH_OK){
         rt_kprintf("Error: update_config_sensor failed, status: %d\n", status);
        response->result = status;

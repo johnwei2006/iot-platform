@@ -30,7 +30,18 @@ rt_err_t service_execute_node_data_report(void* param)
     gateway_uplink_message->service_data->business_data_payload 		= RT_NULL;
   
     service_data_sensor_data_report_t* sensor_data_report = (service_data_sensor_data_report_t*)rt_malloc(sizeof(service_data_sensor_data_report_t));
-    service_data_sensor_data_report_item_t* sensor_data_report_items = (service_data_sensor_data_report_item_t*)rt_malloc(sizeof(service_data_sensor_data_report_item_t) * 2); 
+    service_data_sensor_data_report_item_t* sensor_data_report_items = (service_data_sensor_data_report_item_t*)rt_malloc(sizeof(service_data_sensor_data_report_item_t) * 2);
+    if(sensor_data_report == RT_NULL || sensor_data_report_items == RT_NULL){
+        rt_kprintf("memory allocate sensor_data_report failed. \n");
+        if(sensor_data_report != RT_NULL){
+            rt_free(sensor_data_report);
+        }
+        if(sensor_data_report_items != RT_NULL){
+            rt_free(sensor_data_report_items);
+        }
+        free_transport_udp_message(gateway_uplink_message);
+        return RT_ENOMEM;
+    }
     sensor_data_report_items[0].channel = 1;
     sensor_data_report_items[0].value[0] = 0x00;
     sensor_data_report_items[0].value[1] = 0x00;

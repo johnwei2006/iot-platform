@@ -93,9 +93,21 @@ typedef struct
 
 typedef struct
 {
-    uint8_t            result;   
+    uint8_t            result;
     uint8_t            message[MAX_RESPONSE_MESSAGE_LENGTH];
 } service_data_config_response_t;
+
+/* 0x26 任务列表写入响应：taskCount(1) + n x {taskId(1) + result(1)} + message(变长) */
+typedef struct
+{
+    uint8_t  task_count;
+    struct
+    {
+        uint8_t task_id;
+        uint8_t result;
+    } task_results[MAX_TASKS_COUNT];
+    uint8_t  message[MAX_RESPONSE_MESSAGE_LENGTH];
+} service_data_task_list_response_t;
 
 typedef struct
 {
