@@ -3,6 +3,7 @@
 #include "../transport_udp/business_data_cache.h"
 #include "../transport_udp/transport_message_cache.h"
 #include "../transport_udp/device_state_store.h"
+#include "../transport_udp_encoder/transport_udp_service_encoder.h"
 
 /**
  * @brief 执行 0x1D 设备状态查询服务
@@ -46,7 +47,7 @@ rt_err_t service_execute_gateway_device_status_query(void* transport_udp_message
     config_node_serial_t config_node = {0};
     flash_status result = read_config_node_serial(&config_node, (const char *)status_query->node_id);
     if (result != FLASH_OK) {
-        rt_kprintf("0x1D: node %s not found\n", status_query->node_id);
+        rt_kprintf("0x1D: node %.11s not found\n", status_query->node_id);
         rt_free(status_query);
         rt_free(report);
         return RT_EINVAL;
@@ -81,11 +82,11 @@ rt_err_t service_execute_gateway_device_status_query(void* transport_udp_message
     }
     rt_free(status_query);
 
-    rt_kprintf("Device status query service executed for node %s, devices: %d\n",
+    rt_kprintf("Device status query service executed for node %.11s, devices: %d\n",
                report->node_id, report->gateway_device_control_items_length);
 
     // 3. 上报数据入缓存（0x1A 编码器从缓存读取，编码尾部统一释放）
-    put_business_data_cache(downlink_message_ptr->transport_udp_data->event_id, report);
+    put_business_data_cache_ex(downlink_message_ptr->transport_udp_data->event_id, report, free_service_data_device_control);
 
     // 4. 新建上行消息（同一 event_id）
     transport_udp_message_t* uplink_message = (transport_udp_message_t*)rt_malloc(sizeof(transport_udp_message_t));

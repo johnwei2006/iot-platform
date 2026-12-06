@@ -15,7 +15,8 @@ extern rt_mutex_t uplink_message_cache_mutex;
 
 rt_err_t put_uplink_message_cache(transport_udp_message_t *transport_udp_message);
 
-rt_err_t query_uplink_message_cache_by_message_id(transport_udp_message_t *transport_udp_message, rt_uint32_t message_id);  
+/** 按 message_id 查询上行缓存（加锁）；命中时 *out 返回消息指针，不转移所有权 */
+rt_err_t query_uplink_message_cache_by_message_id(transport_udp_message_t **out, rt_uint32_t message_id);
 
 rt_err_t remove_uplink_message_cache(rt_uint32_t message_id);
 

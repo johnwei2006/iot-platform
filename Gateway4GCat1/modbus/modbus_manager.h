@@ -11,7 +11,8 @@
 int modbus_manager_init(void);
 /*normal modbus request, both for read and write*/
 rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *modbus_request_message, modbus_response_message_t *modbus_message);
-/*modbus request setting for devices with setting type*/
-rt_err_t modbus_request_setting(uint8_t *data, uint16_t len, uint8_t *setting_value, modbus_request_message_t *modbus_request_message, modbus_response_message_t *modbus_response_message);
+/*modbus request setting for devices with setting type:
+  data 为 hex 命令字符串（不含 CRC），内部转二进制后追加 CRC16 再按重试机制发送*/
+rt_err_t modbus_request_setting(uint8_t *data, uint16_t len, modbus_request_message_t *modbus_request_message, modbus_response_message_t *modbus_response_message);
 rt_err_t rs485_response_callback(uint8_t *data, uint16_t len);
 #endif

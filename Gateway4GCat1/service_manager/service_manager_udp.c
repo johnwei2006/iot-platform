@@ -42,6 +42,19 @@ struct cps_list_node *service_head_node = NULL;
 rt_thread_t heartbeat_thread     = RT_NULL;
 rt_thread_t period_report_thread = RT_NULL;
 
+/** @brief init 失败路径清理：释放已创建的服务实例与链表节点，防止一次性泄漏（C16） */
+static void service_manager_cleanup_services(void)
+{
+    cps_list_node_t *ptr = service_head_node;
+    while (ptr != RT_NULL) {
+        cps_list_node_t *next = ptr->next;
+        rt_free(ptr->data);
+        rt_free(ptr);
+        ptr = next;
+    }
+    service_head_node = NULL;
+}
+
 void service_manager_heartbeat(void *parameter)
 {
     rt_int32_t heartbeat_interval = SECOND_TO_MS(1 * 60);
@@ -230,7 +243,7 @@ int service_manager_udp_init(void){
 		service_gateway_heartbeat_t* service_gateway_heartbeat = service_gateway_heartbeat_create();
     if (service_gateway_heartbeat == NULL) {
 				rt_kprintf("Failed to create service_sys_config!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_heartbeat);	
 
@@ -238,7 +251,7 @@ int service_manager_udp_init(void){
 		service_gateway_time_sync_request_t* service_gateway_time_sync_request = service_gateway_time_sync_request_create();
     if (service_gateway_time_sync_request == NULL) {
 				rt_kprintf("Failed to create service_gateway_time_sync_request!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_time_sync_request);	
 
@@ -246,7 +259,7 @@ int service_manager_udp_init(void){
 		service_gateway_time_sync_response_t* service_gateway_time_sync_response = service_gateway_time_sync_response_create();
     if (service_gateway_time_sync_response == NULL) {
 				rt_kprintf("Failed to create service_gateway_time_sync_response!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_time_sync_response);	
       
@@ -254,7 +267,7 @@ int service_manager_udp_init(void){
     service_gateway_info_query_t* service_gateway_info_query = service_gateway_info_query_create();   
 		if (service_gateway_info_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_info_query!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_info_query);	
     
@@ -262,7 +275,7 @@ int service_manager_udp_init(void){
 		service_gateway_config_t* service_gateway_config = service_gateway_config_create();
 		if (service_gateway_config == NULL) {
 				 rt_kprintf("Failed to create service_gateway_config!\n");
-				 return -RT_ENOMEM;
+				 goto init_fail;
 		}			
 	  cps_list_add(&service_head_node, service_gateway_config);		
 		
@@ -270,7 +283,7 @@ int service_manager_udp_init(void){
     service_gateway_config_query_t* service_gateway_config_query = service_gateway_config_query_create();
 		if (service_gateway_config_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_config_query!\n");
-        return -RT_ENOMEM;
+        goto init_fail;
     }
 		cps_list_add(&service_head_node, service_gateway_config_query);	
 
@@ -278,7 +291,7 @@ int service_manager_udp_init(void){
     service_gateway_device_control_t* service_gateway_device_control = service_gateway_device_control_create();   
 		if (service_gateway_device_control == NULL) {
 				rt_kprintf("Failed to create service_gateway_device_control!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_device_control);	 
 
@@ -286,7 +299,7 @@ int service_manager_udp_init(void){
     service_gateway_sensor_report_t* service_gateway_sensor_report = service_gateway_sensor_report_create();   
 		if (service_gateway_sensor_report == NULL) {
 				rt_kprintf("Failed to create service_gateway_sensor_report!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_sensor_report);	 
 
@@ -294,7 +307,7 @@ int service_manager_udp_init(void){
     service_gateway_reboot_t* service_gateway_reboot = service_gateway_reboot_create();   
 		if (service_gateway_reboot == NULL) {
 				rt_kprintf("Failed to create service_gateway_reboot!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_reboot);	 
 
@@ -302,7 +315,7 @@ int service_manager_udp_init(void){
     service_gateway_config_node_t* service_gateway_config_node = service_gateway_config_node_create();
 		if (service_gateway_config_node == NULL) {
 				rt_kprintf("Failed to create service_gateway_node_config!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_config_node);	 
 
@@ -310,7 +323,7 @@ int service_manager_udp_init(void){
     service_gateway_config_node_query_t* service_gateway_config_node_query = service_gateway_config_node_query_create();
 		if (service_gateway_config_node_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_node_config_query!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_config_node_query);	 
 
@@ -318,7 +331,7 @@ int service_manager_udp_init(void){
     service_gateway_config_sensor_t* service_gateway_sensor_config = service_gateway_config_sensor_create();
 		if (service_gateway_sensor_config == NULL) {
 				rt_kprintf("Failed to create service_gateway_sensor_config!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_sensor_config);	 
 
@@ -326,7 +339,7 @@ int service_manager_udp_init(void){
     service_gateway_config_sensor_query_t* service_gateway_sensor_config_query = service_gateway_config_sensor_query_create();
 		if (service_gateway_sensor_config_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_sensor_config_query!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_sensor_config_query);	 
 
@@ -334,7 +347,7 @@ int service_manager_udp_init(void){
     service_gateway_config_device_t* service_gateway_device_config = service_gateway_config_device_create();
 		if (service_gateway_device_config == NULL) {
 				rt_kprintf("Failed to create service_gateway_device_config!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_device_config);	 
 
@@ -342,14 +355,14 @@ int service_manager_udp_init(void){
     service_gateway_config_device_query_t* service_gateway_device_config_query = service_gateway_config_device_query_create();
 		if (service_gateway_device_config_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_device_config_query!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}			
     cps_list_add(&service_head_node, service_gateway_device_config_query);	 
     //  2.13 gateway_upgrade
     service_gateway_upgrade_t* service_gateway_upgrade = service_gateway_upgrade_create();
 		if (service_gateway_upgrade == NULL) {
 				rt_kprintf("Failed to create service_gateway_upgrade!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}		    
     cps_list_add(&service_head_node, service_gateway_upgrade);	 
 
@@ -357,7 +370,7 @@ int service_manager_udp_init(void){
     service_gateway_config_task_list_t* service_gateway_config_task_list = service_gateway_config_task_list_create();
 		if (service_gateway_config_task_list == NULL) {
 				rt_kprintf("Failed to create service_gateway_config_task_list!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}		    
     cps_list_add(&service_head_node, service_gateway_config_task_list);	 
 
@@ -366,7 +379,7 @@ int service_manager_udp_init(void){
     service_gateway_config_task_t* service_gateway_config_task = service_gateway_config_task_create();
 		if (service_gateway_config_task == NULL) {
 				rt_kprintf("Failed to create service_gateway_config_task!\n");
-				return -RT_ENOMEM;				
+				goto init_fail;
 		}		    
     cps_list_add(&service_head_node, service_gateway_config_task);	 
     
@@ -374,7 +387,7 @@ int service_manager_udp_init(void){
     service_gateway_config_task_query_t* service_gateway_config_task_query = service_gateway_config_task_query_create();
 		if (service_gateway_config_task_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_config_task_query!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_config_task_query);
 
@@ -382,7 +395,7 @@ int service_manager_udp_init(void){
     service_gateway_device_control_batch_t* service_gateway_device_control_batch = service_gateway_device_control_batch_create();
 		if (service_gateway_device_control_batch == NULL) {
 				rt_kprintf("Failed to create service_gateway_device_control_batch!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_device_control_batch);
 
@@ -390,7 +403,7 @@ int service_manager_udp_init(void){
     service_gateway_device_status_query_t* service_gateway_device_status_query = service_gateway_device_status_query_create();
 		if (service_gateway_device_status_query == NULL) {
 				rt_kprintf("Failed to create service_gateway_device_status_query!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_device_status_query);
 
@@ -398,7 +411,7 @@ int service_manager_udp_init(void){
     service_gateway_sensor_data_notice_t* service_gateway_sensor_data_notice = service_gateway_sensor_data_notice_create();
 		if (service_gateway_sensor_data_notice == NULL) {
 				rt_kprintf("Failed to create service_gateway_sensor_data_notice!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_sensor_data_notice);
 
@@ -406,7 +419,7 @@ int service_manager_udp_init(void){
     service_gateway_auth_t* service_gateway_auth_request = service_gateway_auth_request_create();
 		if (service_gateway_auth_request == NULL) {
 				rt_kprintf("Failed to create service_gateway_auth_request!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_auth_request);
 
@@ -414,7 +427,7 @@ int service_manager_udp_init(void){
     service_gateway_auth_t* service_gateway_auth_response = service_gateway_auth_response_create();
 		if (service_gateway_auth_response == NULL) {
 				rt_kprintf("Failed to create service_gateway_auth_response!\n");
-				return -RT_ENOMEM;
+				goto init_fail;
 		}
     cps_list_add(&service_head_node, service_gateway_auth_response);
 
@@ -451,6 +464,12 @@ int service_manager_udp_init(void){
         }
     }*/
 		return RT_EOK;
+
+init_fail:
+    /* init 失败：释放已创建的服务实例与链表节点，防止一次性泄漏（C16） */
+    rt_kprintf("service_manager_udp_init failed, cleanup services\n");
+    service_manager_cleanup_services();
+		return -RT_ENOMEM;
 }
 
 rt_err_t service_manager_process_downlink(transport_udp_message_t *transport_udp_message, void* business_data){

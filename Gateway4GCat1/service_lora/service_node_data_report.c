@@ -19,7 +19,16 @@ rt_err_t service_execute_node_data_report(void* param)
 		gateway_uplink_message->transport_udp_header			= (transport_udp_header_t*)rt_malloc(sizeof(transport_udp_header_t));
 		gateway_uplink_message->transport_udp_data				= (transport_udp_data_t*)rt_malloc(sizeof(transport_udp_data_t));
 		gateway_uplink_message->service_data							= (service_data_t*)rt_malloc(sizeof(service_data_t));
-		
+
+		if(gateway_uplink_message->transport_udp_header == RT_NULL ||
+		   gateway_uplink_message->transport_udp_data == RT_NULL ||
+		   gateway_uplink_message->service_data == RT_NULL)
+		{
+				rt_kprintf("memory allocate uplink sub-structures failed. \n");
+				free_transport_udp_message(gateway_uplink_message);
+				return RT_ENOMEM;
+		}
+
     rt_memset(gateway_uplink_message->transport_udp_header, 0, sizeof(transport_udp_header_t));
     rt_memset(gateway_uplink_message->transport_udp_data, 	0, sizeof(transport_udp_data_t));
     rt_memset(gateway_uplink_message->service_data, 				0, sizeof(service_data_t));
@@ -69,6 +78,11 @@ rt_err_t service_execute_node_data_report(void* param)
 		rt_err_t send_result = put_gateway_uplink_message(&gateway_uplink_message);
 		if(send_result != RT_EOK){
 		    rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+		    if(sensor_data_report != RT_NULL && sensor_data_report->sensor_data_report_items != RT_NULL){
+		        rt_free(sensor_data_report->sensor_data_report_items);
+		        sensor_data_report->sensor_data_report_items = RT_NULL;
+		    }
+		    /* sensor_data_report 挂在 service_data->business_data 上，由 free_transport_udp_message 统一释放 */
 		    free_transport_udp_message(gateway_uplink_message);
 		    return send_result;
 		}

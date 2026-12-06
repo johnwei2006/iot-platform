@@ -1,13 +1,22 @@
 #include "service_gateway_reboot.h"
 #include "../transport/transport_message_queue.h"
 #include "../transport_udp/transport_udp_service_message.h"
+#include "../transport_udp/business_data_cache.h"
 #include "../utils/utils.h"
 #include <rtthread.h>
 
 rt_err_t service_execute_gateway_reboot(void* transport_udp_message, void* business_data)
 {
         // 实现网关重启逻辑
-        service_data_reboot_t *data = (service_data_reboot_t *)business_data;
+        // 0x0B decode 仅将参数写入 business_data_cache，需按 event_id 取走（所有权移交）
+        service_data_reboot_t *data = RT_NULL;
+        if (transport_udp_message != RT_NULL)
+        {
+            take_business_data_cache(((transport_udp_message_t *)transport_udp_message)->transport_udp_data->event_id,
+                                     (void **)&data);
+        }
+        if (data == RT_NULL)
+            data = (service_data_reboot_t *)business_data;
         if(data == RT_NULL)
             return RT_EINVAL;
         if(data->app_type == 1)

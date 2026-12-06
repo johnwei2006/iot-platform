@@ -198,7 +198,7 @@ bool config_json_to_node(const char* json_str, config_node_list_t* node_cfg) {
 
         item = cJSON_GetObjectItem(json_node, "node_id");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)node_cfg->config_nodes[i].node_id, item->valuestring, NODE_ID_LENGTH + 1);
+            _safe_strcpy((char*)node_cfg->config_nodes[i].node_id, item->valuestring, NODE_ID_LENGTH);
 
         item = cJSON_GetObjectItem(json_node, "report_interval");
         if (item != NULL && cJSON_IsNumber(item)) 
@@ -271,7 +271,7 @@ bool config_json_to_sensor(const char* json_str, config_sensor_list_t* sensor_cf
     // 2. 提取节点ID
     cJSON* item = cJSON_GetObjectItem(json_root, "node_id");
     if (item != NULL && cJSON_IsString(item)) 
-        _safe_strcpy((char*)sensor_cfg->node_id, item->valuestring, NODE_ID_LENGTH + 1);
+        _safe_strcpy((char*)sensor_cfg->node_id, item->valuestring, NODE_ID_LENGTH);
 
     // 3. 提取传感器数组
     cJSON* json_sensors = cJSON_GetObjectItem(json_root, "config_sensors");
@@ -298,11 +298,11 @@ bool config_json_to_sensor(const char* json_str, config_sensor_list_t* sensor_cf
 
         item = cJSON_GetObjectItem(json_sensor, "sensor_code");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)sensor_cfg->sensors[i].sensor_code, item->valuestring, DEVICE_CODE_MAX_LENGTH + 1);
+            _safe_strcpy((char*)sensor_cfg->sensors[i].sensor_code, item->valuestring, DEVICE_CODE_MAX_LENGTH);
 
         item = cJSON_GetObjectItem(json_sensor, "read_hex");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)sensor_cfg->sensors[i].read_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH + 1);
+            _safe_strcpy((char*)sensor_cfg->sensors[i].read_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH);
     }
     item = cJSON_GetObjectItem(json_root, "config_time");
     if (item != NULL && cJSON_IsString(item)) 
@@ -371,7 +371,7 @@ bool config_json_to_device(const char* json_str, config_device_list_t* device_cf
 
     // 2. 提取节点ID
     cJSON* item = cJSON_GetObjectItem(json_root, "node_id");
-    if (item != NULL && cJSON_IsString(item)) _safe_strcpy((char*)device_cfg->node_id, item->valuestring, NODE_ID_LENGTH + 1);
+    if (item != NULL && cJSON_IsString(item)) _safe_strcpy((char*)device_cfg->node_id, item->valuestring, NODE_ID_LENGTH);
 
     // 3. 提取设备数组
     cJSON* json_devices = cJSON_GetObjectItem(json_root, "config_devices");
@@ -402,19 +402,19 @@ bool config_json_to_device(const char* json_str, config_device_list_t* device_cf
 
         item = cJSON_GetObjectItem(json_device, "device_code");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)device_cfg->devices[i].device_code, item->valuestring, DEVICE_CODE_MAX_LENGTH + 1);
+            _safe_strcpy((char*)device_cfg->devices[i].device_code, item->valuestring, DEVICE_CODE_MAX_LENGTH);
 
         item = cJSON_GetObjectItem(json_device, "on_hex");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)device_cfg->devices[i].on_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH + 1);
+            _safe_strcpy((char*)device_cfg->devices[i].on_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH);
 
         item = cJSON_GetObjectItem(json_device, "off_hex");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)device_cfg->devices[i].off_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH + 1);
+            _safe_strcpy((char*)device_cfg->devices[i].off_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH);
 
         item = cJSON_GetObjectItem(json_device, "set_hex");
         if (item != NULL && cJSON_IsString(item)) 
-            _safe_strcpy((char*)device_cfg->devices[i].set_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH + 1);
+            _safe_strcpy((char*)device_cfg->devices[i].set_hex, item->valuestring, COMMAND_HEX_MAX_LENGTH);
     }
     item = cJSON_GetObjectItem(json_root, "config_time");
     if (item != NULL && cJSON_IsString(item)) 
@@ -611,7 +611,7 @@ bool config_json_to_task_list(const char* json_str, config_gateway_task_list_t* 
                 }
                 trigger_item = cJSON_GetObjectItem(json_trigger, "node_id");
                 if (trigger_item != NULL && cJSON_IsString(trigger_item)){
-                    _safe_strcpy((char*)task_list->config_tasks[i].triggers[j].node_id, trigger_item->valuestring, NODE_ID_LENGTH + 1);
+                    _safe_strcpy((char*)task_list->config_tasks[i].triggers[j].node_id, trigger_item->valuestring, NODE_ID_LENGTH);
                 }
                 trigger_item = cJSON_GetObjectItem(json_trigger, "channel");
                 if (trigger_item != NULL && cJSON_IsNumber(trigger_item)){
@@ -640,7 +640,7 @@ bool config_json_to_task_list(const char* json_str, config_gateway_task_list_t* 
                 }
                 cJSON* action_item = cJSON_GetObjectItem(json_action, "node_id");
                 if (action_item != NULL && cJSON_IsString(action_item)){
-                    _safe_strcpy((char*)task_list->config_tasks[i].actions[j].node_id, action_item->valuestring, NODE_ID_LENGTH + 1 );
+                    _safe_strcpy((char*)task_list->config_tasks[i].actions[j].node_id, action_item->valuestring, NODE_ID_LENGTH );
                 }
                 action_item = cJSON_GetObjectItem(json_action, "channel");
                 if (action_item != NULL && cJSON_IsNumber(action_item)){

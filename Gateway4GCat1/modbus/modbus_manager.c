@@ -4,6 +4,7 @@
 #include "modbus_parser.h"
 #include <string.h>
 #include <ctype.h>
+#include <crc16.h>
 #include "../utils/byte_utils.h"
 
 static rt_mutex_t rs485_mutex       = RT_NULL;
@@ -39,22 +40,18 @@ int modbus_manager_init(void){
 		modbus_message_init();
     return RT_EOK;
 }
-rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *modbus_request_message, modbus_response_message_t *response_message){
-
-    uint8_t tx_buf[32] = {0};
-    uint16_t tx_len = 0;
+/**
+ * @brief 公共发送/重试/响应拷贝流程（内部持有 rs485_mutex，保证总线串行访问）
+ *
+ * 响应拷贝必须在释放互斥锁之前完成：RX 回调（rs485_response_callback）与
+ * 请求线程共享静态 modbus_response_message，拷贝前置可避免回调覆盖竞态（C3）。
+ */
+static rt_err_t modbus_send_with_retry(uint8_t *tx_buf, uint16_t tx_len,
+                                       modbus_response_message_t *response_message)
+{
     rt_err_t ret = RT_EOK;
     rt_err_t mutex_ret = RT_EOK;
     int retry = 0;
-
-    ret = hex_str_to_bytes(data, tx_buf, &tx_len);
-    if (ret != RT_EOK)
-    {
-        rt_kprintf("[RS485] send err: hex convert failed(ret=%d)\n", ret);
-        return ret;
-    }
-
-    modbus_request_parse(tx_buf, tx_len, modbus_request_message);
 
     ret = rt_mutex_take(rs485_mutex, RT_WAITING_FOREVER);
     if (ret != RT_EOK)
@@ -71,7 +68,7 @@ rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *m
         if (ret <= 2)
         {
             rt_kprintf("modbus_request: modbus_send failed!\n");
-            mutex_ret = rt_mutex_release(rs485_mutex);
+            rt_mutex_release(rs485_mutex);
             return -RT_ERROR;
         }
 
@@ -85,7 +82,7 @@ rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *m
                 rt_kprintf("modbus_request: slave exception, fc=0x%02X, exc_code=%d\n",
                            modbus_response_message.function_code,
                            modbus_response_message.byte_number);
-                mutex_ret = rt_mutex_release(rs485_mutex);
+                rt_mutex_release(rs485_mutex);
                 return MODBUS_ERR_EXCEPTION;
             }
             if (modbus_parse_result < 0)
@@ -101,6 +98,24 @@ rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *m
                    retry + 1, MODBUS_MAX_RETRY, ret);
     }
 
+    /* 响应拷贝置于 rt_mutex_release 之前（C3：关闭回调覆盖竞态窗口） */
+    if (ret == RT_EOK)
+    {
+        response_message->slave_address = modbus_response_message.slave_address;
+        response_message->function_code = modbus_response_message.function_code;
+        response_message->byte_number   = modbus_response_message.byte_number;
+        response_message->crc           = modbus_response_message.crc;
+
+        if (modbus_response_message.value != NULL && modbus_response_message.byte_number > 0)
+        {
+            memcpy(response_message->value, modbus_response_message.value, modbus_response_message.byte_number);
+        }
+        else
+        {
+            memset(response_message->value, 0, sizeof(response_message->value));
+        }
+    }
+
     mutex_ret = rt_mutex_release(rs485_mutex);
     if (mutex_ret != RT_EOK)
     {
@@ -113,28 +128,57 @@ rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *m
         return -RT_ERROR;
     }
 
-    response_message->slave_address = modbus_response_message.slave_address;
-    response_message->function_code = modbus_response_message.function_code;
-    response_message->byte_number   = modbus_response_message.byte_number;
-    response_message->crc           = modbus_response_message.crc;
-
-    if (modbus_response_message.value != NULL && modbus_response_message.byte_number > 0)
-    {
-        memcpy(response_message->value, modbus_response_message.value, modbus_response_message.byte_number);
-    }
-    else
-    {
-        memset(response_message->value, 0, sizeof(response_message->value));
-    }
-
-    return ret;
+    return RT_EOK;
 }
-rt_err_t modbus_request_setting(uint8_t *data, uint16_t len, uint8_t *setting_value, modbus_request_message_t *modbus_request_message,  modbus_response_message_t *response_message){
-    modbus_request_parse(data, len, modbus_request_message);
-    //update data with setting_value, then send to modbus slave
-    //modbus_request_message.setting_value = setting_value;
-    return rs485_send(data, len);
-};
+
+rt_err_t modbus_request(uint8_t *data, uint16_t len, modbus_request_message_t *modbus_request_message, modbus_response_message_t *response_message){
+
+    uint8_t tx_buf[32] = {0};
+    uint16_t tx_len = 0;
+    rt_err_t ret = RT_EOK;
+
+    ret = hex_str_to_bytes(data, tx_buf, sizeof(tx_buf), &tx_len);
+    if (ret != RT_EOK)
+    {
+        rt_kprintf("[RS485] send err: hex convert failed(ret=%d)\n", ret);
+        return ret;
+    }
+
+    modbus_request_parse(tx_buf, tx_len, modbus_request_message);
+
+    return modbus_send_with_retry(tx_buf, tx_len, response_message);
+}
+
+rt_err_t modbus_request_setting(uint8_t *data, uint16_t len, modbus_request_message_t *modbus_request_message, modbus_response_message_t *response_message){
+
+    uint8_t tx_buf[32] = {0};
+    uint16_t tx_len = 0;
+    rt_err_t ret = RT_EOK;
+
+    /* 1. hex 命令字符串转二进制 */
+    ret = hex_str_to_bytes(data, tx_buf, sizeof(tx_buf), &tx_len);
+    if (ret != RT_EOK)
+    {
+        rt_kprintf("[RS485] setting err: hex convert failed(ret=%d)\n", ret);
+        return ret;
+    }
+
+    /* 2. 追加 CRC16（低字节在前），与原 SET 命令构造约定一致 */
+    if (tx_len + 2 > sizeof(tx_buf))
+    {
+        rt_kprintf("[RS485] setting err: no room for crc, tx_len=%d\n", tx_len);
+        return -RT_EINVAL;
+    }
+    uint16_t crc = crc16_cyc_cal(CRC16_INIT_VAL, tx_buf, tx_len);
+    tx_buf[tx_len]     = (uint8_t)(crc & 0xFF);
+    tx_buf[tx_len + 1] = (uint8_t)(crc >> 8);
+    tx_len += 2;
+
+    modbus_request_parse(tx_buf, tx_len, modbus_request_message);
+
+    /* 3. 与 modbus_request 相同的加锁/重试/响应拷贝流程 */
+    return modbus_send_with_retry(tx_buf, tx_len, response_message);
+}
 
 
 rt_err_t rs485_response_callback(uint8_t *data, uint16_t len){

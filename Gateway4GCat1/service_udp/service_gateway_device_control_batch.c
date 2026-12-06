@@ -3,6 +3,7 @@
 #include "../transport/transport_message_queue.h"
 #include "../transport_udp/business_data_cache.h"
 #include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp_encoder/transport_udp_service_encoder.h"
 
 /**
  * @brief 执行 0x1B 批量设备控制服务
@@ -38,8 +39,10 @@ rt_err_t service_execute_gateway_device_control_batch(void* transport_udp_messag
         service_data_gateway_device_control_batch_node_t *node = &batch->nodes[i];
         for (uint8_t j = 0; j < node->items_length; j++) {
             service_data_gateway_device_control_item_t *item = &node->items[j];
-            rt_kprintf("Batch Control - Node: %s, Channel: %d, Action: %d, Value: %u\n",
-                       node->node_id, item->channel, item->action, *((uint32_t *)item->value));
+            uint32_t item_value = 0;
+            rt_memcpy(&item_value, item->value, 4);
+            rt_kprintf("Batch Control - Node: %.11s, Channel: %d, Action: %d, Value: %u\n",
+                       node->node_id, item->channel, item->action, item_value);
             rt_err_t ret = device_control_exec_device_item(node->node_id, j,
                                                            item->action, item->value);
             item->action = (ret == RT_EOK) ? 1 : 0;
@@ -50,7 +53,7 @@ rt_err_t service_execute_gateway_device_control_batch(void* transport_udp_messag
     }
 
     // 3. 业务数据归还缓存（0x1C 编码器从缓存读取，编码尾部统一释放）
-    put_business_data_cache(downlink_message_ptr->transport_udp_data->event_id, batch);
+    put_business_data_cache_ex(downlink_message_ptr->transport_udp_data->event_id, batch, free_service_data_device_control_batch);
 
     // 4. 新建上行消息（同一 event_id）
     transport_udp_message_t* uplink_message = (transport_udp_message_t*)rt_malloc(sizeof(transport_udp_message_t));

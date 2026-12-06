@@ -10,6 +10,7 @@
 #include "../transport_udp/transport_message_cache.h"
 #include "../config/config_manager.h"
 #include "../sensor_read/sensor_read.h"
+#include "../transport_udp_encoder/transport_udp_service_encoder.h"
 
 rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data)
 {
@@ -49,23 +50,34 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
     char* node_id = (char*)business_data;
     config_sensor_list_t *config_sensor_list = NULL;
     config_sensor_list = (config_sensor_list_t*)rt_calloc(1, sizeof(config_sensor_list_t));
+    if (config_sensor_list == NULL) {
+      rt_kprintf("memory allocate config_sensor_list failed. \n");
+      free_transport_udp_message(gateway_uplink_message);
+      return RT_ENOMEM;
+    }
     rt_strncpy(config_sensor_list->node_id, node_id, NODE_ID_LENGTH);
     flash_status status = query_config_sensor_list(config_sensor_list);
 
     uint8_t config_query_result = RT_EOK;
     if(status != FLASH_OK)
     {
-      rt_kprintf("query_config_sensor_list failed, node_id: %s \n", node_id);
+      rt_kprintf("query_config_sensor_list failed, node_id: %.11s \n", node_id);
       config_query_result = 2;   //config query failed
     }
 
     if(config_sensor_list->sensor_count == 0)
     {
-      rt_kprintf("config_sensor_list->sensor_count is 0, node_id: %s \n", node_id);
+      rt_kprintf("config_sensor_list->sensor_count is 0, node_id: %.11s \n", node_id);
       config_query_result = 3;  //config query failed, no sensor
     }
 
     service_data_sensor_data_report_t* sensor_data_report = (service_data_sensor_data_report_t*)rt_calloc(1, sizeof(service_data_sensor_data_report_t));
+    if (sensor_data_report == NULL) {
+      rt_kprintf("memory allocate sensor_data_report failed. \n");
+      rt_free(config_sensor_list);
+      free_transport_udp_message(gateway_uplink_message);
+      return RT_ENOMEM;
+    }
     rt_memcpy(sensor_data_report->node_id, node_id, NODE_ID_LENGTH);
     char time_hex[7];
     rt_err_t result = get_current_time_hex(time_hex);
@@ -78,9 +90,24 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
       sensor_data_report->sensor_data_report_items_length = 0;
       sensor_data_report->sensor_data_report_items        = RT_NULL;
     } else {
-      sensor_data_report->sensor_data_report_items        = (service_data_sensor_data_report_item_t*)rt_calloc(1, sizeof(service_data_sensor_data_report_item_t) * config_sensor_list->sensor_count); 
+      sensor_data_report->sensor_data_report_items        = (service_data_sensor_data_report_item_t*)rt_calloc(1, sizeof(service_data_sensor_data_report_item_t) * config_sensor_list->sensor_count);
+      if (sensor_data_report->sensor_data_report_items == NULL) {
+        rt_kprintf("memory allocate sensor_data_report_items failed. \n");
+        rt_free(sensor_data_report);
+        rt_free(config_sensor_list);
+        free_transport_udp_message(gateway_uplink_message);
+        return RT_ENOMEM;
+      }
       sensor_data_report->sensor_data_report_items_length = config_sensor_list->sensor_count;
       modbus_request_message_t *modbus_request_message    = (modbus_request_message_t*)rt_calloc(1, sizeof(modbus_request_message_t));
+      if (modbus_request_message == NULL) {
+        rt_kprintf("memory allocate modbus_request_message failed. \n");
+        rt_free(sensor_data_report->sensor_data_report_items);
+        rt_free(sensor_data_report);
+        rt_free(config_sensor_list);
+        free_transport_udp_message(gateway_uplink_message);
+        return RT_ENOMEM;
+      }
       modbus_response_message_t modbus_response_message   =  {0};
       rt_err_t ret = RT_EOK;
       for(int i = 0; i < config_sensor_list->sensor_count; i++)
@@ -93,7 +120,7 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
         {
           sensor_data_report->sensor_data_report_items[i].channel_result = 4;  //modbus request failed
           rt_memset(sensor_data_report->sensor_data_report_items[i].value, 0, 4);
-          rt_kprintf("modbus_request failed, node_id: %s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
+          rt_kprintf("modbus_request failed, node_id: %.11s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
           continue;
         }
         ret = sensor_read_by_type(sensor_data_report->sensor_data_report_items[i].sensor_type, sensor_data_report->sensor_data_report_items[i].value, modbus_response_message.value, modbus_response_message.byte_number);
@@ -102,7 +129,7 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
         {
           sensor_data_report->sensor_data_report_items[i].channel_result = 5;  //sensor read failed
           rt_memset(sensor_data_report->sensor_data_report_items[i].value, 0, 4);
-          rt_kprintf("sensor_read_by_type failed, node_id: %s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
+          rt_kprintf("sensor_read_by_type failed, node_id: %.11s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
           continue;
         }
       }
@@ -112,7 +139,7 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
       rt_free(modbus_request_message);
     }
     rt_free(config_sensor_list);
-    put_business_data_cache(gateway_uplink_message->transport_udp_data->event_id, sensor_data_report);
+    put_business_data_cache_ex(gateway_uplink_message->transport_udp_data->event_id, sensor_data_report, free_service_data_sensor_data_report);
 
     rt_kprintf("service_execute_gateway_sensor_report executed, event_id: %d \n", gateway_uplink_message->transport_udp_data->event_id);
 

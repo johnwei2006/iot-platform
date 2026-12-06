@@ -11,6 +11,7 @@
 #include <string.h>
 #include "../lte/lte_app.h"
 #include "../gateway_manager/gateway_manager.h"
+#include "../transport_udp_encoder/transport_udp_service_encoder.h"
 
 /**
 * @brief 执行网关信息上报服务
@@ -52,8 +53,6 @@ rt_err_t service_execute_gateway_info_query(void* transport_udp_message, void* b
     gateway_info->lte_info = (lte_info_t*)rt_malloc(sizeof(lte_info_t));
     if (gateway_info->lte_info == NULL) {
         rt_kprintf("Error: Failed to allocate lte_info\n");
-        rt_free(gateway_info->lte_info);
-        gateway_info->lte_info = RT_NULL;
         rt_free(gateway_info);
         gateway_info = RT_NULL;
 
@@ -79,19 +78,15 @@ rt_err_t service_execute_gateway_info_query(void* transport_udp_message, void* b
     //gateway_uplink_message->service_data->business_data = &gateway_info;
         
     rt_kprintf("Gateway info query service executed. \n");
-		// 发送消息
-    put_business_data_cache(gateway_uplink_message->transport_udp_data->event_id, gateway_info);
+	// 发送消息
+    put_business_data_cache_ex(gateway_uplink_message->transport_udp_data->event_id, gateway_info, free_gateway_info);
 	  rt_err_t result = put_gateway_uplink_message(&gateway_uplink_message);
     if(result != RT_EOK){
         rt_kprintf("Warning: put_gateway_uplink_message failed, free memory\n");
+        /* remove_business_data_cache 经登记的 free_gateway_info 深度释放 gateway_info，
+           此处不得再手动释放（否则双重释放） */
         remove_business_data_cache(gateway_uplink_message->transport_udp_data->event_id);
         free_transport_udp_message(gateway_uplink_message);
-
-        rt_free(gateway_info->lte_info);
-        rt_free(gateway_info->gateway_config);
-        rt_free(gateway_info);
-        gateway_info = RT_NULL;
-
         return result;
     }
     gateway_uplink_message = RT_NULL;

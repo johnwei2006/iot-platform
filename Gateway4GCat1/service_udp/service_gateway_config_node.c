@@ -3,7 +3,6 @@
 #include "../transport_udp/business_data_cache.h"
 #include "../gateway_manager/rtc_manager.h"
 
-static service_gateway_config_node_t service_gateway_config_node_static;
 rt_err_t service_execute_gateway_config_node(void* transport_udp_message, void* business_data){
     if(transport_udp_message == RT_NULL)
         return RT_EINVAL;
@@ -55,6 +54,7 @@ rt_err_t service_execute_gateway_config_node(void* transport_udp_message, void* 
         rt_kprintf("Error: Failed to read RTC time\n");
     }    
     rt_free(gateway_node_config->node_config_items);
+    gateway_node_config->node_config_items = RT_NULL;
 
     service_data_config_response_t* response = (service_data_config_response_t*)rt_malloc(sizeof(service_data_config_response_t));
     if(response == RT_NULL){
@@ -113,8 +113,16 @@ exit:
 };
 
 service_gateway_config_node_t* service_gateway_config_node_create(void){
-    rt_memset(&service_gateway_config_node_static, 0, sizeof(service_gateway_config_node_t));
-    service_gateway_config_node_static.base.service_type    = SERVICE_TYPE_GATEWAY_CONFIG_NODE;
-    service_gateway_config_node_static.base.service_execute = service_execute_gateway_config_node;
-    return &service_gateway_config_node_static;
+    /* 统一堆分配：服务实例进入 service_head_node 链表，
+       init 失败清理与 service_manager_finalize 的 cps_list_free 会 rt_free(data)，
+       静态实例会导致非法释放，故与其他服务保持一致 */
+    service_gateway_config_node_t* service = (service_gateway_config_node_t*)rt_malloc(sizeof(service_gateway_config_node_t));
+    if (service == RT_NULL) {
+        rt_kprintf("Error: Failed to allocate memory for service_gateway_config_node\n");
+        return RT_NULL;
+    }
+    rt_memset(service, 0, sizeof(service_gateway_config_node_t));
+    service->base.service_type    = SERVICE_TYPE_GATEWAY_CONFIG_NODE;
+    service->base.service_execute = service_execute_gateway_config_node;
+    return service;
 }

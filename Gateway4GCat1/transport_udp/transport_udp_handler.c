@@ -64,8 +64,8 @@ static void cloud_downlink_process(void* data){
         rt_kprintf("service_type  : %d \r\n", transport_udp_message->transport_udp_data->service_type);
         rt_kprintf("message_id    : %d \r\n", transport_udp_message->transport_udp_data->message_id);
         rt_kprintf("event_id      : %d \r\n", transport_udp_message->transport_udp_data->event_id);
-        rt_kprintf("gateway_id    : %s \r\n", transport_udp_message->transport_udp_data->gateway_id);
-        rt_kprintf("node_id       : %s \r\n", transport_udp_message->transport_udp_data->node_id);
+        rt_kprintf("gateway_id    : %.11s \r\n", transport_udp_message->transport_udp_data->gateway_id);
+        rt_kprintf("node_id       : %.11s \r\n", transport_udp_message->transport_udp_data->node_id);
         rt_kprintf("payload_length: %d \r\n", transport_udp_message->service_data->business_data_payload_length);
         rt_kprintf("message size  : %d \r\n", raw_udp_message->payload_length);
         rt_kprintf("%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\r\n");
@@ -187,8 +187,8 @@ static void cloud_uplink_process(void* data){
         rt_kprintf("service_type  : %d \r\n", transport_udp_message->transport_udp_data->service_type);
         rt_kprintf("message_id    : %d \r\n", transport_udp_message->transport_udp_data->message_id);
         rt_kprintf("event_id      : %d \r\n", transport_udp_message->transport_udp_data->event_id);
-        rt_kprintf("gateway_id    : %s \r\n", transport_udp_message->transport_udp_data->gateway_id);
-        rt_kprintf("node_id       : %s \r\n", transport_udp_message->transport_udp_data->node_id);
+        rt_kprintf("gateway_id    : %.11s \r\n", transport_udp_message->transport_udp_data->gateway_id);
+        rt_kprintf("node_id       : %.11s \r\n", transport_udp_message->transport_udp_data->node_id);
         rt_kprintf("payload_length: %d \r\n", transport_udp_message->service_data->business_data_payload_length);
         //rt_kprintf("message size  : %d \r\n", raw_udp_message->payload_length);
         rt_kprintf("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ \r\n");
@@ -198,7 +198,17 @@ static void cloud_uplink_process(void* data){
         if(transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_HEARTBEAT
                 && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_ACK
                 && transport_udp_message->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_AUTH_REQUEST){
-				  put_uplink_message_cache(transport_udp_message);
+				  rt_err_t cache_ret = put_uplink_message_cache(transport_udp_message);
+				  if(cache_ret != RT_EOK){
+				    rt_kprintf("Warning: put_uplink_message_cache failed(ret=%d), free message\n", cache_ret);
+				    free_transport_udp_message(transport_udp_message);
+				    transport_udp_message = RT_NULL;
+				    if(cloud_uplink_mutex != RT_NULL) {
+				      rt_mutex_release(cloud_uplink_mutex);
+				    }
+				    rt_thread_mdelay(10);
+				    continue;
+				  }
           if(get_uplink_message_cache_size() >= UPLINK_MESSAGE_CACHE_LIMIT){
             LOG_W("uplink message cache full (%d), triggering flow control\n", get_uplink_message_cache_size());
             rt_thread_mdelay(100);
@@ -237,7 +247,12 @@ static void cloud_uplink_process(void* data){
 				transport_udp_encode(transport_udp_message, raw_udp_message);
         rt_kprintf("message size  : %d \r\n", raw_udp_message->payload_length);
         //6. put raw_udp_message to cloud uplink message queue
-				put_cloud_uplink_message(&raw_udp_message);
+				rt_err_t send_ret = put_cloud_uplink_message(&raw_udp_message);
+				if(send_ret != RT_EOK){
+				  rt_kprintf("Warning: put_cloud_uplink_message failed(ret=%d), free raw message\n", send_ret);
+				  free_raw_udp_message(raw_udp_message);
+				  raw_udp_message = RT_NULL;
+				}
 
         //7. free gateway_uplink_message, ignore: after ack message processed in remove_uplink_message_cache
         //   心跳与认证请求 0x69 均不入缓存，必须在发送后立即释放，否则每次认证重试泄漏整条消息
@@ -339,7 +354,12 @@ static int handler_send_ack_message(transport_udp_message_t *transport_udp_messa
     rt_kprintf("message_id    : %d \r\n", ack_transport_udp_message->transport_udp_data->message_id);
     rt_kprintf("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++ \r\n");
     
-    put_cloud_uplink_message(&ack_raw_udp_message);
+    rt_err_t ack_send_result = put_cloud_uplink_message(&ack_raw_udp_message);
+    if(ack_send_result != RT_EOK){
+        LOG_E("put_cloud_uplink_message for ack failed, free raw message\n");
+        free_raw_udp_message(ack_raw_udp_message);
+        ack_raw_udp_message = RT_NULL;
+    }
     release_transport_udp_message(ack_transport_udp_message);
     return RT_EOK;
 }
@@ -381,7 +401,12 @@ static void uplink_message_period_resend_process(void* data){
         rt_memset(raw_udp_message->payload, 0, payload_len);
         transport_udp_encode(transport_udp_message, raw_udp_message);
         rt_mutex_release(uplink_message_cache_mutex);
-        put_cloud_uplink_message(&raw_udp_message);
+        rt_err_t resend_ret = put_cloud_uplink_message(&raw_udp_message);
+        if(resend_ret != RT_EOK){
+            rt_kprintf("Warning: resend put_cloud_uplink_message failed(ret=%d), free raw message\n", resend_ret);
+            free_raw_udp_message(raw_udp_message);
+            raw_udp_message = RT_NULL;
+        }
     }
 }
 int transport_udp_handler_init()
@@ -427,7 +452,7 @@ int transport_udp_handler_init()
         uplink_message_period_resend_thread = rt_thread_create("uplink_message_period_resend_thread", uplink_message_period_resend_process, RT_NULL, 1024, RAW_UDP_THREAD_PRIORITY, RAW_UDP_THREAD_TIMESLICE);
         if (uplink_message_period_resend_thread != RT_NULL)
         {
-            //rt_thread_startup(uplink_message_period_resend_thread);
+            rt_thread_startup(uplink_message_period_resend_thread);
         } else{
             rt_kprintf("Failed to create uplink_message_period_resend_thread!\n");
             ret = RT_ERROR;

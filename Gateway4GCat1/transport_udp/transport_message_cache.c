@@ -12,30 +12,45 @@ rt_uint8_t current_resend_uplink_message_index = 0;
 rt_mutex_t uplink_message_cache_mutex = RT_NULL;
 
 rt_err_t put_uplink_message_cache(transport_udp_message_t *transport_udp_message){
-    uint8_t list_size = cps_list_size(uplink_message_cache_head_node);
      rt_kprintf("__________________________________________________________________\r\n");
-    rt_kprintf("before to put_uplink_message_cache: current list_size: %d \r\n", list_size);
     rt_kprintf("put_uplink_message_cache: message_id: %d \r\n", transport_udp_message->transport_udp_data->message_id);
     rt_mutex_take(uplink_message_cache_mutex, RT_WAITING_FOREVER);
+    uint8_t list_size = cps_list_size(uplink_message_cache_head_node);
+    rt_kprintf("before to put_uplink_message_cache: current list_size: %d \r\n", list_size);
     transport_udp_message->uplink_cache_tick = rt_tick_get();
     cps_list_add(&uplink_message_cache_head_node, transport_udp_message);
-    
+
+    /* cps_list_add 无返回值：节点分配失败时链表长度不变，以此透传失败（C15） */
+    if (cps_list_size(uplink_message_cache_head_node) == list_size)
+    {
+        rt_kprintf("put_uplink_message_cache: cps_list_add failed\n");
+        rt_mutex_release(uplink_message_cache_mutex);
+        return -RT_ERROR;
+    }
+
     list_size = cps_list_size(uplink_message_cache_head_node);
     rt_kprintf("after to put_uplink_message_cache: current list_size: %d \r\n", list_size);
     rt_mutex_release(uplink_message_cache_mutex);
     return RT_EOK;
 }
 
-rt_err_t query_uplink_message_cache_by_message_id(transport_udp_message_t *transport_udp_message, rt_uint32_t message_id){
+rt_err_t query_uplink_message_cache_by_message_id(transport_udp_message_t **out, rt_uint32_t message_id){
+    if (out == RT_NULL)
+        return RT_EINVAL;
+
+    rt_mutex_take(uplink_message_cache_mutex, RT_WAITING_FOREVER);
     uint8_t list_size = cps_list_size(uplink_message_cache_head_node);
     for(uint8_t i = 1; i <= list_size; i++){
         transport_udp_message_t *temp_transport_udp_message = (transport_udp_message_t *)cps_list_get_node(uplink_message_cache_head_node, i);
-        if(temp_transport_udp_message->transport_udp_data->message_id == message_id){
-            transport_udp_message = temp_transport_udp_message;
+        if(temp_transport_udp_message != RT_NULL
+                && temp_transport_udp_message->transport_udp_data != RT_NULL
+                && temp_transport_udp_message->transport_udp_data->message_id == message_id){
+            *out = temp_transport_udp_message;
+            rt_mutex_release(uplink_message_cache_mutex);
             return RT_EOK;
         }
     }
-		
+    rt_mutex_release(uplink_message_cache_mutex);
     return RT_EINVAL;
 }
 

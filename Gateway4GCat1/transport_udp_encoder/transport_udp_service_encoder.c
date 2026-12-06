@@ -27,6 +27,67 @@ static void free_device_control_batch(service_data_gateway_device_control_batch_
     rt_free(batch);
 }
 
+void free_service_data_device_control(void *data)
+{
+    service_data_gateway_device_control_t *device_control = (service_data_gateway_device_control_t *)data;
+    if (device_control == RT_NULL) {
+        return;
+    }
+    if (device_control->gateway_device_control_items != RT_NULL) {
+        rt_free(device_control->gateway_device_control_items);
+        device_control->gateway_device_control_items = RT_NULL;
+    }
+    rt_free(device_control);
+}
+
+void free_service_data_device_control_batch(void *data)
+{
+    free_device_control_batch((service_data_gateway_device_control_batch_t *)data);
+}
+
+void free_service_data_config_node(void *data)
+{
+    service_data_config_node_t *node_config = (service_data_config_node_t *)data;
+    if (node_config == RT_NULL) {
+        return;
+    }
+    if (node_config->node_config_items != RT_NULL) {
+        rt_free(node_config->node_config_items);
+        node_config->node_config_items = RT_NULL;
+    }
+    rt_free(node_config);
+}
+
+void free_service_data_sensor_data_report(void *data)
+{
+    service_data_sensor_data_report_t *report = (service_data_sensor_data_report_t *)data;
+    if (report == RT_NULL) {
+        return;
+    }
+    if (report->sensor_data_report_items != RT_NULL) {
+        rt_free(report->sensor_data_report_items);
+        report->sensor_data_report_items = RT_NULL;
+    }
+    rt_free(report);
+}
+
+void free_gateway_info(void *data)
+{
+    gateway_info_t *gateway_info = (gateway_info_t *)data;
+    if (gateway_info == RT_NULL) {
+        return;
+    }
+    if (gateway_info->lte_info != RT_NULL) {
+        rt_free(gateway_info->lte_info);
+        gateway_info->lte_info = RT_NULL;
+    }
+    if (gateway_info->gateway_config != RT_NULL) {
+        rt_free(gateway_info->gateway_config);
+        gateway_info->gateway_config = RT_NULL;
+    }
+    rt_free(gateway_info);
+}
+
 // from udp_message->service_data->business_data_payload to udp_message->service_data->business_data
 int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **business_data){
     uint8_t service_type = udp_message->transport_udp_data->service_type;
@@ -80,6 +141,7 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
 
             if(udp_message->service_data->business_data_payload_length < sizeof(service_data_gateway_device_control_t) + sizeof(service_data_gateway_device_control_item_t) * device_control->gateway_device_control_items_length){
                 rt_kprintf("Error: Invalid business data payload length for gateway device control\n");
+                rt_free(device_control);
                 ret = -RT_EINVAL;
                 break;
             }           
@@ -111,7 +173,7 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 rt_memcpy(device_control->gateway_device_control_items[i].value, &udp_message->service_data->business_data_payload[base + 2], 4);
             }
             udp_message->service_data->business_data = device_control;
-            put_business_data_cache(udp_message->transport_udp_data->event_id, device_control);//, sizeof(service_data_gateway_device_control_t) + sizeof(service_data_gateway_device_control_item_t) * device_control->gateway_device_control_items_length);
+            put_business_data_cache_ex(udp_message->transport_udp_data->event_id, device_control, free_service_data_device_control);
             break;
         case SERVICE_TYPE_GATEWAY_DEVICE_STATUS_QUERY:
             /* 0x1D 设备状态查询：仅 nodeId(11)，回复复用 0x1A */
@@ -194,7 +256,7 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                     break;
                 }
                 udp_message->service_data->business_data = batch;
-                put_business_data_cache(udp_message->transport_udp_data->event_id, batch);
+                put_business_data_cache_ex(udp_message->transport_udp_data->event_id, batch, free_service_data_device_control_batch);
             }
             break;
         case SERVICE_TYPE_GATEWAY_SENSOR_DATA_UPLOAD_NOTICE:
@@ -280,7 +342,7 @@ int transport_udp_service_decode(transport_udp_message_t *udp_message, void  **b
                 node_config->node_config_items[i].report_interval = (uint16_t)udp_message->service_data->business_data_payload[i*(NODE_ID_LENGTH + 4) + 2 + NODE_ID_LENGTH] << 8 | udp_message->service_data->business_data_payload[i*(NODE_ID_LENGTH + 4) + 3 + NODE_ID_LENGTH];
                 node_config->node_config_items[i].lora_freq_group = udp_message->service_data->business_data_payload[i*(NODE_ID_LENGTH + 4) + 4 + NODE_ID_LENGTH];
             }
-            put_business_data_cache(udp_message->transport_udp_data->event_id, node_config);
+            put_business_data_cache_ex(udp_message->transport_udp_data->event_id, node_config, free_service_data_config_node);
             break;
         case SERVICE_TYPE_GATEWAY_CONFIG_SENSOR:
             uint8_t min_payload_length = NODE_ID_LENGTH + 1 + (3 + DEVICE_CODE_MAX_LENGTH + COMMAND_HEX_MAX_LENGTH);
@@ -573,7 +635,9 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             if(udp_message->service_data->business_data_payload == RT_NULL){
                 rt_kprintf("Error: Failed to allocate memory for gateway report payload, size: %d\n", udp_message->service_data->business_data_payload_length);
                 rt_free(gateway_info->lte_info);
+                gateway_info->lte_info = RT_NULL;
                 rt_free(gateway_info->gateway_config);
+                gateway_info->gateway_config = RT_NULL;
                 ret = -RT_ENOMEM;
                 break;
             }
@@ -627,7 +691,9 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             udp_message->service_data->business_data_payload[GATEWAY_ID_LENGTH + 1 + PROJECT_ID_MAX_LENGTH + 4 + 6 + SERVER_URL_MAX_LENGTH + 2 + 2*FIRMWARE_VERSION_LENGTH + 29] = gateway_info->charging_enabled;           
             gateway_manager_get_reboot_time(&udp_message->service_data->business_data_payload[GATEWAY_ID_LENGTH + 1 + PROJECT_ID_MAX_LENGTH + 4 + 6 + SERVER_URL_MAX_LENGTH + 2 + 2*FIRMWARE_VERSION_LENGTH + 30]);
             rt_free(gateway_info->lte_info);
+            gateway_info->lte_info = RT_NULL;
             rt_free(gateway_info->gateway_config);
+            gateway_info->gateway_config = RT_NULL;
             break;
         case SERVICE_TYPE_GATEWAY_CONFIG_REPORT:
             config_gateway_serial_t* gateway_config = RT_NULL;
@@ -781,6 +847,7 @@ int transport_udp_service_encode(transport_udp_message_t *udp_message){
             }
             if(sensor_data_report->sensor_data_report_items_length > 0){
                 rt_free(sensor_data_report->sensor_data_report_items);
+                sensor_data_report->sensor_data_report_items = RT_NULL;
             }
             udp_message->service_data->business_data_payload_length = payload_len;
             break;

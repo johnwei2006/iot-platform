@@ -63,6 +63,27 @@ static int cache_used_size(void)
 }
 
 /**
+ * @brief 按节点登记的释放函数释放业务数据（free_fn 为空则仅释放顶层）
+ */
+static void cache_free_business_data(cache_node_t *node)
+{
+    if (node->business_data == RT_NULL)
+    {
+        return;
+    }
+    if (node->free_fn != RT_NULL)
+    {
+        node->free_fn(node->business_data);
+    }
+    else
+    {
+        rt_free(node->business_data);
+    }
+    node->business_data = RT_NULL;
+    node->free_fn = RT_NULL;
+}
+
+/**
  * @brief 槽满时淘汰最旧条目（stamp 最小），释放其数据并返回该槽位（内部函数）
  */
 static cache_node_t *cache_evict_oldest_node(void)
@@ -79,11 +100,7 @@ static cache_node_t *cache_evict_oldest_node(void)
     if (oldest != RT_NULL)
     {
         rt_kprintf("put_business_data_cache: cache full, evict oldest event_id: %d \r\n", oldest->event_id);
-        if (oldest->business_data != RT_NULL)
-        {
-            rt_free(oldest->business_data);
-            oldest->business_data = RT_NULL;
-        }
+        cache_free_business_data(oldest);
         oldest->used = RT_FALSE;
         oldest->event_id = 0;
     }
@@ -99,6 +116,18 @@ static cache_node_t *cache_evict_oldest_node(void)
  */
 rt_err_t put_business_data_cache(uint32_t event_id, void *business_data)
 {
+    return put_business_data_cache_ex(event_id, business_data, RT_NULL);
+}
+
+/**
+ * @brief 存入/更新缓存并登记深度释放函数（存在则覆盖，不存在则新增）
+ * @param event_id      事件ID（key）
+ * @param business_data 业务数据（value）
+ * @param free_fn       深度释放函数（含内嵌堆数组的业务结构登记；NULL 仅释放顶层）
+ * @return RT_EOK 成功
+ */
+rt_err_t put_business_data_cache_ex(uint32_t event_id, void *business_data, void (*free_fn)(void *))
+{
     if (business_data == RT_NULL)
         return -RT_EINVAL;
 
@@ -107,14 +136,12 @@ rt_err_t put_business_data_cache(uint32_t event_id, void *business_data)
     // 1. 查找是否已存在
     cache_node_t *node = cache_find_node(event_id);
 
-    // 2. 存在 → 覆盖
+    // 2. 存在 → 覆盖（旧数据按其登记的释放函数释放，防止内嵌数组泄漏）
     if (node != RT_NULL)
     {
-        if (node->business_data != RT_NULL)
-        {
-            rt_free(node->business_data);  // 释放旧数据
-        }
+        cache_free_business_data(node);
         node->business_data = business_data;
+        node->free_fn = free_fn;
         node->stamp = ++g_cache_stamp;
         rt_mutex_release(&cache_mutex);
         return RT_EOK;
@@ -134,6 +161,7 @@ rt_err_t put_business_data_cache(uint32_t event_id, void *business_data)
 
     node->event_id = event_id;
     node->business_data = business_data;
+    node->free_fn = free_fn;
     node->stamp = ++g_cache_stamp;
     
     int used_size = cache_used_size();
@@ -214,12 +242,8 @@ rt_err_t remove_business_data_cache(uint32_t event_id)
         return RT_ERROR;
     }
 
-    // 释放业务数据内存
-    if (node->business_data != RT_NULL)
-    {
-        rt_free(node->business_data);
-        node->business_data = RT_NULL;
-    }
+    // 释放业务数据内存（按登记的释放函数，含内嵌堆数组）
+    cache_free_business_data(node);
 
     // 清空节点
     node->used = RT_FALSE;
@@ -240,7 +264,7 @@ void clear_all_business_cache(void)
     {
         if (g_cache_table[i].used && g_cache_table[i].business_data)
         {
-            rt_free(g_cache_table[i].business_data);
+            cache_free_business_data(&g_cache_table[i]);
         }
     }
 

@@ -4,7 +4,58 @@
 #include "../transport_udp/business_data_cache.h"
 #include "../transport_udp/transport_message_cache.h"
 #include "../transport/transport_message_queue.h"
+#include "../transport_udp_encoder/transport_udp_service_encoder.h"
 #include <crc16.h>
+
+/**
+ * @brief 校验 SET 命令模板（set_hex）合法性
+ *
+ * 仅允许 hex 字符与至多一个 '%' 占位符；占位符格式为 '%' + 可选宽度数字(1~3位) +
+ * 转换字符（u/X/x/d）。校验通过才允许作为 snprintf 格式串使用，
+ * 防止模板被污染后 %n/%s 等危险转换或多个占位符导致参数错乱。
+ *
+ * @return RT_TRUE 合法；RT_FALSE 非法（不得执行 snprintf）
+ */
+static rt_bool_t set_hex_template_valid(const char *tmpl)
+{
+    if (tmpl == RT_NULL)
+        return RT_FALSE;
+
+    uint8_t placeholder_count = 0;
+    for (const char *p = tmpl; *p != '\0'; p++)
+    {
+        if (*p != '%')
+        {
+            /* 其余字符必须为 hex 字符（命令为 hex 字符串） */
+            char c = *p;
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')))
+                return RT_FALSE;
+            continue;
+        }
+
+        p++;
+        if (*p == '%')
+        {
+            /* '%%' 转义百分号，视为非法（hex 命令模板中无意义），从严拒绝 */
+            return RT_FALSE;
+        }
+        /* 可选宽度数字，最多 3 位 */
+        uint8_t width_digits = 0;
+        while (*p >= '0' && *p <= '9')
+        {
+            width_digits++;
+            p++;
+        }
+        if (width_digits > 3)
+            return RT_FALSE;
+        /* 转换字符仅允许 u/X/x/d */
+        if (!(*p == 'u' || *p == 'X' || *p == 'x' || *p == 'd'))
+            return RT_FALSE;
+        placeholder_count++;
+    }
+
+    return placeholder_count == 1;
+}
 
 /**
  * @brief 单节点单设备执行：读取节点/设备配置并按 action 执行 Modbus 命令。
@@ -29,12 +80,12 @@ rt_err_t device_control_exec_device_item(const uint8_t *node_id, uint8_t device_
     flash_status result = read_config_node_serial(&config_node, (const char *)node_id);
     if (result != FLASH_OK)
     {
-        rt_kprintf("Node ID %s not found!\n", node_id);
+        rt_kprintf("Node ID %.11s not found!\n", node_id);
         return RT_EINVAL;
     }
     if (device_index >= config_node.devices_count)
     {
-        rt_kprintf("Device index %d out of range for Node ID %s!\n", device_index, node_id);
+        rt_kprintf("Device index %d out of range for Node ID %.11s!\n", device_index, node_id);
         return RT_EINVAL;
     }
 
@@ -43,7 +94,7 @@ rt_err_t device_control_exec_device_item(const uint8_t *node_id, uint8_t device_
                                 config_node.device_block_numbers[device_index]);
     if (result != FLASH_OK)
     {
-        rt_kprintf("Device on Block Number %d not found for Node ID %s!\n",
+        rt_kprintf("Device on Block Number %d not found for Node ID %.11s!\n",
                    config_node.device_block_numbers[device_index], node_id);
         return RT_EINVAL;
     }
@@ -57,61 +108,63 @@ rt_err_t device_control_exec_device_item(const uint8_t *node_id, uint8_t device_
     switch (action)
     {
         case DEVICE_CONTROL_ACTION_ON:
-            rt_kprintf("Executing ON command for Channel %d on Node ID %s\n",
+            rt_kprintf("Executing ON command for Channel %d on Node ID %.11s\n",
                        config_device.channel, node_id);
             return_value = modbus_request(config_device.on_hex, sizeof(config_device.on_hex),
                                           &modbus_request_message, &modbus_response_message);
             if (return_value != RT_EOK)
             {
-                rt_kprintf("Failed to send ON command for Channel %d on Node ID %s!\n",
+                rt_kprintf("Failed to send ON command for Channel %d on Node ID %.11s!\n",
                            config_device.channel, node_id);
             }
             break;
         case DEVICE_CONTROL_ACTION_OFF:
-            rt_kprintf("Executing OFF command for Channel %d on Node ID %s\n",
+            rt_kprintf("Executing OFF command for Channel %d on Node ID %.11s\n",
                        config_device.channel, node_id);
             return_value = modbus_request(config_device.off_hex, sizeof(config_device.off_hex),
                                           &modbus_request_message, &modbus_response_message);
             if (return_value != RT_EOK)
             {
-                rt_kprintf("Failed to send OFF command for Channel %d on Node ID %s!\n",
+                rt_kprintf("Failed to send OFF command for Channel %d on Node ID %.11s!\n",
                            config_device.channel, node_id);
             }
             break;
         case DEVICE_CONTROL_ACTION_STOP:
-            rt_kprintf("Executing STOP command for Channel %d on Node ID %s\n",
+            rt_kprintf("Executing STOP command for Channel %d on Node ID %.11s\n",
                        config_device.channel, node_id);
             return_value = modbus_request(config_device.set_hex, sizeof(config_device.set_hex),
                                           &modbus_request_message, &modbus_response_message);
             if (return_value != RT_EOK)
             {
-                rt_kprintf("Failed to send STOP command for Channel %d on Node ID %s!\n",
+                rt_kprintf("Failed to send STOP command for Channel %d on Node ID %.11s!\n",
                            config_device.channel, node_id);
             }
             break;
         case DEVICE_CONTROL_ACTION_SET:
-            rt_kprintf("Executing SET command for Channel %d on Node ID %s with Value %u\n",
+            rt_kprintf("Executing SET command for Channel %d on Node ID %.11s with Value %u\n",
                        config_device.channel, node_id, numeric_value);
+            /* set_hex 同时承担 STOP 与 SET 语义：含合法单占位符模板才按 SET 执行 */
+            if (!set_hex_template_valid((const char *)config_device.set_hex))
+            {
+                rt_kprintf("Invalid set_hex template for Channel %d on Node ID %.11s, skip SET!\n",
+                           config_device.channel, node_id);
+                return_value = -RT_EINVAL;
+                break;
+            }
             //1. replace the placeholder in set_hex_command with the actual value
             char set_hex_command[COMMAND_HEX_MAX_LENGTH];
-            snprintf(set_hex_command, sizeof(set_hex_command), config_device.set_hex, numeric_value);
-            //2. crc16
-            uint16_t crc = crc16_cyc_cal(CRC16_INIT_VAL, (uint8_t *)set_hex_command, sizeof(set_hex_command));
-            set_hex_command[sizeof(set_hex_command) - 2] = crc;
-            set_hex_command[sizeof(set_hex_command) - 1] = crc >> 8;
-
-            //3. send the set command
-            return_value = modbus_request_setting(set_hex_command, sizeof(set_hex_command),
-                                                  (uint8_t *)&numeric_value,
+            snprintf(set_hex_command, sizeof(set_hex_command), (const char *)config_device.set_hex, numeric_value);
+            //2/3. CRC 追加与加锁重试发送均由 modbus_request_setting 完成
+            return_value = modbus_request_setting(set_hex_command, rt_strlen(set_hex_command),
                                                   &modbus_request_message, &modbus_response_message);
             if (return_value != RT_EOK)
             {
-                rt_kprintf("Failed to send SET command for Channel %d on Node ID %s!\n",
+                rt_kprintf("Failed to send SET command for Channel %d on Node ID %.11s!\n",
                            config_device.channel, node_id);
             }
             break;
         default:
-            rt_kprintf("Unknown action %d for Channel %d on Node ID %s!\n",
+            rt_kprintf("Unknown action %d for Channel %d on Node ID %.11s!\n",
                        action, config_device.channel, node_id);
             return_value = RT_EINVAL;
             break;
@@ -149,7 +202,9 @@ rt_err_t service_execute_gateway_device_control(void* transport_udp_message, voi
     rt_err_t return_value = RT_EOK;
     for(uint8_t i = 0; i < device_control->gateway_device_control_items_length; i++){
         service_data_gateway_device_control_item_t* item = &device_control->gateway_device_control_items[i];
-        rt_kprintf("Device Control - Channel: %d, Action: %d, Value: %u\n", item->channel, item->action, *((uint32_t*)item->value));
+        uint32_t item_value = 0;
+        rt_memcpy(&item_value, item->value, 4);
+        rt_kprintf("Device Control - Channel: %d, Action: %d, Value: %u\n", item->channel, item->action, item_value);
         rt_err_t ret = device_control_exec_device_item(device_control->node_id, i, item->action, item->value);
         item->action = (ret == RT_EOK) ? 1 : 0;
         if (ret != RT_EOK) {
@@ -158,7 +213,7 @@ rt_err_t service_execute_gateway_device_control(void* transport_udp_message, voi
     }
 
     // 3. 业务数据归还缓存（0x1A 编码器从缓存读取，编码尾部统一释放）
-    put_business_data_cache(downlink_message_ptr->transport_udp_data->event_id, device_control);
+    put_business_data_cache_ex(downlink_message_ptr->transport_udp_data->event_id, device_control, free_service_data_device_control);
 
     // 4. 新建上行消息（同一 event_id，业务载荷由编码器从缓存填充）
     transport_udp_message_t* uplink_message = (transport_udp_message_t*)rt_malloc(sizeof(transport_udp_message_t));

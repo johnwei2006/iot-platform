@@ -12,7 +12,7 @@ void array2hex(uint8_t* in, int length, uint8_t* out)
     }
 }
 
-rt_err_t hex_str_to_bytes(uint8_t *hex_str, uint8_t *byte_buf, uint16_t *buf_len)
+rt_err_t hex_str_to_bytes(uint8_t *hex_str, uint8_t *byte_buf, uint16_t buf_capacity, uint16_t *buf_len)
 {
     if (hex_str == RT_NULL || byte_buf == RT_NULL || buf_len == RT_NULL)
     {
@@ -24,6 +24,12 @@ rt_err_t hex_str_to_bytes(uint8_t *hex_str, uint8_t *byte_buf, uint16_t *buf_len
     if (str_len % 2 != 0)
     {
         rt_kprintf("[RS485] hex convert err: odd length(%d)\n", str_len);
+        return -RT_EINVAL;
+    }
+
+    if (str_len / 2 > buf_capacity)
+    {
+        rt_kprintf("[RS485] hex convert err: need %d bytes, capacity %d\n", str_len / 2, buf_capacity);
         return -RT_EINVAL;
     }
 
