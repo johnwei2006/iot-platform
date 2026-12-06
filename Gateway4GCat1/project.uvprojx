@@ -1058,6 +1058,11 @@
               <FileType>1</FileType>
               <FilePath>.\flash_internal\stm32f4xx_flash.c</FilePath>
             </File>
+            <File>
+              <FileName>flash_block_internal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\flash_internal\flash_block_internal.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1074,9 +1079,9 @@
               <FilePath>.\flash_external\fm25_flash.c</FilePath>
             </File>
             <File>
-              <FileName>flash_block.c</FileName>
+              <FileName>fm25_sensor_cache.c</FileName>
               <FileType>1</FileType>
-              <FilePath>.\flash_external\flash_block.c</FilePath>
+              <FilePath>.\flash_external\fm25_sensor_cache.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1132,6 +1137,11 @@
               <FileName>service_gateway_auth.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\service_udp\service_gateway_auth.c</FilePath>
+            </File>
+            <File>
+              <FileName>service_sensor_cache_report.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\service_udp\service_sensor_cache_report.c</FilePath>
             </File>
             <File>
               <FileName>service_gateway_reboot.c</FileName>

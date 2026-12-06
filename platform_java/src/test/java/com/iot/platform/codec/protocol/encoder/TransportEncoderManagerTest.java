@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-/** 编码器管理器：37 条全覆盖、按 DeviceProfile 校验、JSON 透传与启动校验。 */
+/** 编码器管理器：38 条全覆盖、按 DeviceProfile 校验、JSON 透传与启动校验。 */
 public class TransportEncoderManagerTest {
 
     private ProtocolRegistry registry;
@@ -35,7 +35,7 @@ public class TransportEncoderManagerTest {
     }
 
     @Test
-    public void registersAll37Encoders() {
+    public void registersAll38Encoders() {
         assertEquals(ServiceType.values().length, manager.size());
         for (ServiceType type : ServiceType.values()) {
             assertNotNull(manager.getEncoder(type.getCode()), "missing encoder for " + type.name());

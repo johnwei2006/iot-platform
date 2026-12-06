@@ -2,6 +2,7 @@
 #include <rtthread.h>
 #include "../board/board.h"
 #include "../transport/transport_mem_pool_manager.h"
+#include "../flash_external/fm25_sensor_cache.h"
 
 #define SRAM_BASE_ADDR  0x20000000
 #define SRAM_END_ADDR   STM32_SRAM_END
@@ -10,6 +11,71 @@ static bool     is_initialized = false;
 struct cps_list_node *uplink_message_cache_head_node = RT_NULL;
 rt_uint8_t current_resend_uplink_message_index = 0;
 rt_mutex_t uplink_message_cache_mutex = RT_NULL;
+
+/* ==================== 上报失败数据回存 FM25 缓存 ==================== */
+/* 0x18 业务载荷布局：node_id(11) + collect_time(6, "%06X" ASCII，值为
+ * (H<<16)|(M<<8)|S) + collect_response(1) + count(1)
+ * + n x {channel(1) + channel_result(1) + value(4)} */
+#define SENSOR_REPORT_PAYLOAD_MIN   (NODE_ID_LENGTH + 6 + 1 + 1)
+
+static uint8_t sensor_cache_hex_nibble(uint8_t c)
+{
+    if (c >= '0' && c <= '9') return (uint8_t)(c - '0');
+    if (c >= 'A' && c <= 'F') return (uint8_t)(c - 'A' + 10);
+    if (c >= 'a' && c <= 'f') return (uint8_t)(c - 'a' + 10);
+    return 0;
+}
+
+/* 上报失败（TTL 过期/断网清空）的 0x18 数据回存 FM25 环形缓存，等待联网后补传。
+ * 回放消息（sensor_cache_replay=1）不回存：其数据仍在缓存头部等待 ACK 消费。 */
+static void uplink_cache_msg_save_sensor_data(const transport_udp_message_t *msg)
+{
+    if (msg == RT_NULL || msg->transport_udp_data == RT_NULL
+        || msg->service_data == RT_NULL
+        || msg->transport_udp_data->service_type != SERVICE_TYPE_GATEWAY_SENSOR_DATA_REPORT
+        || msg->sensor_cache_replay != 0) {
+        return;
+    }
+
+    uint8_t *payload = msg->service_data->business_data_payload;
+    uint8_t payload_len = msg->service_data->business_data_payload_length;
+    if (payload == RT_NULL || payload_len < SENSOR_REPORT_PAYLOAD_MIN) {
+        return;
+    }
+
+    const uint8_t *node_id = &payload[0];
+    uint8_t node_id4[4];
+    node_id4[0] = node_id[7];
+    node_id4[1] = node_id[8];
+    node_id4[2] = node_id[9];
+    node_id4[3] = node_id[10];
+
+    /* collect_time 为 6 字节 ASCII hex（HH MM SS 两两一组），转二进制 HH MM SS；
+     * 记录 time6 字段共 6 字节，前 3 字节存 HH MM SS，后 3 字节补 0 */
+    uint8_t time6[6] = {0};
+    for (int i = 0; i < 3; i++) {
+        time6[i] = (uint8_t)((sensor_cache_hex_nibble(payload[NODE_ID_LENGTH + i * 2]) << 4)
+                             | sensor_cache_hex_nibble(payload[NODE_ID_LENGTH + i * 2 + 1]));
+    }
+
+    uint8_t item_count = payload[NODE_ID_LENGTH + 6 + 1];
+    if (item_count > (payload_len - SENSOR_REPORT_PAYLOAD_MIN) / 6) {
+        item_count = (payload_len - SENSOR_REPORT_PAYLOAD_MIN) / 6;
+    }
+
+    for (uint8_t i = 0; i < item_count; i++) {
+        const uint8_t *item = &payload[SENSOR_REPORT_PAYLOAD_MIN + i * 6];
+        rt_err_t ret = fm25_sensor_cache_put(node_id4, item[0], time6, &item[2]);
+        if (ret != RT_EOK) {
+            rt_kprintf("sensor_cache: save failed, ch %d, ret %d\n", item[0], ret);
+        }
+    }
+    if (item_count > 0) {
+        rt_kprintf("sensor_cache: saved %d item(s) from failed 0x18 (message_id %d)\n",
+                   item_count, msg->transport_udp_data->message_id);
+    }
+}
+
 
 rt_err_t put_uplink_message_cache(transport_udp_message_t *transport_udp_message){
      rt_kprintf("__________________________________________________________________\r\n");
@@ -104,6 +170,8 @@ void uplink_message_cache_expire_process(void){
         if(age >= UPLINK_MESSAGE_CACHE_TTL_TICKS){
             rt_kprintf("uplink_message_cache_expire: message_id: %d expired, age: %d ticks\n",
                        temp->transport_udp_data->message_id, age);
+            /* 上报失败：0x18 数据回存 FM25 缓存，联网后补传 */
+            uplink_cache_msg_save_sensor_data(temp);
             cps_list_node_t* deleted_node = cps_list_delete(&uplink_message_cache_head_node, i);
             if(deleted_node != RT_NULL){
                 transport_udp_message_t *expired = (transport_udp_message_t *)deleted_node->data;
@@ -123,6 +191,8 @@ void clear_uplink_message_cache(void){
         if(deleted_node != RT_NULL){
             transport_udp_message_t *expired = (transport_udp_message_t *)deleted_node->data;
             rt_free(deleted_node);
+            /* 断网清空：0x18 数据回存 FM25 缓存（回放消息除外，其数据仍在缓存） */
+            uplink_cache_msg_save_sensor_data(expired);
             free_transport_udp_message(expired);
         }
     }

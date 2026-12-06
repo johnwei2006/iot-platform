@@ -9,6 +9,7 @@ import com.iot.platform.service.device.DeviceControlBatchProtocolService;
 import com.iot.platform.service.device.DeviceControlBatchResponseProtocolService;
 import com.iot.platform.service.device.DeviceControlProtocolService;
 import com.iot.platform.service.device.DeviceControlResponseProtocolService;
+import com.iot.platform.service.device.DeviceStatusQueryProtocolService;
 import com.iot.platform.service.gateway.GatewayConfigProtocolService;
 import com.iot.platform.service.gateway.GatewayConfigQueryProtocolService;
 import com.iot.platform.service.gateway.GatewayConfigReportProtocolService;
@@ -57,13 +58,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
-/** 断言 37 个协议各有且仅有一个协议 service，并且方向正确。 */
+/** 断言 38 个协议各有且仅有一个协议 service，并且方向正确。 */
 public class ProtocolServiceCoverageTest {
 
     @Test
     public void everyServiceTypeHasExactlyOneProtocolService() throws Exception {
         Map<ServiceType, Class<? extends ProtocolService>> expected = expectedServices();
-        assertEquals(37, expected.size());
+        assertEquals(38, expected.size());
 
         Set<Class<?>> actual = scanProtocolServices();
         assertEquals(new HashSet<Class<?>>(expected.values()), actual,
@@ -88,7 +89,7 @@ public class ProtocolServiceCoverageTest {
             seen.add(service.serviceType());
         }
         assertEquals(expected.keySet(), seen);
-        assertEquals(18, downlink);
+        assertEquals(19, downlink);
         assertEquals(19, uplink);
     }
 
@@ -152,6 +153,7 @@ public class ProtocolServiceCoverageTest {
         add(map, ServiceType.GATEWAY_DEVICE_CONTROL_RESPONSE, DeviceControlResponseProtocolService.class);
         add(map, ServiceType.GATEWAY_DEVICE_CONTROL_BATCH, DeviceControlBatchProtocolService.class);
         add(map, ServiceType.GATEWAY_DEVICE_CONTROL_BATCH_RESPONSE, DeviceControlBatchResponseProtocolService.class);
+        add(map, ServiceType.GATEWAY_DEVICE_STATUS_QUERY, DeviceStatusQueryProtocolService.class);
         add(map, ServiceType.GATEWAY_CONFIG_TASK_QUERY, TaskConfigQueryProtocolService.class);
         add(map, ServiceType.GATEWAY_CONFIG_TASK_REPORT, TaskConfigReportProtocolService.class);
         add(map, ServiceType.GATEWAY_CONFIG_TASK, TaskConfigProtocolService.class);

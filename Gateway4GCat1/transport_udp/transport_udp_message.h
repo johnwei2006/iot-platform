@@ -117,6 +117,7 @@ typedef struct
     transport_udp_data_t    *transport_udp_data;
     service_data_t          *service_data;
     uint8_t                  crc;
+    uint8_t                  sensor_cache_replay;   /* 1=FM25 缓存补传消息：ACK 后 consume 缓存记录，TTL/清空不回存 */
     uint32_t                 uplink_cache_tick;   // 入上行缓存时刻（tick），用于 TTL 过期清理
 } transport_udp_message_t;
 

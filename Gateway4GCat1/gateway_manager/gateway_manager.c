@@ -4,7 +4,7 @@
 #include "../config/config_manager.h"
 #include "./rtc_manager.h"
 #include <rtdef.h> 
-#include "../flash_external/flash_block.h"
+#include "../flash_internal/flash_block_internal.h"
 #include "../power_manager/power_manager.h"
 #include "stm32f4xx_hal.h" 
 

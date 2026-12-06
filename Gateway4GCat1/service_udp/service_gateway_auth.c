@@ -1,4 +1,5 @@
 #include "service_gateway_auth.h"
+#include "service_sensor_cache_report.h"
 #include "../transport/transport_message_queue.h"
 #include "../transport_udp/transport_message_cache.h"
 #include "../config/config_manager.h"
@@ -143,6 +144,9 @@ rt_err_t service_gateway_auth_response_execute(void* p_data, void* business_data
         if (service != RT_NULL) {
             service->service_execute(RT_NULL, RT_NULL);
         }
+
+        // 认证通过后触发 FM25 缓存数据补传
+        service_sensor_cache_report_notify();
     } else if (auth_response->result == GATEWAY_AUTH_RESULT_UNKNOWN_DEVICE) {
         rt_kprintf("Error: gateway auth failed, device not registered (UNKNOWN_DEVICE)\n");
     } else if (auth_response->result == GATEWAY_AUTH_RESULT_INVALID_SECRET) {

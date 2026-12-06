@@ -1058,6 +1058,11 @@
               <FileType>1</FileType>
               <FilePath>.\flash_internal\stm32f4xx_flash.c</FilePath>
             </File>
+            <File>
+              <FileName>flash_block_internal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\flash_internal\flash_block_internal.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1072,11 +1077,6 @@
               <FileName>fm25_flash.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\flash_external\fm25_flash.c</FilePath>
-            </File>
-            <File>
-              <FileName>flash_block.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>.\flash_external\flash_block.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -1302,6 +1302,11 @@
               <FileName>device_state_store.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\transport_udp\device_state_store.c</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_value_cache.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\transport_udp\sensor_value_cache.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -5,8 +5,7 @@
 #include <string.h>
 #include "../console/console.h"
 #include "config_json_converter.h"
-#include "../flash_external/flash_block.h"
-#include "../flash_external/abstract_flash_external.h"
+#include "../flash_internal/flash_block_internal.h"
 #include "../utils/utils.h"
 #include "../lte/lte_app.h"
 #include "../gateway_manager/gateway_manager.h"

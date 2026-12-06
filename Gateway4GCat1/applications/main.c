@@ -13,7 +13,7 @@
 #include "../utils/byte_utils.h"
 #include "../flash_internal/abstract_flash_internal.h"
 #include "../flash_external/abstract_flash_external.h"
-#include "../flash_external/flash_block.h"
+#include "../flash_internal/flash_block_internal.h"
 #include "../console/console.h"
 #include "../console/console_message_queue.h"
 #include "../console/console_manager.h"

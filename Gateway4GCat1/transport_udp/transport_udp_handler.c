@@ -10,6 +10,7 @@
 #include "../transport_udp_encoder/transport_udp_service_encoder.h"
 #include "../transport/transport_mem_pool_manager.h"
 #include "../service_udp/service_gateway_auth.h"
+#include "../flash_external/fm25_sensor_cache.h"
 
 #define MODULE_NAME  "UDP_HANDLER"
 #include "../utils/debug_log.h"
@@ -278,10 +279,25 @@ static int handler_deal_ack_message(transport_udp_message_t *transport_udp_messa
     }
     //2. process ack message
     rt_kprintf("Info: receive ack message, message_id: %d \n", transport_udp_message->transport_udp_data->message_id);
+    /* remove 前取回缓存消息，判断是否为 FM25 缓存补传的 0x18（其 ACK 即补传成功，消费一条缓存记录） */
+    transport_udp_message_t *acked_msg = RT_NULL;
+    rt_bool_t consume_sensor_cache = RT_FALSE;
+    if (query_uplink_message_cache_by_message_id(&acked_msg, transport_udp_message->transport_udp_data->message_id) == RT_EOK
+        && acked_msg != RT_NULL
+        && acked_msg->transport_udp_data != RT_NULL
+        && acked_msg->transport_udp_data->service_type == SERVICE_TYPE_GATEWAY_SENSOR_DATA_REPORT
+        && acked_msg->sensor_cache_replay == 1) {
+        consume_sensor_cache = RT_TRUE;
+    }
     rt_err_t result = remove_uplink_message_cache(transport_udp_message->transport_udp_data->message_id);
     if(result != RT_EOK){
         rt_kprintf("Warning: remove ack message cache failed, message_id: %d \n", transport_udp_message->transport_udp_data->message_id);
         return result;
+    }
+    if (consume_sensor_cache) {
+        rt_err_t consume_ret = fm25_sensor_cache_consume();
+        rt_kprintf("Info: sensor cache replay acked, consume ret: %d, remaining: %d\n",
+                   consume_ret, fm25_sensor_cache_count());
     }
     //2.2 free ack message (pool-allocated, use release)
     release_transport_udp_message(transport_udp_message);

@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 传输编码器管理器：按 serviceType 选择 37 个协议 Encoder，
+ * 传输编码器管理器：按 serviceType 选择 38 个协议 Encoder，
  * 并按 DeviceProfile 校验编码方式、协议版本与加密方式。
  */
 @Component

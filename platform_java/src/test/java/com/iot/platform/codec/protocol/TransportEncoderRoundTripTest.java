@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** 37 条协议（除空载荷与无 schema 的 0x60）全部做 encode -> decode -> re-encode 字节级回归。 */
+/** 38 条协议（除空载荷与无 schema 的 0x60）全部做 encode -> decode -> re-encode 字节级回归。 */
 public class TransportEncoderRoundTripTest {
 
     private ProtocolRegistry registry;
