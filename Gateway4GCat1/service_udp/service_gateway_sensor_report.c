@@ -5,11 +5,10 @@
 #include "../transport_udp/transport_udp_service_message.h"
 #include "../utils/utils.h"
 #include "../utils/time_utils.h"
-#include "../modbus/modbus_manager.h"
 #include "../transport_udp/business_data_cache.h"
 #include "../transport_udp/transport_message_cache.h"
+#include "../transport_udp/sensor_value_cache.h"
 #include "../config/config_manager.h"
-#include "../sensor_read/sensor_read.h"
 #include "../transport_udp_encoder/transport_udp_service_encoder.h"
 
 rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data)
@@ -99,44 +98,27 @@ rt_err_t service_execute_gateway_sensor_report(void* p_data, void* business_data
         return RT_ENOMEM;
       }
       sensor_data_report->sensor_data_report_items_length = config_sensor_list->sensor_count;
-      modbus_request_message_t *modbus_request_message    = (modbus_request_message_t*)rt_calloc(1, sizeof(modbus_request_message_t));
-      if (modbus_request_message == NULL) {
-        rt_kprintf("memory allocate modbus_request_message failed. \n");
-        rt_free(sensor_data_report->sensor_data_report_items);
-        rt_free(sensor_data_report);
-        rt_free(config_sensor_list);
-        free_transport_udp_message(gateway_uplink_message);
-        return RT_ENOMEM;
-      }
-      modbus_response_message_t modbus_response_message   =  {0};
-      rt_err_t ret = RT_EOK;
+      /* 传感器值来自预读定时任务写入的 RAM 缓存，上报不再同步等待 Modbus */
       for(int i = 0; i < config_sensor_list->sensor_count; i++)
       {
-        sensor_data_report->sensor_data_report_items[i].channel     = config_sensor_list->sensors[i].channel;
-        sensor_data_report->sensor_data_report_items[i].sensor_type = config_sensor_list->sensors[i].sensor_type;
+        service_data_sensor_data_report_item_t* item = &sensor_data_report->sensor_data_report_items[i];
+        item->channel     = config_sensor_list->sensors[i].channel;
+        item->sensor_type = config_sensor_list->sensors[i].sensor_type;
 
-        ret = modbus_request(config_sensor_list->sensors[i].read_hex, COMMAND_HEX_MAX_LENGTH, modbus_request_message, &modbus_response_message);
-        if(ret != RT_EOK)
-        {
-          sensor_data_report->sensor_data_report_items[i].channel_result = 4;  //modbus request failed
-          rt_memset(sensor_data_report->sensor_data_report_items[i].value, 0, 4);
-          rt_kprintf("modbus_request failed, node_id: %.11s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
+        uint8_t fresh = SENSOR_VALUE_FRESH_OLD;
+        uint8_t cached_value[4] = {0};
+        rt_err_t cache_ret = sensor_value_cache_get(config_sensor_list->node_id, item->channel, &fresh, cached_value);
+        if(cache_ret != RT_EOK){
+          item->channel_result = 4;  //no valid data (never read successfully)
+          rt_memset(item->value, 0, 4);
+          rt_kprintf("no cached sensor value, node_id: %.11s , channel: %d\n",
+                     config_sensor_list->node_id, item->channel);
           continue;
         }
-        ret = sensor_read_by_type(sensor_data_report->sensor_data_report_items[i].sensor_type, sensor_data_report->sensor_data_report_items[i].value, modbus_response_message.value, modbus_response_message.byte_number);
-        sensor_data_report->collect_response = ret;
-        if(ret != RT_EOK)
-        {
-          sensor_data_report->sensor_data_report_items[i].channel_result = 5;  //sensor read failed
-          rt_memset(sensor_data_report->sensor_data_report_items[i].value, 0, 4);
-          rt_kprintf("sensor_read_by_type failed, node_id: %.11s , channel: %d\n", node_id, sensor_data_report->sensor_data_report_items[i].channel);
-          continue;
-        }
+        rt_memcpy(item->value, cached_value, 4);
+        /* 0=新值(最近一轮预读成功) 6=旧值(最近一轮预读失败，上一次成功值) */
+        item->channel_result = (fresh == SENSOR_VALUE_FRESH_NEW) ? 0 : 6;
       }
-
-      sensor_data_report->sensor_data_report_items_length = config_sensor_list->sensor_count;
-      
-      rt_free(modbus_request_message);
     }
     rt_free(config_sensor_list);
     put_business_data_cache_ex(gateway_uplink_message->transport_udp_data->event_id, sensor_data_report, free_service_data_sensor_data_report);

@@ -1303,6 +1303,11 @@
               <FileType>1</FileType>
               <FilePath>.\transport_udp\device_state_store.c</FilePath>
             </File>
+            <File>
+              <FileName>sensor_value_cache.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\transport_udp\sensor_value_cache.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

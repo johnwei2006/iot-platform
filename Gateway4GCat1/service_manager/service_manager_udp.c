@@ -24,6 +24,9 @@
 #include "../service_udp/service_gateway_config_task_query.h"
 #include "../service_udp/service_gateway_config_task_list.h"
 #include "../config/config_manager.h"
+#include "../modbus/modbus_manager.h"
+#include "../sensor_read/sensor_read.h"
+#include "../transport_udp/sensor_value_cache.h"
 #include <rthw.h>
 #include "../gateway_manager/rtc_manager.h"
 
@@ -41,6 +44,7 @@ bool is_service_udp_initialized = false;
 struct cps_list_node *service_head_node = NULL;
 rt_thread_t heartbeat_thread     = RT_NULL;
 rt_thread_t period_report_thread = RT_NULL;
+rt_thread_t sensor_read_thread   = RT_NULL;
 
 /** @brief init 失败路径清理：释放已创建的服务实例与链表节点，防止一次性泄漏（C16） */
 static void service_manager_cleanup_services(void)
@@ -195,23 +199,114 @@ void service_manager_heartbeat(void *parameter)
 		}
 }
 
+/**
+ * @brief 传感器预读定时线程：按上报间隔周期性预读各节点传感器数据入 RAM 缓存。
+ *
+ * 周期与周期上报线程相同（gateway_config.report_interval 秒），但相位错开半个
+ * 周期（首轮延迟 T/2），使读取落在两次上报之间；0x18 上报服务直接取缓存，
+ * 避免上报时同步等待 Modbus。
+ * 读取失败保留上次成功值并标记旧值（fresh=0），上报侧以 channelResult=6 标识。
+ */
+static void sensor_read_period_process(void *parameter)
+{
+    config_gateway_serial_t gateway_config = {0};
+    flash_status status = read_config_gateway_serial(&gateway_config);
+    if (status != FLASH_OK) {
+        rt_kprintf("Info: sensor read thread read_config_gateway_serial failed, use fallback interval\n");
+        gateway_config.report_interval = 0;
+    }
+
+    rt_int32_t report_interval = SECOND_TO_MS(gateway_config.report_interval);
+    rt_bool_t first_cycle = RT_TRUE;
+
+    while (1) {
+        if (first_cycle) {
+            /* 相位错开半个周期：读取落在两次上报之间 */
+            rt_thread_mdelay((report_interval == 0) ? (30 * 1000) : (report_interval / 2));
+            first_cycle = RT_FALSE;
+        } else if (report_interval == 0) {
+            rt_thread_mdelay(60 * 1000);
+        } else {
+            rt_thread_mdelay(report_interval);
+        }
+
+        config_node_list_t config_node_list = {0};
+        flash_status st = query_config_node_list(&config_node_list);
+        if (st != FLASH_OK) {
+            rt_kprintf("Info: sensor read query_config_node_list failed\n");
+            continue;
+        }
+
+        for (uint8_t i = 0; i < config_node_list.nodes_count; i++) {
+            config_node_serial_t *node = &config_node_list.config_nodes[i];
+
+            /* config_sensor_list_t 约 700B，堆分配避免压栈（同 sensor_report 模式） */
+            config_sensor_list_t *config_sensor_list =
+                (config_sensor_list_t *)rt_calloc(1, sizeof(config_sensor_list_t));
+            if (config_sensor_list == RT_NULL) {
+                rt_kprintf("Info: sensor read alloc config_sensor_list failed, node %.11s\n", node->node_id);
+                continue;
+            }
+            rt_strncpy((char *)config_sensor_list->node_id, (const char *)node->node_id, NODE_ID_LENGTH);
+            st = query_config_sensor_list(config_sensor_list);
+            if (st != FLASH_OK || config_sensor_list->sensor_count == 0) {
+                rt_kprintf("Info: sensor read query_config_sensor_list failed, node %.11s\n", node->node_id);
+                rt_free(config_sensor_list);
+                continue;
+            }
+
+            modbus_request_message_t modbus_request_message = {0};
+            modbus_response_message_t modbus_response_message = {0};
+            for (uint8_t j = 0; j < config_sensor_list->sensor_count; j++) {
+                config_sensor_t *sensor = &config_sensor_list->sensors[j];
+                if (sensor->read_hex[0] == '\0') {
+                    continue;   /* 未配置读命令的通道跳过 */
+                }
+
+                rt_err_t ret = modbus_request(sensor->read_hex, COMMAND_HEX_MAX_LENGTH,
+                                              &modbus_request_message, &modbus_response_message);
+                if (ret != RT_EOK) {
+                    rt_kprintf("sensor read modbus_request failed, node %.11s, channel %d, ret %d\n",
+                               node->node_id, sensor->channel, ret);
+                    sensor_value_cache_mark_stale(node->node_id, sensor->channel);
+                    continue;
+                }
+
+                uint8_t value[4] = {0};
+                ret = sensor_read_by_type(sensor->sensor_type, value,
+                                          modbus_response_message.value,
+                                          modbus_response_message.byte_number);
+                if (ret != RT_EOK) {
+                    rt_kprintf("sensor read parse failed, node %.11s, channel %d\n",
+                               node->node_id, sensor->channel);
+                    sensor_value_cache_mark_stale(node->node_id, sensor->channel);
+                    continue;
+                }
+
+                sensor_value_cache_update(node->node_id, sensor->channel, value);
+            }
+            rt_free(config_sensor_list);
+        }
+    }
+}
+
 void service_manager_period_execute(void *parameter)
 {
     config_gateway_serial_t gateway_config = {0};
     flash_status status = read_config_gateway_serial(&gateway_config);
-    if(status != FLASH_OK){
-        rt_kprintf("Info: read_config_gateway_serial failed\n");
-        return;
+    if (status != FLASH_OK){
+        rt_kprintf("Info: read_config_gateway_serial failed, use fallback interval\n");
+        gateway_config.report_interval = 0;
     }
 
-    rt_int32_t report_interval = SECOND_TO_MS(gateway_config.report_interval); 
+    rt_int32_t report_interval = SECOND_TO_MS(gateway_config.report_interval);
     service_t* service;
     while(1) {
         if(report_interval == 0)
           rt_thread_mdelay(60 * 1000);
-        else 
+        else
           rt_thread_mdelay(report_interval);
-        
+
         // 1. sensor data report
         config_node_list_t config_node_list = {0};
         flash_status status = query_config_node_list(&config_node_list);
@@ -228,12 +323,12 @@ void service_manager_period_execute(void *parameter)
         for(uint8_t i = 0; i < config_node_list.nodes_count; i++){
           config_node_serial_t* node = &config_node_list.config_nodes[i];
           service = query_service_by_type(SERVICE_TYPE_GATEWAY_SENSOR_DATA_REPORT);
-          if (service != RT_NULL) {  
-              //service->service_execute(RT_NULL,node->node_id);
+          if (service != RT_NULL) {
+              service->service_execute(RT_NULL, node->node_id);
               rt_kprintf("Service sensor report executed\n");
           } else {
               rt_kprintf("Service sensor report service not found!\n");
-          }    
+          }
         }
     }
 }
@@ -447,22 +542,40 @@ int service_manager_udp_init(void){
 						}
         }
     } 
-    //3.create and startup period_report_thread
-    /*if(period_report_thread == RT_NULL){
+    //3.create and startup period_report_thread（周期上报各节点传感器数据，入口走缓存取值）
+    if(period_report_thread == RT_NULL){
         period_report_thread = rt_thread_create("period_report_thread", service_manager_period_execute, RT_NULL, 2048, 10, 30);
         if (period_report_thread != RT_NULL)
         {
-            rt_err_t ret = rt_thread_startup(period_report_thread);							
+            rt_err_t ret = rt_thread_startup(period_report_thread);
 						if (ret != RT_EOK) {
-              rt_kprintf("failed to period_report_thread %d\n", ret);  
+              rt_kprintf("failed to startup period_report_thread %d\n", ret);
               rt_thread_delete(period_report_thread);
               period_report_thread = RT_NULL;
 						} else {
               rt_kprintf("success to startup period_report_thread\r\n");
-							is_service_udp_initialized = true;
 						}
+        } else {
+            rt_kprintf("Failed to create period_report_thread!\n");
         }
-    }*/
+    }
+    //4.create and startup sensor_read_thread（预读定时任务，周期同上报、相位错开 T/2）
+    if(sensor_read_thread == RT_NULL){
+        sensor_read_thread = rt_thread_create("sensor_read_thread", sensor_read_period_process, RT_NULL, 2048, 10, 30);
+        if (sensor_read_thread != RT_NULL)
+        {
+            rt_err_t ret = rt_thread_startup(sensor_read_thread);
+						if (ret != RT_EOK) {
+              rt_kprintf("failed to startup sensor_read_thread %d\n", ret);
+              rt_thread_delete(sensor_read_thread);
+              sensor_read_thread = RT_NULL;
+						} else {
+              rt_kprintf("success to startup sensor_read_thread\r\n");
+						}
+        } else {
+            rt_kprintf("Failed to create sensor_read_thread!\n");
+        }
+    }
 		return RT_EOK;
 
 init_fail:
