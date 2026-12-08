@@ -4,6 +4,9 @@ import java.util.Date;
 
 public class DeviceInfo {
 
+	public static final int STATUS_OFFLINE = 0;
+	public static final int STATUS_ONLINE = 1;
+
 	private String deviceId;
 
 	private String ip;

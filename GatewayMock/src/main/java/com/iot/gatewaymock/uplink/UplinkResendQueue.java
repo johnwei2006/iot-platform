@@ -15,6 +15,8 @@ import com.iot.gatewaymock.config.GatewayConfig;
  * 待确认上行队列：按 messageId 等待 SERVICE_ACK，超时按间隔与次数上限重发。
  * 语义对齐固件 transport_message_cache：心跳与 ACK 不入队，ACK 到达即删除，容量有界轮转重发。
  * 重发同一业务保持 eventId 不变、生成新 messageId，并按新 messageId 重新入队等待 ACK。
+ * 由于 ACK 可能对应重发前的旧 messageId，队列记住每条业务发送过的全部 messageId，
+ * 命中任意一个即清除该待确认业务，避免旧 ACK 晚到后继续重复上报。
  */
 public final class UplinkResendQueue {
 
@@ -48,7 +50,14 @@ public final class UplinkResendQueue {
     }
 
     public synchronized void ack(int messageId) {
-        pending.remove(messageId);
+        // 重发会换 messageId；旧 ACK 晚到时也必须按同一个业务(eventId)清掉 pending
+        var iterator = pending.values().iterator();
+        while (iterator.hasNext()) {
+            PendingUplink entry = iterator.next();
+            if (entry.wasSentAs(messageId)) {
+                iterator.remove();
+            }
+        }
     }
 
     /** 返回本轮需要重发的条目；兼容旧调用方，不改变 messageId。 */
@@ -132,6 +141,7 @@ public final class UplinkResendQueue {
         private final int eventId;
         private final int serviceType;
         private final long firstSentAtMs;
+        private final Set<Integer> sentMessageIds = new HashSet<>();
         private int messageId;
         private byte[] payload;
         private long lastSentAtMs;
@@ -144,6 +154,7 @@ public final class UplinkResendQueue {
         public PendingUplink(int messageId, int eventId, int serviceType,
                              byte[] payload, long nowMs) {
             this.messageId = messageId;
+            this.sentMessageIds.add(messageId);
             this.eventId = eventId;
             this.serviceType = serviceType;
             this.payload = payload;
@@ -161,7 +172,14 @@ public final class UplinkResendQueue {
         public int getResendCount() { return resendCount; }
         public void incrementResendCount() { resendCount++; }
 
+        boolean wasSentAs(int messageId) {
+            return sentMessageIds.contains(messageId);
+        }
+
         void rekey(int messageId, byte[] payload) {
+            // 旧 ID 用于兜住迟到的 ACK，新 ID 是当前等待确认的 ID，两者都要可命中
+            sentMessageIds.add(this.messageId);
+            sentMessageIds.add(messageId);
             this.messageId = messageId;
             this.payload = payload;
         }

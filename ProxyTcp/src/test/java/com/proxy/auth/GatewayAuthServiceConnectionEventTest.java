@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doThrow;
 
@@ -122,6 +123,29 @@ public class GatewayAuthServiceConnectionEventTest {
 		assertEquals("", event.path("connectType").asText(), "OFFLINE 事件不携带 connectType");
 		assertEquals("10.0.0.1", event.path("ip").asText());
 		assertEquals(50001, event.path("port").asInt());
+	}
+
+	@Test
+	public void channelClosedMarksDeviceOffline() throws Exception {
+		DeviceInfo online = new DeviceInfo();
+		online.setDeviceId(DEVICE);
+		online.setIp("10.0.0.1");
+		online.setPort(50001);
+		online.setStatus(DeviceInfo.STATUS_ONLINE);
+		online.setLastConnectedTime(new Date());
+
+		DeviceInfoService mockService = mock(DeviceInfoService.class);
+		when(mockService.queryDeviceInfo(DEVICE)).thenReturn(online);
+		setField("deviceInfoService", mockService);
+
+		service.recordConnection(DEVICE, "10.0.0.1", 50001);
+		service.onChannelClosed("10.0.0.1", 50001);
+
+		ArgumentCaptor<DeviceInfo> captor = ArgumentCaptor.forClass(DeviceInfo.class);
+		verify(mockService).updateDeviceStatus(captor.capture());
+		assertEquals(DeviceInfo.STATUS_OFFLINE, captor.getValue().getStatus());
+		assertEquals("10.0.0.1", captor.getValue().getIp());
+		assertEquals(50001, captor.getValue().getPort());
 	}
 
 	@Test

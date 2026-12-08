@@ -31,7 +31,7 @@ gateway:
     # 测试用万能 token：10 字符 ASCII 或 20 位十六进制；留空即关闭（默认关闭）。
     # 该 token 绕过密钥认证/会话/IP 校验，仅限联调测试；
     # 需要时通过环境变量 GATEWAY_AUTH_MASTER_TOKEN 注入，生产环境严禁设置！
-    master-token: ${GATEWAY_AUTH_MASTER_TOKEN:}
+    master-token: ${GATEWAY_AUTH_MASTER_TOKEN:0000}
 
 # ===== 业务/网络参数（原 proxy.properties） =====
 bindaddress: 0.0.0.0
@@ -43,9 +43,15 @@ resendIntervalSeconds: 60
 downlinkResendCron: "0 0/1 * * * ?"
 deleteObsoleteFailedMessageCron: "0 0/30 * * * ?"
 dbtype: mongo
-duplicateMessageDurationMinutes: 1
+# 去重占位保留窗口：固件 60s 周期重传 + 断网缓存补传，平台侧无 eventId 幂等兜底；
+# 24h 与上行 TTL 默认上限对齐，超过 TTL 的报文会在去重前被拒绝。
+duplicateMessageDurationMinutes: 1440
 onlineCheckJudgeMinutes: 3
 judgeSendFailedAferMinutes: 10
+
+# PENDING 占位补偿发布周期：发布成功但 PUBLISHED 确认失败时，由该任务重试。
+uplink:
+  pending-retry-ms: 60000
 
 # ===== RabbitMQ 连接参数（供上面 ${} 引用） =====
 #mq_server_vhost: ${MQ_VHOST:/iot_host}

@@ -43,7 +43,7 @@ public class DeviceInfoServiceH2 implements DeviceInfoService {
 				deviceStatusRespository.save(status);
 				return 1;
 			} else {
-				return deviceStatusRespository.updateDeviceInfo(vehicleStatus.getDeviceId(), vehicleStatus.getIp(),vehicleStatus.getPort(), vehicleStatus.getTransportProtocol(), vehicleStatus.getTransportProtocolVersion(), vehicleStatus.getLastConnectedTime());
+				return deviceStatusRespository.updateDeviceInfo(vehicleStatus.getDeviceId(), vehicleStatus.getIp(),vehicleStatus.getPort(), vehicleStatus.getStatus(), vehicleStatus.getTransportProtocol(), vehicleStatus.getTransportProtocolVersion(), vehicleStatus.getLastConnectedTime());
 			}
 		} finally {
 			lock.unlock();

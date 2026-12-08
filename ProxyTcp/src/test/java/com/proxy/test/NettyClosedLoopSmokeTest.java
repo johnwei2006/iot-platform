@@ -1,6 +1,7 @@
 package com.proxy.test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,6 +134,13 @@ public class NettyClosedLoopSmokeTest {
                 System.out.println("CLOSED-LOOP SMOKE PASS: device " + deviceId
                         + " received downlink (" + new String(tail) + ")");
             }
+
+            // TCP 断开后应清除 deviceId 绑定，否则 /DeviceInfos 与重发会误判在线
+            for (int i = 0; i < 20 && registry.getOnlineDeviceIds().contains(deviceId); i++) {
+                Thread.sleep(50);
+            }
+            assertFalse(registry.getOnlineDeviceIds().contains(deviceId),
+                    "TCP 断开后应清除 deviceId 绑定");
         } finally {
             ctx.close(); // 触发 @PreDestroy 优雅关闭 Netty
         }

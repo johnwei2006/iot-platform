@@ -3,7 +3,7 @@ package com.iot.gatewaymock.config;
 /** 常驻网关模拟器的全部运行参数（CLI 与默认值）。 */
 public final class GatewayConfig {
 
-    private String host = "127.0.0.1";
+    private String host = "120.26.254.139";
     private int port = 50001;
     private String deviceId = "30261203001";
     private String nodeId = "c0261203001";

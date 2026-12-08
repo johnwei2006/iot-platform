@@ -5,8 +5,12 @@ import java.util.Date;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.proxy.persistence.h2.UplinkMessageRespository;
 import com.proxy.persistence.h2.model.UplinkMessage;
@@ -16,6 +20,9 @@ import com.proxy.persistence.h2.model.UplinkMessage;
 public class UplinkMessageServiceH2 implements UplinkMessageService {
 	@Autowired
 	UplinkMessageRespository uplinkMessageStatusRespository;
+
+	@Autowired
+	PlatformTransactionManager transactionManager;
 	
 	public com.proxy.persistence.model.UplinkMessage getUplinkMessageById(String identifier, long messageId){
 		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessage(identifier, messageId);
@@ -25,6 +32,65 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	public com.proxy.persistence.model.UplinkMessage getUplinkMessageByEventId(String deviceId, long eventId){
 		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessageByEventId(deviceId, eventId);
 		return msg == null ? null : msg.toUplinkMessage();
+	}
+
+	@Override
+	public boolean tryClaimUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink) {
+		if (uplink.getDedupKey() == null) {
+			uplink.setDedupKey(com.proxy.persistence.model.UplinkMessage.buildDedupKey(
+					uplink.getDeviceId(), uplink.getEventId(), uplink.getMessageId()));
+		}
+		if (uplink.getEventId() > 0) {
+			if (getUplinkMessageByEventId(uplink.getDeviceId(), uplink.getEventId()) != null) {
+				return false;
+			}
+		} else if (getUplinkMessageById(uplink.getDeviceId(), uplink.getMessageId()) != null) {
+			return false;
+		}
+
+		UplinkMessage entity = UplinkMessage.fromUplinkMessage(uplink);
+		TransactionTemplate template = new TransactionTemplate(transactionManager);
+		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		try {
+			template.execute(status -> {
+				uplinkMessageStatusRespository.saveAndFlush(entity);
+				return null;
+			});
+			return true;
+		} catch (DataIntegrityViolationException duplicate) {
+			return false;
+		}
+	}
+
+	@Override
+	public boolean markUplinkMessagePublished(String dedupKey) {
+		TransactionTemplate template = new TransactionTemplate(transactionManager);
+		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		Integer updated = template.execute(status -> uplinkMessageStatusRespository
+				.markUplinkMessagePublished(dedupKey, com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PUBLISHED));
+		return updated != null && updated > 0;
+	}
+
+	@Override
+	public int deleteUplinkMessageByDedupKey(String dedupKey) {
+		TransactionTemplate template = new TransactionTemplate(transactionManager);
+		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		Integer deleted = template.execute(status -> uplinkMessageStatusRespository.deleteUplinkMessageByDedupKey(dedupKey));
+		return deleted == null ? 0 : deleted;
+	}
+
+	@Override
+	public List<com.proxy.persistence.model.UplinkMessage> queryPendingUplinkMessages() {
+		List<UplinkMessage> entities = uplinkMessageStatusRespository
+				.queryUplinkMessagesByPublishStatus(com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PENDING);
+		if (entities == null || entities.isEmpty()) {
+			return new ArrayList<>();
+		}
+		List<com.proxy.persistence.model.UplinkMessage> results = new ArrayList<>();
+		for (UplinkMessage entity : entities) {
+			results.add(entity.toUplinkMessage());
+		}
+		return results;
 	}
 	
 	@Transactional

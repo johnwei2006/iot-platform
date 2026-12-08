@@ -100,6 +100,30 @@ public class UplinkResendQueueTest {
         assertEquals(0, queue.size());
     }
 
+    @Test
+    public void ackOfAnySentMessageIdRemovesRekeyedPending() throws Exception {
+        ProtocolCodec codec = new ProtocolCodec();
+        for (int ackMessageId : new int[] { 900, 1_000, 1_001 }) {
+            GatewayConfig config = config();
+            config.setMaxResendCount(3);
+            UplinkResendQueue queue = new UplinkResendQueue(config);
+            byte[] payload = GatewayFrameCodec.buildPayload("30261203001", 0x18,
+                    codec.encode(0x18, codec.sample(0x18)), 700, 900, new byte[4]);
+            queue.track(900, 700, 0x18, payload, 1_000L);
+            AtomicInteger ids = new AtomicInteger(1_000);
+
+            queue.due(1_000L + 60_000L, ids::getAndIncrement);
+            queue.due(1_000L + 120_000L, ids::getAndIncrement);
+            assertEquals(1, queue.size());
+
+            queue.ack(ackMessageId);
+
+            assertEquals(0, queue.size(), "ACK of any sent messageId must clear the pending uplink");
+            assertTrue(queue.due(1_000L + 180_000L, ids::getAndIncrement).isEmpty(),
+                    "cleared uplink must not be reported again");
+        }
+    }
+
     private static GatewayConfig config() {
         GatewayConfig config = new GatewayConfig();
         config.setMaxResendCount(1);

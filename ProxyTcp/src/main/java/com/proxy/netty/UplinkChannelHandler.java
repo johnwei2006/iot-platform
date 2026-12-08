@@ -53,6 +53,8 @@ public class UplinkChannelHandler extends ChannelInboundHandlerAdapter {
     @Override
     public void channelInactive(ChannelHandlerContext ctx) {
         String key = addressKey(ctx);
+        // 先按 Channel 身份解绑 deviceId，避免断线后 deviceChannels 残留导致误判在线
+        channelRegistry.unregisterDeviceByChannel(ctx.channel());
         channelRegistry.unregisterAddress(key);
         // 连接断开：清除该网关认证会话并作废 token（重连后必须重新认证）
         InetSocketAddress remote = (InetSocketAddress) ctx.channel().remoteAddress();

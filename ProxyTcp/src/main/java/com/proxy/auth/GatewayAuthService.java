@@ -280,6 +280,17 @@ public class GatewayAuthService {
 		if (session != null && session.ip.equals(ip) && session.port == port) {
 			sessions.remove(deviceId);
 		}
+		// 本地 DeviceInfo 落离线：/DeviceInfos 与重发判断不再把断线设备当作在线
+		try {
+			DeviceInfo deviceInfo = deviceInfoService.queryDeviceInfo(deviceId);
+			if (deviceInfo != null) {
+				deviceInfo.setStatus(DeviceInfo.STATUS_OFFLINE);
+				deviceInfoService.updateDeviceStatus(deviceInfo);
+				logger.info("Gateway device status marked OFFLINE: deviceId={}, ip={}, port={}", deviceId, ip, port);
+			}
+		} catch (Exception e) {
+			logger.error("Failed to mark gateway device OFFLINE: deviceId={}, error={}", deviceId, e.getMessage(), e);
+		}
 		// 断开即记下线：已知网关的 TCP 断开转发平台（未发过任何上行的裸连接无 deviceId，不记录）
 		publishConnectionEvent(deviceId, ip, port, EVENT_OFFLINE, null);
 		try {

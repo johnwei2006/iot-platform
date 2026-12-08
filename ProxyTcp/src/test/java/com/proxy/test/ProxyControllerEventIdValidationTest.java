@@ -3,8 +3,12 @@ package com.proxy.test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.Arrays;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +17,9 @@ import com.proxy.app.ProxyController;
 import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.ServiceRequest;
 import com.proxy.model.ServiceResponse;
+import com.proxy.netty.ChannelRegistry;
+import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.model.DeviceInfo;
 import com.proxy.transport.TransportDownlinkProcessor;
 
 /**
@@ -49,5 +56,37 @@ public class ProxyControllerEventIdValidationTest {
             assertNotNull(response.getMessage(), "应包含错误信息");
         }
         assertFalse(called[0], "eventId<=0 不应调用 transportDownlinkProcessor");
+    }
+
+    @Test
+    public void deviceInfosReflectLiveChannelRegistry() throws Exception {
+        DeviceInfo online = new DeviceInfo();
+        online.setDeviceId("ONLINE-DEVICE");
+        online.setStatus(DeviceInfo.STATUS_OFFLINE);
+        DeviceInfo offline = new DeviceInfo();
+        offline.setDeviceId("OFFLINE-DEVICE");
+        offline.setStatus(DeviceInfo.STATUS_ONLINE);
+
+        DeviceInfoService deviceInfoService = mock(DeviceInfoService.class);
+        when(deviceInfoService.getAllDeviceInfo()).thenReturn(Arrays.asList(online, offline));
+        ChannelRegistry channelRegistry = mock(ChannelRegistry.class);
+        when(channelRegistry.isDeviceOnline("ONLINE-DEVICE")).thenReturn(true);
+        when(channelRegistry.isDeviceOnline("OFFLINE-DEVICE")).thenReturn(false);
+
+        ProxyController controller = new ProxyController();
+        setField(controller, "deviceInfoService", deviceInfoService);
+        setField(controller, "channelRegistry", channelRegistry);
+
+        List<DeviceInfo> result = controller.queryAllDeviceInfo();
+
+        assertEquals(2, result.size());
+        assertEquals(DeviceInfo.STATUS_ONLINE, result.get(0).getStatus());
+        assertEquals(DeviceInfo.STATUS_OFFLINE, result.get(1).getStatus());
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 }

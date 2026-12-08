@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
@@ -30,6 +33,7 @@ import com.proxy.app.Constants;
 import com.proxy.auth.GatewayAuthService;
 import com.proxy.codec.MessageCodeHandler;
 import com.proxy.model.CommonTransportMessage;
+import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.Message;
 import com.proxy.model.MessageHeader;
 import com.proxy.model.UplinkTransportMessage;
@@ -37,6 +41,7 @@ import com.proxy.netty.ChannelRegistry;
 import com.proxy.persistence.DeviceInfoService;
 import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.UplinkMessageService;
+import com.proxy.persistence.model.DeviceInfo;
 import com.proxy.persistence.model.UplinkMessage;
 import com.proxy.transport.TransportDownlinkProcessor;
 import com.proxy.transport.TransportUplinkProcessor;
@@ -45,8 +50,8 @@ import com.proxy.utils.MD5Util;
 import com.proxy.utils.TimeToLiveHandler;
 
 /**
- * 上行幂等单元测试：不依赖真实 MQ/DB，解码、认证、下行 ACK 与 MQ 全部 mock。
- * 通过 RabbitTemplate 的调用次数验证“转发一次”的业务语义。
+ * 上行幂等与一致性单元测试：不依赖真实 MQ/DB，解码、认证、下行 ACK 与 MQ 全部 mock。
+ * 验证 PENDING -> PUBLISHED 状态机、原子去重、失败释放、PENDING 补偿和安全时序。
  */
 public class TransportUplinkProcessorDedupTest {
 
@@ -57,14 +62,27 @@ public class TransportUplinkProcessorDedupTest {
     private TransportUplinkProcessor processor;
     private UplinkMessageService uplinkMessageService;
     private RabbitTemplate rabbitTemplate;
+    private GatewayAuthService gatewayAuthService;
+    private ChannelRegistry channelRegistry;
+    private DeviceInfoService deviceInfoService;
+    private DownlinkMessageService downlinkMessageService;
+    private TransportDownlinkProcessor transportDownlinkProcessor;
+    private TimeToLiveHandler timeToLiveHandler;
     private UplinkTransportMessage decoded;
     private byte[] rawPayload;
+    private Set<String> claimedKeys;
 
     @BeforeEach
     public void setUp() throws Exception {
         processor = new TransportUplinkProcessor();
         uplinkMessageService = mock(UplinkMessageService.class);
         rabbitTemplate = mock(RabbitTemplate.class);
+        gatewayAuthService = mock(GatewayAuthService.class);
+        channelRegistry = mock(ChannelRegistry.class);
+        deviceInfoService = mock(DeviceInfoService.class);
+        downlinkMessageService = mock(DownlinkMessageService.class);
+        transportDownlinkProcessor = mock(TransportDownlinkProcessor.class);
+        timeToLiveHandler = mock(TimeToLiveHandler.class);
 
         Environment environment = mock(Environment.class);
         when(environment.getProperty(Constants.SERVICEPROXY)).thenReturn("mock-proxy");
@@ -80,42 +98,36 @@ public class TransportUplinkProcessorDedupTest {
         when(messageCodeHandler.decodeUplinkRawMessage(any(MessageHeader.class), any(byte[].class)))
                 .thenAnswer(invocation -> decoded);
 
-        GatewayAuthService gatewayAuthService = mock(GatewayAuthService.class);
         when(gatewayAuthService.validateToken(any(), any(), any(), anyInt())).thenReturn(true);
-
-        TimeToLiveHandler timeToLiveHandler = mock(TimeToLiveHandler.class);
         when(timeToLiveHandler.hasExpired(any(CommonTransportMessage.class))).thenReturn(false);
 
-        // 模拟存储：eventId>0 按 eventId 去重，否则按 messageId 去重，与被测代码的查询语义一致
-        Set<String> seenEventIds = new HashSet<>();
-        Set<String> seenMessageIds = new HashSet<>();
-        when(uplinkMessageService.getUplinkMessageByEventId(anyString(), anyLong()))
+        claimedKeys = new HashSet<>();
+        when(uplinkMessageService.tryClaimUplinkMessage(any(UplinkMessage.class)))
                 .thenAnswer(invocation -> {
-                    String key = invocation.getArgument(0, String.class) + ":" + invocation.getArgument(1, Long.class);
-                    return seenEventIds.contains(key) ? new UplinkMessage() : null;
+                    UplinkMessage saved = invocation.getArgument(0, UplinkMessage.class);
+                    if (saved.getDedupKey() == null) {
+                        saved.setDedupKey(UplinkMessage.buildDedupKey(
+                                saved.getDeviceId(), saved.getEventId(), saved.getMessageId()));
+                    }
+                    return claimedKeys.add(saved.getDedupKey());
                 });
-        when(uplinkMessageService.getUplinkMessageById(anyString(), anyLong()))
-                .thenAnswer(invocation -> {
-                    String key = invocation.getArgument(0, String.class) + ":" + invocation.getArgument(1, Long.class);
-                    return seenMessageIds.contains(key) ? new UplinkMessage() : null;
-                });
+        when(uplinkMessageService.markUplinkMessagePublished(anyString())).thenReturn(true);
         doAnswer(invocation -> {
-            UplinkMessage saved = invocation.getArgument(0, UplinkMessage.class);
-            seenEventIds.add(saved.getDeviceId() + ":" + saved.getEventId());
-            seenMessageIds.add(saved.getDeviceId() + ":" + saved.getMessageId());
+            claimedKeys.remove(invocation.getArgument(0, String.class));
             return 1;
-        }).when(uplinkMessageService).saveUplinkMessage(any(UplinkMessage.class));
+        }).when(uplinkMessageService).deleteUplinkMessageByDedupKey(anyString());
+        when(uplinkMessageService.queryPendingUplinkMessages()).thenReturn(Collections.emptyList());
 
         setField(processor, "environment", environment);
-        setField(processor, "transportDownlinkProcessor", mock(TransportDownlinkProcessor.class));
+        setField(processor, "transportDownlinkProcessor", transportDownlinkProcessor);
         setField(processor, "messageCodeHandler", messageCodeHandler);
         setField(processor, "timeToLiveHandler", timeToLiveHandler);
-        setField(processor, "deviceInfoService", mock(DeviceInfoService.class));
+        setField(processor, "deviceInfoService", deviceInfoService);
         setField(processor, "gatewayAuthService", gatewayAuthService);
-        setField(processor, "downlinkMessageService", mock(DownlinkMessageService.class));
+        setField(processor, "downlinkMessageService", downlinkMessageService);
         setField(processor, "uplinkMessageService", uplinkMessageService);
         setField(processor, "rabbitTemplate", rabbitTemplate);
-        setField(processor, "channelRegistry", mock(ChannelRegistry.class));
+        setField(processor, "channelRegistry", channelRegistry);
 
         rawPayload = buildValidPayload();
     }
@@ -126,14 +138,16 @@ public class TransportUplinkProcessorDedupTest {
         processUplink(1002, 5001);
 
         verifyForwardedTimes(1);
-        verify(uplinkMessageService, times(1)).saveUplinkMessage(any(UplinkMessage.class));
-        verify(uplinkMessageService, times(2)).getUplinkMessageByEventId(DEVICE_ID, 5001L);
-        verify(uplinkMessageService, never()).getUplinkMessageById(anyString(), anyLong());
+        verify(uplinkMessageService, times(2)).tryClaimUplinkMessage(any(UplinkMessage.class));
+        verify(uplinkMessageService, times(1)).markUplinkMessagePublished(DEVICE_ID + "|E:5001");
 
         ArgumentCaptor<UplinkMessage> captor = ArgumentCaptor.forClass(UplinkMessage.class);
-        verify(uplinkMessageService).saveUplinkMessage(captor.capture());
-        assertEquals(5001L, captor.getValue().getEventId(), "持久化的记录应保存 eventId");
-        assertEquals(1001L, captor.getValue().getMessageId(), "持久化的记录仍应保存 messageId");
+        verify(uplinkMessageService, times(2)).tryClaimUplinkMessage(captor.capture());
+        UplinkMessage firstClaim = captor.getAllValues().get(0);
+        assertEquals(5001L, firstClaim.getEventId());
+        assertEquals(1001L, firstClaim.getMessageId());
+        assertEquals(DEVICE_ID + "|E:5001", firstClaim.getDedupKey());
+        assertEquals(UplinkMessage.PUBLISH_STATUS_PENDING, firstClaim.getPublishStatus());
     }
 
     @Test
@@ -142,8 +156,8 @@ public class TransportUplinkProcessorDedupTest {
         processUplink(1001, 5002);
 
         verifyForwardedTimes(2);
-        verify(uplinkMessageService, times(2)).saveUplinkMessage(any(UplinkMessage.class));
-        verify(uplinkMessageService, never()).getUplinkMessageById(anyString(), anyLong());
+        verify(uplinkMessageService, times(2)).tryClaimUplinkMessage(any(UplinkMessage.class));
+        verify(uplinkMessageService, times(2)).markUplinkMessagePublished(anyString());
     }
 
     @Test
@@ -152,9 +166,105 @@ public class TransportUplinkProcessorDedupTest {
         processUplink(1001, 0);
 
         verifyForwardedTimes(1);
-        verify(uplinkMessageService, times(1)).saveUplinkMessage(any(UplinkMessage.class));
-        verify(uplinkMessageService, times(2)).getUplinkMessageById(DEVICE_ID, 1001L);
-        verify(uplinkMessageService, never()).getUplinkMessageByEventId(anyString(), anyLong());
+        verify(uplinkMessageService, times(1)).markUplinkMessagePublished(DEVICE_ID + "|M:1001");
+    }
+
+    @Test
+    public void mqPublishFailureReleasesClaimAndAllowsReprocess() {
+        doThrow(new RuntimeException("mq down")).when(rabbitTemplate).convertAndSend(
+                eq(UPLINK_EXCHANGE), eq(UPLINK_ROUTING_KEY), any(byte[].class), any(MessagePostProcessor.class));
+
+        processUplink(1001, 5001);
+
+        verifyForwardedTimes(1);
+        verify(uplinkMessageService).deleteUplinkMessageByDedupKey(DEVICE_ID + "|E:5001");
+        verify(uplinkMessageService, never()).markUplinkMessagePublished(anyString());
+
+        doNothing().when(rabbitTemplate).convertAndSend(
+                eq(UPLINK_EXCHANGE), eq(UPLINK_ROUTING_KEY), any(byte[].class), any(MessagePostProcessor.class));
+        processUplink(1001, 5001);
+
+        verifyForwardedTimes(2);
+        verify(uplinkMessageService, times(2)).tryClaimUplinkMessage(any(UplinkMessage.class));
+        verify(uplinkMessageService, times(1)).markUplinkMessagePublished(DEVICE_ID + "|E:5001");
+    }
+
+    @Test
+    public void publishedConfirmationFailureKeepsClaimForRetry() {
+        when(uplinkMessageService.markUplinkMessagePublished(anyString())).thenReturn(false);
+
+        processUplink(1001, 5001);
+
+        verifyForwardedTimes(1);
+        verify(uplinkMessageService, never()).deleteUplinkMessageByDedupKey(anyString());
+    }
+
+    @Test
+    public void pendingClaimIsCompensated() {
+        UplinkMessage pending = new UplinkMessage();
+        pending.setDeviceId(DEVICE_ID);
+        pending.setEventId(5001);
+        pending.setDedupKey(DEVICE_ID + "|E:5001");
+        pending.setPublishStatus(UplinkMessage.PUBLISH_STATUS_PENDING);
+        pending.setServiceRequestJson("{\"deviceId\":\"30261203001\",\"eventId\":5001}");
+        when(uplinkMessageService.queryPendingUplinkMessages()).thenReturn(Collections.singletonList(pending));
+
+        processor.retryPendingUplinkMessages();
+
+        verifyForwardedTimes(1);
+        verify(uplinkMessageService).markUplinkMessagePublished(DEVICE_ID + "|E:5001");
+    }
+
+    @Test
+    public void invalidTokenRejectedBeforeStateChangesAndNakSent() {
+        when(gatewayAuthService.validateToken(any(), any(), any(), anyInt())).thenReturn(false);
+        when(gatewayAuthService.hasActiveSession(anyString())).thenReturn(true);
+
+        processUplink(1001, 5001);
+
+        verify(gatewayAuthService, never()).recordConnection(anyString(), anyString(), anyInt());
+        verify(channelRegistry, never()).bindDevice(anyString(), anyString(), anyInt());
+        verify(deviceInfoService, never()).updateDeviceStatus(any(DeviceInfo.class));
+        verify(uplinkMessageService, never()).tryClaimUplinkMessage(any(UplinkMessage.class));
+        verify(rabbitTemplate, never()).convertAndSend(
+                eq(UPLINK_EXCHANGE), eq(UPLINK_ROUTING_KEY), any(byte[].class), any(MessagePostProcessor.class));
+        verify(transportDownlinkProcessor, times(1)).process(any(DownlinkTransportMessage.class));
+    }
+
+    @Test
+    public void invalidAckTokenDoesNotSendNak() {
+        decoded.setServiceType(Constants.SERVICETYPE_ACK);
+        when(gatewayAuthService.validateToken(any(), any(), any(), anyInt())).thenReturn(false);
+
+        processUplink(1001, 5001);
+
+        verify(transportDownlinkProcessor, never()).process(any(DownlinkTransportMessage.class));
+        verify(downlinkMessageService, never()).deleteDownlinkMessageByMessageId(anyString(), anyLong());
+        verify(uplinkMessageService, never()).tryClaimUplinkMessage(any(UplinkMessage.class));
+    }
+
+    @Test
+    public void expiredTtlIsDroppedBeforeClaimAndPublish() {
+        when(timeToLiveHandler.hasExpired(any(CommonTransportMessage.class))).thenReturn(true);
+
+        processUplink(1001, 5001);
+
+        verify(uplinkMessageService, never()).tryClaimUplinkMessage(any(UplinkMessage.class));
+        verify(rabbitTemplate, never()).convertAndSend(
+                eq(UPLINK_EXCHANGE), eq(UPLINK_ROUTING_KEY), any(byte[].class), any(MessagePostProcessor.class));
+        verify(transportDownlinkProcessor, times(1)).process(any(DownlinkTransportMessage.class));
+    }
+
+    @Test
+    public void ackDeleteFailureIsContained() {
+        decoded.setServiceType(Constants.SERVICETYPE_ACK);
+        when(downlinkMessageService.deleteDownlinkMessageByMessageId(anyString(), anyLong()))
+                .thenThrow(new RuntimeException("db down"));
+
+        processUplink(1001, 5001);
+
+        verify(downlinkMessageService).deleteDownlinkMessageByMessageId(DEVICE_ID, 1001L);
+        verify(uplinkMessageService, never()).tryClaimUplinkMessage(any(UplinkMessage.class));
     }
 
     private void processUplink(int messageId, int eventId) {
@@ -167,8 +277,8 @@ public class TransportUplinkProcessorDedupTest {
         processor.process(raw);
     }
 
-    private void verifyForwardedTimes(int times) {
-        verify(rabbitTemplate, times(times)).convertAndSend(
+    private void verifyForwardedTimes(int expected) {
+        verify(rabbitTemplate, times(expected)).convertAndSend(
                 eq(UPLINK_EXCHANGE), eq(UPLINK_ROUTING_KEY), any(byte[].class), any(MessagePostProcessor.class));
     }
 

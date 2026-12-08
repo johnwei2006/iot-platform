@@ -24,8 +24,8 @@ public interface DeviceInfoRespository extends CrudRepository<DeviceInfo,Long>{
 	
 	@Transactional
 	@Modifying
-	@Query(value = "update DeviceInfo v set v.ip=:ip,v.port=:port,v.transportProtocol=:transportProtocol,v.transportProtocolVersion=:transportProtocolVersion,v.lastConnectedTime=:lastConnectedTime where v.deviceId = :deviceId")
-	int updateDeviceInfo(@Param("deviceId") String deviceId, @Param("ip") String ip, @Param("port") int port, @Param("transportProtocol") short transportProtocol, @Param("transportProtocolVersion") short transportProtocolVersion, @Param("lastConnectedTime") Date lastConnectedTime);
+	@Query(value = "update DeviceInfo v set v.ip=:ip,v.port=:port,v.status=:status,v.transportProtocol=:transportProtocol,v.transportProtocolVersion=:transportProtocolVersion,v.lastConnectedTime=:lastConnectedTime where v.deviceId = :deviceId")
+	int updateDeviceInfo(@Param("deviceId") String deviceId, @Param("ip") String ip, @Param("port") int port, @Param("status") int status, @Param("transportProtocol") short transportProtocol, @Param("transportProtocolVersion") short transportProtocolVersion, @Param("lastConnectedTime") Date lastConnectedTime);
 	
 	@Query(value = "select distinct v from DeviceInfo v where v.lastConnectedTime > :lastConnectedTime")
 	public List<DeviceInfo> queryDeviceInfoNotLaterThan(@Param("lastConnectedTime") Date lastConnectedTime);

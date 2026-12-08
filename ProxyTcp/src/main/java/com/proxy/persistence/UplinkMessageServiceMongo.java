@@ -26,6 +26,45 @@ public class UplinkMessageServiceMongo implements UplinkMessageService {
 		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessageByEventId(deviceId, eventId);
 		return msg == null ? null : msg.toUplinkMessage();
 	}
+
+	@Override
+	public boolean tryClaimUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink) {
+		if (uplink.getDedupKey() == null) {
+			uplink.setDedupKey(com.proxy.persistence.model.UplinkMessage.buildDedupKey(
+					uplink.getDeviceId(), uplink.getEventId(), uplink.getMessageId()));
+		}
+		if (uplink.getEventId() > 0) {
+			if (getUplinkMessageByEventId(uplink.getDeviceId(), uplink.getEventId()) != null) {
+				return false;
+			}
+		} else if (getUplinkMessageById(uplink.getDeviceId(), uplink.getMessageId()) != null) {
+			return false;
+		}
+		return uplinkMessageStatusRespository.tryClaimUplinkMessage(uplink);
+	}
+
+	@Override
+	public boolean markUplinkMessagePublished(String dedupKey) {
+		return uplinkMessageStatusRespository.markUplinkMessagePublished(dedupKey);
+	}
+
+	@Override
+	public int deleteUplinkMessageByDedupKey(String dedupKey) {
+		return uplinkMessageStatusRespository.deleteUplinkMessageByDedupKey(dedupKey);
+	}
+
+	@Override
+	public List<com.proxy.persistence.model.UplinkMessage> queryPendingUplinkMessages() {
+		List<UplinkMessage> entities = uplinkMessageStatusRespository.queryPendingUplinkMessages();
+		if (entities == null || entities.isEmpty()) {
+			return new ArrayList<>();
+		}
+		List<com.proxy.persistence.model.UplinkMessage> results = new ArrayList<>();
+		for (UplinkMessage entity : entities) {
+			results.add(entity.toUplinkMessage());
+		}
+		return results;
+	}
 	
 	@Transactional
 	public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink){

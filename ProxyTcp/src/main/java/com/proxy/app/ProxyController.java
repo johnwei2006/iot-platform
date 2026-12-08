@@ -152,13 +152,26 @@ public class ProxyController {
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
 	public List<DeviceInfo> queryAllDeviceInfo() {
-		return deviceInfoService.getAllDeviceInfo();
+		List<DeviceInfo> devices = deviceInfoService.getAllDeviceInfo();
+		if (devices != null) {
+			// DeviceInfo 表只是最近一次上行快照；真实在线状态以当前 TCP Channel 为准
+			for (DeviceInfo info : devices) {
+				info.setStatus(channelRegistry.isDeviceOnline(info.getDeviceId())
+						? DeviceInfo.STATUS_ONLINE : DeviceInfo.STATUS_OFFLINE);
+			}
+		}
+		return devices;
 	}
 
 	@RequestMapping("/DeviceInfos/{deviceId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public DeviceInfo queryVehicleInfo(@PathVariable String vehicleIdentifier) {
-		return deviceInfoService.queryDeviceInfo(vehicleIdentifier);
+	public DeviceInfo queryVehicleInfo(@PathVariable("deviceId") String deviceId) {
+		DeviceInfo info = deviceInfoService.queryDeviceInfo(deviceId);
+		if (info != null) {
+			info.setStatus(channelRegistry.isDeviceOnline(deviceId)
+					? DeviceInfo.STATUS_ONLINE : DeviceInfo.STATUS_OFFLINE);
+		}
+		return info;
 	}
 }

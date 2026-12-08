@@ -45,6 +45,20 @@ public class ChannelRegistry {
         deviceChannels.remove(deviceId);
     }
 
+    /** 仅当该 deviceId 仍绑定在这次关闭的 Channel 上时才移除，避免误删重连后的新绑定。 */
+    public void unregisterDeviceByChannel(Channel channel) {
+        if (channel == null) {
+            return;
+        }
+        deviceChannels.entrySet().removeIf(entry -> entry.getValue() == channel);
+    }
+
+    /** 当前是否真的有活跃 TCP Channel：比持久化 DeviceInfo.status 更实时。 */
+    public boolean isDeviceOnline(String deviceId) {
+        Channel channel = deviceChannels.get(deviceId);
+        return channel != null && channel.isActive();
+    }
+
     /**
      * 当前在线的设备 deviceId 集合（即已绑定 Channel 的设备），供重发调度判断设备是否在线。
      */
