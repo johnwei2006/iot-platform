@@ -623,9 +623,10 @@ static rt_err_t rt_serial_open(struct rt_device *dev, rt_uint16_t oflag)
 
             rx_fifo = (struct rt_serial_rx_fifo*) rt_malloc (sizeof(struct rt_serial_rx_fifo) +
                 serial->config.bufsz);
-            RT_ASSERT(rx_fifo != RT_NULL);
+            if (rx_fifo == RT_NULL) return -RT_ENOMEM;
             rx_fifo->buffer = (rt_uint8_t*) (rx_fifo + 1);
-            rt_memset(rx_fifo->buffer, 0, serial->config.bufsz);
+            /* FIFO 内容由 put/get index 管理，无需清零；清零大缓冲在堆紧张时会
+             * 触发 rt_memset 返回地址异常，故此处不初始化 buffer 内容。 */
             rx_fifo->put_index = 0;
             rx_fifo->get_index = 0;
             rx_fifo->is_full = RT_FALSE;
@@ -651,9 +652,9 @@ static rt_err_t rt_serial_open(struct rt_device *dev, rt_uint16_t oflag)
 
                 rx_fifo = (struct rt_serial_rx_fifo*) rt_malloc (sizeof(struct rt_serial_rx_fifo) +
                     serial->config.bufsz);
-                RT_ASSERT(rx_fifo != RT_NULL);
+                if (rx_fifo == RT_NULL) return -RT_ENOMEM;
                 rx_fifo->buffer = (rt_uint8_t*) (rx_fifo + 1);
-                rt_memset(rx_fifo->buffer, 0, serial->config.bufsz);
+                /* 同上：FIFO 内容无需清零。 */
                 rx_fifo->put_index = 0;
                 rx_fifo->get_index = 0;
                 rx_fifo->is_full = RT_FALSE;

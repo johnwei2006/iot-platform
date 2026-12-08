@@ -29,7 +29,9 @@ extern rt_mutex_t to_console_mutex;
  * @brief  Maximum number of messages in console message queue
  *         (each message is console_data_t type)
  */
-#define MQ_CONSOLE_MSG_SIZE 10
+/* 串口命令为低速交互，队列过深会占用大量 RT-Thread 堆（每条约 1KB），
+ * 进而导致 AT client 初始化因 -RT_ENOMEM 失败；3 条足以覆盖正常收发。 */
+#define MQ_CONSOLE_MSG_SIZE 3
 
 /**
  * @brief  Maximum length of single console message (reserved for future use)

@@ -4,8 +4,8 @@
 #include "at.h"
 #include "lte_def.h"
 #define AT_CLIENT_NAME                    "uart6"
-#define AT_BUFFER_SIZE                    4096
-#define DEFAULT_AT_RESPONE_BUFFER_SIZE    4096
+#define AT_BUFFER_SIZE                    2048
+#define DEFAULT_AT_RESPONE_BUFFER_SIZE    2048
 #define DEFAULT_AT_RESPONE_LINE_NUMBER    6
 #define DEFAULT_AT_RESPONE_TIMEOUT        300
 

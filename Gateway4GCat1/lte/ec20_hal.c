@@ -33,14 +33,19 @@ static void EC20_HalInit(void)
   result = at_client_init(AT_CLIENT_NAME,AT_BUFFER_SIZE);
   if(result != 0)
   {
-    LOG_EC20("AT client init error,error code %d",result);
+    rt_uint32_t total = 0, used = 0, max_used = 0;
+    rt_memory_info(&total, &used, &max_used);
+    LOG_EC20("AT client init error,error code %d, heap total=%u used=%u max=%u", result, total, used, max_used);
+    atResp = RT_NULL;
     return ;
   }
   at_delete_resp(atResp);
   atResp = at_create_resp(DEFAULT_AT_RESPONE_BUFFER_SIZE, DEFAULT_AT_RESPONE_LINE_NUMBER, DEFAULT_AT_RESPONE_TIMEOUT);
   if(atResp == RT_NULL)
   {
-    LOG_EC20("AT client creat resp error ");
+    rt_uint32_t total = 0, used = 0, max_used = 0;
+    rt_memory_info(&total, &used, &max_used);
+    LOG_EC20("AT client creat resp error, heap total=%u used=%u max=%u", total, used, max_used);
     return ;
   }
   LOG_EC20("EC20 init done!");
@@ -132,6 +137,11 @@ void EC20_Reboot(void)
 at_response_t EC20_Boot(void)
 {
   EC20_HalInit();
+  if (atResp == RT_NULL)
+  {
+    LOG_EC20("EC20 boot aborted: AT response is NULL.");
+    return RT_NULL;
+  }
   EC20_Reboot();
   return atResp;
 }

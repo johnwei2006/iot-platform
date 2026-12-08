@@ -19,6 +19,15 @@ static rt_thread_t console_manager_thread = RT_NULL;
  */
 void console_manager_init()
 {
+    /* console_manager 运行在组件阶段，console_init 运行在 APP 阶段；
+     * 这里先创建队列，避免管理线程启动时 from_console_mq 仍为 RT_NULL。 */
+    console_message_queue_init();
+    if (from_console_mq == RT_NULL || to_console_mq == RT_NULL)
+    {
+        rt_kprintf("console manager init failed: message queue is NULL!\n");
+        return;
+    }
+
     // Create console manager thread: name, entry, param, stack(4096), priority(10), tick(10)
     console_manager_thread = rt_thread_create("console_manager_thread", 
                                               console_manager_thread_entry, 
@@ -39,15 +48,6 @@ void console_manager_init()
 };
 
 
-static void safe_free(void **ptr)
-{
-    if (ptr != NULL && *ptr != RT_NULL)
-    {
-        rt_free(*ptr);
-        *ptr = RT_NULL;
-    }
-}
-
 /**
  * @brief  Console manager thread entry function
  * @note   Core logic: receive console data from MQ -> decode command -> execute R/W config -> encode response
@@ -64,36 +64,18 @@ static void console_manager_thread_entry(void *parameter)
         rt_err_t mq_result = get_from_console_message(&console_data);
         if(mq_result == RT_EOK)
         {
-            console_command_t   *console_command = RT_NULL;
-            char                *cmd_key = RT_NULL;
-            char                *cmd_value = RT_NULL;
-            char                *config_value = RT_NULL;
+            /* 单线程串行处理命令，使用静态缓冲复用，避免堆碎片导致命令失效 */
+            static console_command_t console_command_storage;
+            static char cmd_key[COMMAND_KEY_MAX_LENGTH];
+            static char cmd_value[COMMAND_VALUE_MAX_LENGTH];
+            static char config_value[COMMAND_VALUE_MAX_LENGTH];
+            console_command_t *console_command = &console_command_storage;
 
-            console_command = rt_malloc(sizeof(console_command_t));
-            if (console_command == RT_NULL)
-            {
-                rt_kprintf("console_command malloc failed!\n");
-                goto clean_exit;
-            }
-
-            cmd_key = rt_calloc(COMMAND_KEY_MAX_LENGTH, 1);
-            if (cmd_key == RT_NULL)
-            {
-                rt_kprintf("console_command key calloc failed!\n");
-                goto free_command; 
-            }
-
-
-            cmd_value = rt_calloc(COMMAND_VALUE_MAX_LENGTH, 1);
-            if (cmd_value == RT_NULL)
-            {
-                rt_kprintf("console_command value calloc failed!\n");
-                goto free_key; 
-            }
-
-
-            console_command->key    = cmd_key;
-            console_command->value  = cmd_value;
+            rt_memset(&console_command_storage, 0, sizeof(console_command_storage));
+            rt_memset(cmd_key, 0, sizeof(cmd_key));
+            rt_memset(cmd_value, 0, sizeof(cmd_value));
+            console_command->key   = cmd_key;
+            console_command->value = cmd_value;
 
             // Step 3: Check HELP command, print usage guide
             if(strncasecmp((char*)console_data.buffer, "HELP", rt_strlen("HELP")) == 0)
@@ -124,13 +106,7 @@ static void console_manager_thread_entry(void *parameter)
                     rt_kprintf("Read command: %s\r\n", console_command->key);
 
 
-                    config_value = rt_calloc(COMMAND_VALUE_MAX_LENGTH, sizeof(char));
-                    if (config_value == RT_NULL)
-                    {
-                        rt_kprintf("config_value calloc failed!\n");
-                        goto clean_free;
-                    }
-
+                    rt_memset(config_value, 0, sizeof(config_value));
 
                     uint32_t value_length = COMMAND_VALUE_MAX_LENGTH;
                     rt_bool_t read_result = config_manager_read_config(console_command->key, 
@@ -152,7 +128,6 @@ static void console_manager_thread_entry(void *parameter)
                         rt_kprintf("Config value not found! key: %s\r\n", console_command->key);
                         rt_memset(&console_data, 0, sizeof(console_data));
                     }
-                    safe_free((void**)&config_value); 
                     break;
                 }
 
@@ -226,17 +201,7 @@ static void console_manager_thread_entry(void *parameter)
             }
 
         clean_free:
-            safe_free((void**)&cmd_value);
-            safe_free((void**)&cmd_key);
-            safe_free((void**)&console_command);
-            safe_free((void**)&config_value);
         clean_exit:
-            rt_memset(&console_data, 0, sizeof(console_data));
-            continue;
-        free_key:
-            safe_free((void**)&cmd_key);
-        free_command:
-            safe_free((void**)&console_command);
             rt_memset(&console_data, 0, sizeof(console_data));
             continue;
         }

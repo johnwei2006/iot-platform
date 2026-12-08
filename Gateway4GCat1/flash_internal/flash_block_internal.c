@@ -526,11 +526,17 @@ int flash_block_manager_init(void)
         loaded = true;
     }
 
-    /* 2) 加载失败 → 自动从旧 FRAM 布局导入存量配置并压缩落盘 */
-    if (!loaded && cfg_import_from_fram() == FLASH_OK) {
-        if (cfg_compact() == FLASH_OK) {
-            psk_backup_save_from_image();   /* AUTH_SECRET 备份到 RTC 兜底 */
-            loaded = true;
+    /* 2) 加载失败 → 自动从旧 FRAM 布局导入存量配置并压缩落盘
+     *    FRAM 后端可能与本文件同为 INIT_COMPONENT_EXPORT，链接顺序不保证；
+     *    导入前显式初始化（FRAM_Init 幂等），避免 spiFram 为空时调用 SPI。 */
+    if (!loaded) {
+        if (flash_init() != 0) {
+            rt_kprintf("FRAM init failed, skip legacy config import\r\n");
+        } else if (cfg_import_from_fram() == FLASH_OK) {
+            if (cfg_compact() == FLASH_OK) {
+                psk_backup_save_from_image();   /* AUTH_SECRET 备份到 RTC 兜底 */
+                loaded = true;
+            }
         }
     }
 

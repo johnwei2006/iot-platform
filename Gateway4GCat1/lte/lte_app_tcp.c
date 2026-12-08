@@ -59,9 +59,13 @@ static struct at_urc urc_table[] = {
     //{"+QIURC: \"dnsgip\"",         "\r\n",        urc_dnsgip_handler},		
 };
 
-static void module_reboot(void)
+static int module_reboot(void)
 {
-  ltePort.LTE_Boot();
+  if (ltePort.LTE_Boot() == RT_NULL)
+  {
+    LOG_EC20("lte module boot failed, skip command init.\r\n");
+    return -1;
+  }
   ltePort.netCommands.LTE_SetCommandsFirst(atResp);
   ltePort.udp_connect_commands.LTE_SetCommandsFirst(atResp);
   ltePort.udp_send_data_commands.LTE_SetCommandsFirst(atResp);
@@ -69,6 +73,7 @@ static void module_reboot(void)
   ltePort.httpCommands.LTE_SetCommandsFirst(atResp);
   //networkState = NETWORK_STATE_NOT_OK;
   LOG_EC20("lte module rebooted.\r\n");
+  return 0;
 }
 
 // 处理UDP接收数据回调 (两种接收方式之一：1、udp_recv_data_callback；2、urc_rd_data_handler)
@@ -388,7 +393,14 @@ int udp_app_init(const char *server_ip, uint16_t server_port) {
 
 // 启动UDP连接
 int udp_app_connect(rt_bool_t is_reconnect, void (*connect_callback)(lte_state_t lte_status)) {
-    module_reboot();
+    if (module_reboot() != 0) {
+        lte_info.last_error = 0x03; // EC20 初始化失败
+        lte_info.lte_state = UDP_STATE_DISCONNECTED;
+        if (connect_callback != RT_NULL) {
+            connect_callback(UDP_STATE_DISCONNECTED);
+        }
+        return -4;
+    }
     EC20_SimDetection();
     rt_mutex_take(tcp_connect_mutex, RT_WAITING_FOREVER);
 

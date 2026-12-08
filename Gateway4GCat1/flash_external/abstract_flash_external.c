@@ -44,20 +44,21 @@ flash_status flash_external_write(uint32_t address, uint8_t *buffer, uint32_t si
 
 int flash_init(void)
 {
-	#ifdef USING_FLASH_FM25
-		FRAM_Init();
-	#endif
+#ifdef USING_FLASH_FM25
+    return FRAM_Init();
+#else
     /* 解锁FLASH */
     // if (HAL_FLASH_Unlock() != HAL_OK)
     // {
     //     return FLASH_ERROR_LOCK;
     // }
-    
+
     /* 清除所有挂起标志 */
-    // __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR | 
+    // __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
     //                        FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
-    
-    return 0;    
+
+    return 0;
+#endif
 }
 
 INIT_COMPONENT_EXPORT(flash_init);

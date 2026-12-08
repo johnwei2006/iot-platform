@@ -14,7 +14,7 @@ int FRAM_Clear(uint16_t Start, uint16_t Size);
 flash_status FRAM_Read(uint32_t framaddr, uint8_t *pbuf, uint16_t readnum);
 int FRAM_FastRead(uint32_t framaddr, uint8_t *pbuf, uint16_t readnum);
 flash_status FRAM_Write(uint32_t framaddr, uint8_t *pbuf, uint16_t writenum);
-void FRAM_Init(void);
+int FRAM_Init(void);
 
 #endif
 

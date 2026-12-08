@@ -119,41 +119,54 @@ rt_err_t get_to_console_message(console_data_t* console_data)
  */
 void console_message_queue_init()
 {
-    // Create from_console_mq: 
-    // Name: "from_console_mq", Single message size: sizeof(console_data_t), 
-    // Queue length: MQ_CONSOLE_MSG_SIZE, Flag: FIFO (first in first out)
-    from_console_mq = rt_mq_create("from_console_mq",  
-                                   sizeof(console_data_t), 
-                                   MQ_CONSOLE_MSG_SIZE, 
-                                   RT_IPC_FLAG_FIFO);
+    /* 可能被组件阶段和 APP 阶段各调用一次，这里保证幂等，避免重复创建对象 */
     if (from_console_mq == RT_NULL)
     {
-        rt_kprintf("initialize from_console_mq failed\n");
-    }
-    
-    // Create to_console_mq:
-    // Name: "to_console_mq", Single message size: sizeof(console_data_t),
-    // Queue length: MQ_CONSOLE_MSG_SIZE, Flag: FIFO (first in first out)
-    to_console_mq = rt_mq_create("to_console_mq", 
-                                 sizeof(console_data_t), 
-                                 MQ_CONSOLE_MSG_SIZE, 
-                                 RT_IPC_FLAG_FIFO);
-    if (to_console_mq == RT_NULL)
-    {
-        rt_kprintf("initialize to_console_mq failed\n");
+        // Create from_console_mq:
+        // Name: "from_console_mq", Single message size: sizeof(console_data_t),
+        // Queue length: MQ_CONSOLE_MSG_SIZE, Flag: FIFO (first in first out)
+        from_console_mq = rt_mq_create("from_console_mq",
+                                       sizeof(console_data_t),
+                                       MQ_CONSOLE_MSG_SIZE,
+                                       RT_IPC_FLAG_FIFO);
+        if (from_console_mq == RT_NULL)
+        {
+            rt_kprintf("initialize from_console_mq failed\n");
+        }
     }
 
-    // Create from_console_mutex for protecting concurrent access to from_console_mq
-    from_console_mutex = rt_mutex_create("from_console_mtx", RT_IPC_FLAG_FIFO);
+    if (to_console_mq == RT_NULL)
+    {
+        // Create to_console_mq:
+        // Name: "to_console_mq", Single message size: sizeof(console_data_t),
+        // Queue length: MQ_CONSOLE_MSG_SIZE, Flag: FIFO (first in first out)
+        to_console_mq = rt_mq_create("to_console_mq",
+                                     sizeof(console_data_t),
+                                     MQ_CONSOLE_MSG_SIZE,
+                                     RT_IPC_FLAG_FIFO);
+        if (to_console_mq == RT_NULL)
+        {
+            rt_kprintf("initialize to_console_mq failed\n");
+        }
+    }
+
     if (from_console_mutex == RT_NULL)
     {
-        rt_kprintf("initialize from_console_mutex failed\n");
+        // Create from_console_mutex for protecting concurrent access to from_console_mq
+        from_console_mutex = rt_mutex_create("from_console_mtx", RT_IPC_FLAG_FIFO);
+        if (from_console_mutex == RT_NULL)
+        {
+            rt_kprintf("initialize from_console_mutex failed\n");
+        }
     }
-    
-    // Create to_console_mutex for protecting concurrent access to to_console_mq
-    to_console_mutex = rt_mutex_create("to_console_mtx", RT_IPC_FLAG_FIFO);
+
     if (to_console_mutex == RT_NULL)
     {
-        rt_kprintf("initialize to_console_mutex failed\n");
+        // Create to_console_mutex for protecting concurrent access to to_console_mq
+        to_console_mutex = rt_mutex_create("to_console_mtx", RT_IPC_FLAG_FIFO);
+        if (to_console_mutex == RT_NULL)
+        {
+            rt_kprintf("initialize to_console_mutex failed\n");
+        }
     }
 }
