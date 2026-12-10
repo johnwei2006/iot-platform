@@ -2,6 +2,7 @@ package com.iot.auth.wechat;
 
 import com.iot.api.auth.AuthDtos;
 import com.iot.auth.api.AuthService;
+import com.iot.auth.common.IpUtil;
 import com.iot.api.auth.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
@@ -29,10 +31,11 @@ public class WechatController {
 
     /** 小程序 wx.login 拿到的 code 换本平台令牌。 */
     @PostMapping("/login")
-    public ApiResponse<AuthDtos.TokenResponse> login(@Valid @RequestBody WechatLoginRequest request) {
+    public ApiResponse<AuthDtos.TokenResponse> login(@Valid @RequestBody WechatLoginRequest request,
+                                                     HttpServletRequest httpRequest) {
         return ApiResponse.success(wechatService.login(request.getCode(),
                 request.getClientId() == null ? "mini" : request.getClientId(),
-                request.getDeviceId()));
+                request.getDeviceId(), IpUtil.clientIp(httpRequest)));
     }
 
     /** getPhoneNumber 的 code 绑定手机号到当前登录用户。 */

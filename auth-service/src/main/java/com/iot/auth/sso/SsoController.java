@@ -97,7 +97,7 @@ public class SsoController {
         String userId = ssoService.consumeTicket(request.getTicket(), request.getClientId(),
                 request.getClientSecret(), request.getRedirectUri());
         AuthDtos.TokenResponse data = authService.issueTokensById(userId, request.getClientId(),
-                request.getDeviceId());
+                request.getDeviceId(), IpUtil.clientIp(httpRequest));
         cookieService.addRefreshCookie(response, data.getRefreshToken());
         auditService.record(AuditService.SSO_EXCHANGE, userId, null,
                 request.getClientId(), IpUtil.clientIp(httpRequest), null);

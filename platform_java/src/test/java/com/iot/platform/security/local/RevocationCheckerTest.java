@@ -31,7 +31,7 @@ public class RevocationCheckerTest {
 
     @BeforeEach
     public void setUp() {
-        checker = new RevocationChecker(redis, true, "auth:", 15_000L, true);
+        checker = new RevocationChecker(redis, true, "auth:", 15_000L, true, false);
         when(redis.opsForValue()).thenReturn(valueOperations);
     }
 
@@ -87,7 +87,7 @@ public class RevocationCheckerTest {
 
     @Test
     public void redisFailureFailsClosedWhenConfigured() {
-        RevocationChecker strict = new RevocationChecker(redis, true, "auth:", 15_000L, false);
+        RevocationChecker strict = new RevocationChecker(redis, true, "auth:", 15_000L, false, false);
         when(redis.hasKey("auth:blacklist:jti-f")).thenThrow(new RuntimeException("redis down"));
 
         try {
@@ -100,7 +100,40 @@ public class RevocationCheckerTest {
 
     @Test
     public void disabledCheckerIsNoOp() {
-        RevocationChecker off = new RevocationChecker(redis, false, "auth:", 15_000L, true);
+        RevocationChecker off = new RevocationChecker(redis, false, "auth:", 15_000L, true, false);
         off.check(verification("any", "u1", 999L)); // 不抛异常
+    }
+
+    @Test
+    public void missingSessionIsAllowedDuringGrace() {
+        when(redis.hasKey("auth:blacklist:jti-grace")).thenReturn(false);
+
+        checker.check(verification("jti-grace", "u4", 1L));
+    }
+
+    @Test
+    public void sessionVersionMismatchIsRejected() {
+        when(redis.hasKey("auth:blacklist:jti-ver")).thenReturn(false);
+        when(valueOperations.get("auth:session:jti-ver")).thenReturn("u1|2|ACTIVE");
+
+        try {
+            checker.check(verification("jti-ver", "u1", 1L));
+            fail("stale session should be rejected");
+        } catch (AuthServiceException e) {
+            assertEquals(401, e.getStatus());
+        }
+    }
+
+    @Test
+    public void missingSessionIsRejectedWhenRequired() {
+        RevocationChecker strict = new RevocationChecker(redis, true, "auth:", 15_000L, true, true);
+        when(redis.hasKey("auth:blacklist:jti-strict")).thenReturn(false);
+
+        try {
+            strict.check(verification("jti-strict", "u4", 1L));
+            fail("missing session should be rejected in enforce mode");
+        } catch (AuthServiceException e) {
+            assertEquals(401, e.getStatus());
+        }
     }
 }

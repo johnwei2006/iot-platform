@@ -99,6 +99,21 @@ public class AuthInternalClient {
         return toLegacy(unwrap(feignClient.syncIdentity(id, body), "sync identity"));
     }
 
+    /** 强制退出：递增目标用户 tokenVersion，废除该账号全部 JWT。 */
+    public void revoke(String userId) {
+        unwrap(feignClient.revoke(userId), "revoke user " + userId);
+    }
+
+    /** 单会话强制退出：只撤销指定 jti。 */
+    public void revokeSession(String jti) {
+        unwrap(feignClient.revokeSession(jti), "revoke session " + jti);
+    }
+
+    /** 导航埋点：更新会话最近操作时间。 */
+    public void touchSession(String jti) {
+        unwrap(feignClient.touchSession(jti), "touch session " + jti);
+    }
+
     /** 机构删除守护：检查该机构（含子机构前缀）下是否仍有用户。 */
     public boolean hasUsersUnderOrg(String orgCode) {
         for (UserSummary user : listUsers()) {

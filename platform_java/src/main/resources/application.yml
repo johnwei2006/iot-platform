@@ -104,6 +104,8 @@ app:
         cache-ttl-ms: ${AUTH_REVOCATION_CACHE_TTL_MS:15000}
         # true：Redis 不可用时放行并告警；false：返回 503
         fail-open: ${AUTH_REVOCATION_FAIL_OPEN:true}
+        # true：会话注册表镜像缺失即拒绝（灰度完成后的权威模式）
+        require-session: ${APP_AUTH_LOCAL_REVOCATION_REQUIRE_SESSION:false}
   mq:
     exchange: iot.exchange
     # 上行入口（ProxyTcp -> 平台）与下行出口（平台 -> ProxyTcp），编解码在进程内完成

@@ -59,7 +59,7 @@ public class AuthController {
             @RequestBody(required = false) AuthDtos.RefreshRequest request,
             HttpServletRequest httpRequest, HttpServletResponse response) {
         String cookieRefresh = cookieService.extractRefreshCookie(httpRequest);
-        AuthDtos.TokenResponse data = authService.refresh(request, cookieRefresh);
+        AuthDtos.TokenResponse data = authService.refresh(request, cookieRefresh, IpUtil.clientIp(httpRequest));
         cookieService.addRefreshCookie(response, data.getRefreshToken());
         return ApiResponse.success(data);
     }

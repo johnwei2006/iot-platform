@@ -43,6 +43,10 @@ public class AuthProperties {
     private long ticketTtlMs = 5L * 60 * 1000;
     /** Redis key 前缀 */
     private String redisPrefix = "auth:";
+    /** 会话注册表是否作为 verify 权威校验（灰度开关） */
+    private boolean sessionRegistryEnforce = false;
+    /** 过期会话行清理 cron */
+    private String sessionCleanupCron = "0 0 * * * *";
     /** 可信 SSO 客户端 */
     private List<Client> clients = new ArrayList<Client>();
     /** 内部服务 HMAC 密钥 */
@@ -165,6 +169,22 @@ public class AuthProperties {
 
     public void setRedisPrefix(String redisPrefix) {
         this.redisPrefix = redisPrefix;
+    }
+
+    public boolean isSessionRegistryEnforce() {
+        return sessionRegistryEnforce;
+    }
+
+    public void setSessionRegistryEnforce(boolean sessionRegistryEnforce) {
+        this.sessionRegistryEnforce = sessionRegistryEnforce;
+    }
+
+    public String getSessionCleanupCron() {
+        return sessionCleanupCron;
+    }
+
+    public void setSessionCleanupCron(String sessionCleanupCron) {
+        this.sessionCleanupCron = sessionCleanupCron;
     }
 
     public List<Client> getClients() {

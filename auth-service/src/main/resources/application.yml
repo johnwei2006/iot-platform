@@ -78,6 +78,8 @@ auth:
   refresh-ttl-ms: ${AUTH_REFRESH_TTL_MS:604800000}
   ticket-ttl-ms: ${AUTH_TICKET_TTL_MS:300000}
   redis-prefix: ${AUTH_REDIS_PREFIX:auth:}
+  session-registry-enforce: ${AUTH_SESSION_REGISTRY_ENFORCE:false}
+  session-cleanup-cron: ${AUTH_SESSION_CLEANUP_CRON:0 0 * * * *}
   # Refresh Token HttpOnly Cookie。生产 HTTPS 环境将 AUTH_COOKIE_SECURE 置为 true；
   # 跨域无法携带 Cookie 时可整体关闭（AUTH_COOKIE_ENABLED=false），退回 body 模式。
   cookie:

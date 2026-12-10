@@ -30,6 +30,7 @@ public class RevocationChecker {
     private final long cacheTtlMs;
     private final boolean failOpen;
     private final boolean enabled;
+    private final boolean requireSession;
 
     private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<String, CacheEntry>();
 
@@ -37,12 +38,14 @@ public class RevocationChecker {
                              @Value("${app.auth.local.revocation.enabled:true}") boolean enabled,
                              @Value("${app.auth.local.revocation.redis-prefix:auth:}") String prefix,
                              @Value("${app.auth.local.revocation.cache-ttl-ms:15000}") long cacheTtlMs,
-                             @Value("${app.auth.local.revocation.fail-open:true}") boolean failOpen) {
+                             @Value("${app.auth.local.revocation.fail-open:true}") boolean failOpen,
+                             @Value("${app.auth.local.revocation.require-session:false}") boolean requireSession) {
         this.redis = redis;
         this.prefix = prefix;
         this.cacheTtlMs = cacheTtlMs;
         this.failOpen = failOpen;
         this.enabled = enabled;
+        this.requireSession = requireSession;
         if (!enabled) {
             log.warn("Local revocation check is DISABLED (app.auth.local.revocation.enabled=false)");
         }
@@ -55,6 +58,9 @@ public class RevocationChecker {
         long now = System.currentTimeMillis();
         if (verification.getJti() != null) {
             checkJti(verification, now);
+        }
+        if (verification.getJti() != null) {
+            checkSession(verification, now);
         }
         if (verification.getSubject() != null) {
             checkSubjectState(verification, now);
@@ -115,6 +121,44 @@ public class RevocationChecker {
             }
         } catch (AuthServiceException e) {
             throw e;
+        } catch (NumberFormatException ignored) {
+            // 状态格式异常，放行
+        }
+    }
+
+    /** 会话注册表镜像白名单：缺失时按灰度开关决定是否拒绝。 */
+    private void checkSession(AuthServiceClient.TokenVerification verification, long now) {
+        String key = "session:" + verification.getJti();
+        CacheEntry entry = cache.get(key);
+        String state;
+        if (entry != null && now < entry.expireAt) {
+            state = entry.state;
+        } else {
+            try {
+                state = redis.opsForValue().get(prefix + "session:" + verification.getJti());
+            } catch (RuntimeException e) {
+                logRedisFailure("session check", e);
+                return;
+            }
+            cache.put(key, new CacheEntry(state == null ? STATE_MISS : state, now + cacheTtlMs));
+        }
+        if (state == null || STATE_MISS.equals(state) || state.isEmpty()) {
+            if (requireSession) {
+                throw AuthServiceException.unauthorized("token revoked");
+            }
+            return;
+        }
+        String[] parts = state.split("\\|", -1);
+        if (parts.length < 2) {
+            return;
+        }
+        try {
+            if (Long.parseLong(parts[1]) != verification.getTokenVersion()) {
+                throw AuthServiceException.unauthorized("token revoked");
+            }
+            if (parts.length == 3 && !"ACTIVE".equals(parts[2])) {
+                throw AuthServiceException.unauthorized("token revoked");
+            }
         } catch (NumberFormatException ignored) {
             // 状态格式异常，放行
         }

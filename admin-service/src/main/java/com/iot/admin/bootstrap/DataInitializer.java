@@ -62,7 +62,7 @@ public class DataInitializer implements ApplicationRunner {
         try {
             initRootOrg();
             initMenus();
-            ensureAccessLogMenu();
+            ensureUserAccessMenus();
             ensureSystemProductMenu();
             initIotMenus();
             initThreeLayerMenus();
@@ -111,15 +111,74 @@ public class DataInitializer implements ApplicationRunner {
         log.info("Bootstrap iot menus created");
     }
 
-    /** 访问记录菜单：挂系统管理目录，幂等；内置角色启动时自动纳入全部菜单。 */
-    private void ensureAccessLogMenu() {
-        java.util.Optional<Menu> system = menuRepository.findByPath("/system");
-        if (!system.isPresent() || menuRepository.findByPath("/system/access").isPresent()) {
+    /**
+     * 用户访问管理：系统管理产品下的一级目录，排在产品管理之后，含两个二级菜单。
+     * 旧 /system/access 迁移到新位置，角色与产品授权同步改指，幂等。
+     */
+    private void ensureUserAccessMenus() {
+        java.util.Optional<Menu> systemDir = menuRepository.findByPath("/system");
+        String systemDirId = systemDir.map(Menu::getId).orElse(null);
+        java.util.Optional<Menu> dir = menuRepository.findByPath("/user-access");
+        if (!dir.isPresent()) {
+            dir = java.util.Optional.of(menu("用户访问管理", Menu.TYPE_DIR, systemDirId,
+                    "/user-access", null, null, "60"));
+            log.info("Bootstrap user-access directory created under system product");
+        } else {
+            Menu node = dir.get();
+            boolean changed = false;
+            if (systemDirId != null && !systemDirId.equals(node.getParentId())) {
+                node.setParentId(systemDirId);
+                changed = true;
+            }
+            if (!"60".equals(node.getSort())) {
+                node.setSort("60");
+                changed = true;
+            }
+            if (changed) {
+                menuRepository.save(node);
+                log.info("Bootstrap user-access directory moved under system product after product management");
+            }
+        }
+        String parentId = dir.get().getId();
+        java.util.Optional<Menu> records = menuRepository.findByPath("/user-access/records");
+        if (!records.isPresent()) {
+            records = java.util.Optional.of(menu("用户访问记录", Menu.TYPE_MENU, parentId,
+                    "/user-access/records", "user-access/records/index",
+                    "user-access:records:page", "10"));
+            log.info("Bootstrap user access records menu created");
+        }
+        if (!menuRepository.findByPath("/user-access/logout").isPresent()) {
+            menu("用户强制退出", Menu.TYPE_MENU, parentId, "/user-access/logout",
+                    "user-access/force-logout/index", "user-access:logout:page", "20");
+            log.info("Bootstrap force logout menu created");
+        }
+
+        java.util.Optional<Menu> old = menuRepository.findByPath("/system/access");
+        if (!old.isPresent()) {
             return;
         }
-        menu("访问记录", Menu.TYPE_MENU, system.get().getId(), "/system/access",
-                "system/access/index", "system:access:page", "50");
-        log.info("Bootstrap access log menu created");
+        String oldId = old.get().getId();
+        String newId = records.get().getId();
+        if (!oldId.equals(newId)) {
+            for (com.iot.admin.role.Role role : roleRepository.findAll()) {
+                if (role.getMenuIds() != null && role.getMenuIds().contains(oldId)) {
+                    java.util.List<String> ids = role.getMenuIds();
+                    ids.replaceAll(id -> oldId.equals(id) ? newId : id);
+                    roleRepository.save(role);
+                }
+            }
+            for (com.iot.admin.product.ProductMenu relation
+                    : productMenuRepository.findByMenuIds(java.util.List.of(oldId))) {
+                if (productMenuRepository.findByProductIdAndMenuId(relation.getProductId(), newId).isPresent()) {
+                    productMenuRepository.delete(relation);
+                } else {
+                    relation.setMenuId(newId);
+                    productMenuRepository.save(relation);
+                }
+            }
+        }
+        menuRepository.delete(old.get());
+        log.info("Bootstrap migrated legacy /system/access menu");
     }
 
     /** 三层架构管理菜单（节点/传感器/控制设备），幂等：按 path 存在即跳过。 */

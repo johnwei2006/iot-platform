@@ -1,6 +1,9 @@
 package com.iot.auth.internal;
 
 import com.iot.api.auth.ApiResponse;
+import com.iot.auth.api.AuthService;
+import com.iot.auth.common.IpUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,10 +25,12 @@ import java.util.Map;
 public class InternalUserController {
 
     private final InternalUserService userService;
+    private final AuthService authService;
 
     @Autowired
-    public InternalUserController(InternalUserService userService) {
+    public InternalUserController(InternalUserService userService, AuthService authService) {
         this.userService = userService;
+        this.authService = authService;
     }
 
     @GetMapping
@@ -51,6 +56,13 @@ public class InternalUserController {
     public ApiResponse<InternalUserService.UserSummary> resetPassword(@PathVariable String id,
                                                                       @RequestBody Map<String, String> body) {
         return ApiResponse.success(userService.resetPassword(id, body.get("password")));
+    }
+
+    /** 强制退出：递增 tokenVersion，废除该账号所有 access/refresh（全设备）。 */
+    @PostMapping("/{id}/revoke")
+    public ApiResponse<Void> revoke(@PathVariable String id, HttpServletRequest request) {
+        authService.revokeAllSessions(id, IpUtil.clientIp(request));
+        return ApiResponse.success(null);
     }
 
     /** 同步机构与合并后的数据权限。 */

@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,7 +36,8 @@ public class AccessController {
         String orgCode = (String) http.getAttribute("org");
         String menuId = request == null ? null : request.getMenuId();
         String path = request == null ? null : request.getPath();
-        accessService.record(userId, orgCode, menuId, path, IpUtil.clientIp(http));
+        accessService.record(userId, orgCode, menuId, path, IpUtil.clientIp(http),
+                (String) http.getAttribute("jti"));
         return ApiResponse.success(null);
     }
 
@@ -57,12 +59,49 @@ public class AccessController {
                 toDate(from, false), toDate(to, true), orgScope, pageNum, pageSize));
     }
 
+    /** 强制退出列表：账号/IP 维度的最近访问会话，10 条/页由前端指定。 */
+    @GetMapping("/sessions")
+    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    public ApiResponse<AccessService.SessionsResult> sessions(
+            @RequestParam(required = false) String username,
+            @RequestParam(required = false, defaultValue = "1") int page,
+            @RequestParam(required = false, defaultValue = "10") int size,
+            HttpServletRequest http) {
+        String orgScope = Boolean.TRUE.equals(http.getAttribute("superAdmin"))
+                ? null : (String) http.getAttribute("org");
+        return ApiResponse.success(accessService.querySessions(username, orgScope,
+                Math.max(page, 1), Math.min(Math.max(size, 1), 100)));
+    }
+
+    /** 强制退出：废除目标账号的全部 JWT（递增 tokenVersion）。 */
+    @PostMapping("/revoke")
+    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    public ApiResponse<Void> revoke(@RequestBody RevokeRequest request, HttpServletRequest http) {
+        accessService.forceLogout(request == null ? null : request.getUserId(), http);
+        return ApiResponse.success(null);
+    }
+
+    /** 单会话强制退出：只废除指定 jti，同账号其它设备不受影响。 */
+    @PostMapping("/sessions/{jti}/revoke")
+    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    public ApiResponse<Void> revokeSession(@PathVariable String jti, HttpServletRequest http) {
+        accessService.forceLogoutSession(jti, http);
+        return ApiResponse.success(null);
+    }
+
     private Date toDate(LocalDateTime value, boolean endOfDay) {
         if (value == null) {
             return null;
         }
         LocalDateTime adjusted = endOfDay ? value.plusDays(1).minusNanos(1) : value;
         return java.util.Date.from(adjusted.atZone(java.time.ZoneId.systemDefault()).toInstant());
+    }
+
+    public static class RevokeRequest {
+        private String userId;
+
+        public String getUserId() { return userId; }
+        public void setUserId(String userId) { this.userId = userId; }
     }
 
     public static class ReportRequest {

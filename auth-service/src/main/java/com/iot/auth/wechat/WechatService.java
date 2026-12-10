@@ -46,7 +46,7 @@ public class WechatService {
     }
 
     /** wx.login 的 code 换取本平台令牌；首次登录自动创建 TERMINAL 用户。 */
-    public AuthDtos.TokenResponse login(String code, String clientId, String deviceId) {
+    public AuthDtos.TokenResponse login(String code, String clientId, String deviceId, String ip) {
         requireWechatConfig();
         JsonNode session = callJscode2Session(code);
         String openid = text(session, "openid");
@@ -62,7 +62,7 @@ public class WechatService {
             user = authService.createWechatUser(openid, unionid);
         }
         return authService.issueTokensById(user.getId(),
-                clientId == null ? "mini" : clientId, deviceId);
+                clientId == null ? "mini" : clientId, deviceId, ip);
     }
 
     /** getPhoneNumber 的 code 换取手机号并绑定当前用户。 */

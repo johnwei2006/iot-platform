@@ -37,6 +37,7 @@ class AccessControllerTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("subject")).thenReturn("user-1");
         when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("jti")).thenReturn("jti-1");
         when(request.getHeader("X-Forwarded-For")).thenReturn("222.128.81.18, 10.0.0.1");
 
         AccessController.ReportRequest body = new AccessController.ReportRequest();
@@ -46,7 +47,7 @@ class AccessControllerTest {
 
         ArgumentCaptor<String> ip = ArgumentCaptor.forClass(String.class);
         verify(accessService).record(eq("user-1"), eq("0002"), eq("menu-1"),
-                eq("/iot/gateways"), ip.capture());
+                eq("/iot/gateways"), ip.capture(), eq("jti-1"));
         assertEquals("222.128.81.18", ip.getValue());
     }
 
@@ -75,6 +76,31 @@ class AccessControllerTest {
         controller.list(null, null, null, null, 3, 50, request);
 
         verify(accessService).query(isNull(), isNull(), isNull(), isNull(), isNull(), eq(3), eq(50));
+    }
+
+    @Test
+    void sessionsUseOrgScopeAndDefaultPageSize() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getAttribute("superAdmin")).thenReturn(false);
+        when(request.getAttribute("org")).thenReturn("0002");
+        when(accessService.querySessions(any(), anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(new AccessService.SessionsResult(java.util.List.of(), 0));
+
+        controller.sessions("yngk", 2, 0, request);
+
+        verify(accessService).querySessions("yngk", "0002", 2, 1);
+    }
+
+    @Test
+    void revokeDelegatesToService() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        AccessController.RevokeRequest body = new AccessController.RevokeRequest();
+        body.setUserId("user-2");
+
+        controller.revoke(body, request);
+
+        verify(accessService).forceLogout("user-2", request);
     }
 
     @Test

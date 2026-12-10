@@ -32,4 +32,16 @@ public interface AuthInternalFeignClient {
 
     @PostMapping("/internal/users/{id}/identity")
     ApiResponse<UserSummary> syncIdentity(@PathVariable("id") String id, @RequestBody Map<String, Object> body);
+
+    /** 递增用户 tokenVersion，废除该账号全部 JWT/刷新令牌。 */
+    @PostMapping("/internal/users/{id}/revoke")
+    ApiResponse<Void> revoke(@PathVariable("id") String id);
+
+    /** 撤销单个 JWT 会话（jti）。 */
+    @PostMapping("/internal/sessions/{jti}/revoke")
+    ApiResponse<Void> revokeSession(@PathVariable("jti") String jti);
+
+    /** 更新会话最近操作时间。 */
+    @PostMapping("/internal/sessions/{jti}/touch")
+    ApiResponse<Void> touchSession(@PathVariable("jti") String jti);
 }

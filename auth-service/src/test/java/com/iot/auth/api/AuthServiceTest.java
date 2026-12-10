@@ -6,6 +6,7 @@ import com.iot.api.auth.AppException;
 import com.iot.auth.config.AuthProperties;
 import com.iot.auth.identity.User;
 import com.iot.auth.identity.UserRepository;
+import com.iot.auth.session.SessionRegistryService;
 import com.iot.auth.token.TokenClaims;
 import com.iot.auth.token.TokenService;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,8 @@ public class AuthServiceTest {
     private LoginRateLimiter rateLimiter;
     @Mock
     private AuditService auditService;
+    @Mock
+    private SessionRegistryService sessionRegistry;
 
     private AuthProperties properties;
     private AuthService authService;
@@ -59,7 +62,7 @@ public class AuthServiceTest {
         properties.setRedisPrefix("auth:");
         when(redis.opsForValue()).thenReturn(valueOperations);
         authService = new AuthService(userRepository, tokenService, properties, redis,
-                rateLimiter, auditService);
+                rateLimiter, auditService, sessionRegistry);
     }
 
     private User user(String id, long tokenVersion) {
@@ -77,13 +80,13 @@ public class AuthServiceTest {
         TokenService.RefreshData data = new TokenService.RefreshData("u1", "web", "d1", 2L);
         when(tokenService.rotateRefresh("old")).thenReturn(data);
         when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", 2L)));
-        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any()))
+        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any(), anyString()))
                 .thenReturn("new-access");
         when(tokenService.issueRefreshToken("u1", "web", "d1", 2L)).thenReturn("new-refresh");
 
         AuthDtos.RefreshRequest request = new AuthDtos.RefreshRequest();
         request.setRefreshToken("old");
-        AuthDtos.TokenResponse response = authService.refresh(request, null);
+        AuthDtos.TokenResponse response = authService.refresh(request, null, null);
 
         assertEquals("new-access", response.getAccessToken());
         assertEquals("new-refresh", response.getRefreshToken());
@@ -94,14 +97,14 @@ public class AuthServiceTest {
         TokenService.RefreshData data = new TokenService.RefreshData("u1", "web", "d1", 2L);
         when(tokenService.rotateRefresh("cookie-token")).thenReturn(data);
         when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", 2L)));
-        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any()))
+        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any(), anyString()))
                 .thenReturn("new-access");
         when(tokenService.issueRefreshToken(anyString(), anyString(), anyString(), anyLong()))
                 .thenReturn("new-refresh");
 
         AuthDtos.RefreshRequest request = new AuthDtos.RefreshRequest();
         request.setRefreshToken("");
-        AuthDtos.TokenResponse response = authService.refresh(request, "cookie-token");
+        AuthDtos.TokenResponse response = authService.refresh(request, "cookie-token", null);
 
         assertEquals("new-refresh", response.getRefreshToken());
     }
@@ -109,7 +112,7 @@ public class AuthServiceTest {
     @Test
     public void missingRefreshIsRejected() {
         try {
-            authService.refresh(new AuthDtos.RefreshRequest(), null);
+            authService.refresh(new AuthDtos.RefreshRequest(), null, null);
             fail("missing refresh should be rejected");
         } catch (AppException e) {
             assertEquals(401, e.getResultCode().getCode());
@@ -125,7 +128,7 @@ public class AuthServiceTest {
         AuthDtos.RefreshRequest request = new AuthDtos.RefreshRequest();
         request.setRefreshToken("stolen");
         try {
-            authService.refresh(request, null);
+            authService.refresh(request, null, null);
             fail("refresh reuse should be rejected");
         } catch (AppException e) {
             assertEquals(401, e.getResultCode().getCode());
@@ -146,6 +149,50 @@ public class AuthServiceTest {
         assertEquals("u1", response.getSubject());
         assertEquals(2L, response.getTokenVersion());
         verify(userRepository, never()).findById(anyString());
+    }
+
+    @Test
+    public void verifyRejectsRevokedRegistrySession() {
+        when(tokenService.verifyAccessToken("token")).thenReturn(
+                new TokenClaims("u1", "web", Arrays.asList("ADMIN"), "jti-1", 2L, ""));
+        when(valueOperations.get("auth:userver:u1")).thenReturn("2|ENABLED");
+        when(sessionRegistry.isActive("jti-1", "u1", 2L))
+                .thenReturn(SessionRegistryService.SessionState.REVOKED);
+
+        try {
+            authService.verify("token");
+            fail("revoked session should be rejected");
+        } catch (AppException e) {
+            assertEquals(401, e.getResultCode().getCode());
+        }
+    }
+
+    @Test
+    public void verifyRejectsMissingSessionWhenEnforced() {
+        properties.setSessionRegistryEnforce(true);
+        when(tokenService.verifyAccessToken("token")).thenReturn(
+                new TokenClaims("u1", "web", Arrays.asList("ADMIN"), "jti-1", 2L, ""));
+        when(valueOperations.get("auth:userver:u1")).thenReturn("2|ENABLED");
+        when(sessionRegistry.isActive("jti-1", "u1", 2L))
+                .thenReturn(SessionRegistryService.SessionState.MISSING);
+
+        try {
+            authService.verify("token");
+            fail("missing session should be rejected in enforce mode");
+        } catch (AppException e) {
+            assertEquals(401, e.getResultCode().getCode());
+        }
+    }
+
+    @Test
+    public void verifyAllowsMissingSessionDuringGrace() {
+        when(tokenService.verifyAccessToken("token")).thenReturn(
+                new TokenClaims("u1", "web", Arrays.asList("ADMIN"), "jti-1", 2L, ""));
+        when(valueOperations.get("auth:userver:u1")).thenReturn("2|ENABLED");
+        when(sessionRegistry.isActive("jti-1", "u1", 2L))
+                .thenReturn(SessionRegistryService.SessionState.MISSING);
+
+        assertEquals("u1", authService.verify("token").getSubject());
     }
 
     @Test
@@ -198,6 +245,7 @@ public class AuthServiceTest {
 
         assertEquals(8L, user.getTokenVersion());
         verify(userRepository).save(user);
+        verify(sessionRegistry).revokeAll("u1", "REVOKE_ALL");
         verify(redis).delete("auth:userver:u1");
         verify(auditService).record(eq("REVOKE_ALL"), eq("u1"), eq("user-u1"),
                 eq(null), eq("10.0.0.1"), anyString());

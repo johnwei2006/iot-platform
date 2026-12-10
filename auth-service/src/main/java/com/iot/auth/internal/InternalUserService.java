@@ -4,6 +4,7 @@ import com.iot.auth.audit.AuditService;
 import com.iot.api.auth.AppException;
 import com.iot.auth.identity.User;
 import com.iot.auth.identity.UserRepository;
+import com.iot.auth.session.SessionRegistryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,14 +30,16 @@ public class InternalUserService {
     private final UserRepository userRepository;
     private final StringRedisTemplate redis;
     private final AuditService auditService;
+    private final SessionRegistryService sessionRegistry;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Autowired
     public InternalUserService(UserRepository userRepository, StringRedisTemplate redis,
-                               AuditService auditService) {
+                               AuditService auditService, SessionRegistryService sessionRegistry) {
         this.userRepository = userRepository;
         this.redis = redis;
         this.auditService = auditService;
+        this.sessionRegistry = sessionRegistry;
     }
 
     /** 全量用户列表（供管理页查询；内部接口，暂不分页，上限 1000）。 */
@@ -120,6 +123,7 @@ public class InternalUserService {
 
     private void bumpTokenVersion(User user) {
         user.setTokenVersion(user.getTokenVersion() + 1L);
+        sessionRegistry.revokeAll(user.getId(), "USER_STATE_CHANGED");
         redis.delete("auth:userver:" + user.getId());
     }
 

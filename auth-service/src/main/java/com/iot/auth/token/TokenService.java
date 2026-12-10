@@ -234,9 +234,14 @@ public class TokenService {
     /** 基于 refresh 记录签发新的 access token（org/ds 以用户当前值为准）。 */
     public String issueAccessFromRefresh(RefreshData data, List<String> roles,
                                          String orgCode, Map<String, String> dataScopes) {
+        return issueAccessFromRefresh(data, roles, orgCode, dataScopes, UUID.randomUUID().toString());
+    }
+
+    /** 指定 jti 签发，便于 AuthService 同步登记会话注册表。 */
+    public String issueAccessFromRefresh(RefreshData data, List<String> roles,
+                                         String orgCode, Map<String, String> dataScopes, String jti) {
         return issueAccessToken(new TokenClaims(data.getUserId(), data.getClientId(), roles,
-                UUID.randomUUID().toString(), data.getVersion(), data.getDeviceId(),
-                orgCode, dataScopes));
+                jti, data.getVersion(), data.getDeviceId(), orgCode, dataScopes));
     }
 
     /** 登出：删除 refresh、把 access jti 加入黑名单直到过期。 */

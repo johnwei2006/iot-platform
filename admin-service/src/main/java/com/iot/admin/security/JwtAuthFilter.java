@@ -68,6 +68,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 auth = remoteVerify(token);
             }
             request.setAttribute("subject", auth.getSubject());
+            request.setAttribute("jti", auth.getJti());
             request.setAttribute("clientId", auth.getClientId());
             request.setAttribute("roles", auth.getRoles());
             request.setAttribute("tokenVersion", auth.getTokenVersion());
