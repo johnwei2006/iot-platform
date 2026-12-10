@@ -6,6 +6,7 @@ import { tokens } from '@/utils/token';
 import { useUserStore } from '@/stores/modules/user';
 import { i18n } from '@/locales';
 import { isDynamicRegistered, setDynamicRegistered } from './dynamicState';
+import { reportAccess } from '@/api/system/access';
 
 const t = i18n.global.t;
 
@@ -67,6 +68,23 @@ router.beforeEach(async (to) => {
     }
   }
   return true;
+});
+
+/** 导航埋点：按落地的末级菜单上报访问记录（同路径 15 秒内去重，失败静默）。 */
+let lastAccess: { path: string; at: number } = { path: '', at: 0 };
+router.afterEach((to) => {
+  if (!tokens.access) {
+    return;
+  }
+  const now = Date.now();
+  if (to.path === lastAccess.path && now - lastAccess.at < 15000) {
+    return;
+  }
+  lastAccess = { path: to.path, at: now };
+  const rawTitle = to.meta.title;
+  const title = typeof rawTitle === 'string' && !rawTitle.startsWith('route.') ? rawTitle : undefined;
+  const menuId = typeof to.meta.menuId === 'string' ? to.meta.menuId : undefined;
+  void reportAccess({ menuId, path: to.path, title });
 });
 
 export default router;

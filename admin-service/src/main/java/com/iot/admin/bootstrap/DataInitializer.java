@@ -62,6 +62,7 @@ public class DataInitializer implements ApplicationRunner {
         try {
             initRootOrg();
             initMenus();
+            ensureAccessLogMenu();
             ensureSystemProductMenu();
             initIotMenus();
             initThreeLayerMenus();
@@ -108,6 +109,17 @@ public class DataInitializer implements ApplicationRunner {
         menu("消息中心", Menu.TYPE_MENU, iotDir.getId(), "/iot/messages",
                 "iot/messages/index", "iot:message:page", "90");
         log.info("Bootstrap iot menus created");
+    }
+
+    /** 访问记录菜单：挂系统管理目录，幂等；内置角色启动时自动纳入全部菜单。 */
+    private void ensureAccessLogMenu() {
+        java.util.Optional<Menu> system = menuRepository.findByPath("/system");
+        if (!system.isPresent() || menuRepository.findByPath("/system/access").isPresent()) {
+            return;
+        }
+        menu("访问记录", Menu.TYPE_MENU, system.get().getId(), "/system/access",
+                "system/access/index", "system:access:page", "50");
+        log.info("Bootstrap access log menu created");
     }
 
     /** 三层架构管理菜单（节点/传感器/控制设备），幂等：按 path 存在即跳过。 */

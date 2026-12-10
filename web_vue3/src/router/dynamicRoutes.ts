@@ -45,7 +45,7 @@ export function buildRoutesFromMenus(menus: MenuNode[]): RouteRecordRaw[] {
             path: node.path.startsWith('/') ? node.path : `/${node.path}`,
             name: routeNameOf(node),
             component,
-            meta: { title: node.name, requiresAuth: true, icon: node.icon },
+            meta: { title: node.name, requiresAuth: true, icon: node.icon, menuId: node.id },
           });
         }
       }
