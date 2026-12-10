@@ -42,6 +42,15 @@ public class MenuRepositoryImpl implements MenuRepository {
     }
 
     @Override
+    public void convertToDirectory(String id) {
+        mapper.update(null, Wrappers.<Menu>lambdaUpdate()
+                .set(Menu::getType, Menu.TYPE_DIR)
+                .set(Menu::getComponent, null)
+                .set(Menu::getPerm, null)
+                .eq(Menu::getId, id));
+    }
+
+    @Override
     public void delete(Menu menu) {
         mapper.deleteById(menu.getId());
     }

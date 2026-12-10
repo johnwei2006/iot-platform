@@ -9,8 +9,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -118,17 +122,28 @@ public class ProductService {
         return target;
     }
 
+    /** 机构可见产品：本机构分配 + 祖先机构分配（二级及以下自动继承）。 */
     public List<Product> productsOfOrg(String orgId) {
-        Set<String> ids = productOrgRepository.findByOrgId(orgId).stream()
-                .map(ProductOrg::getProductId).collect(Collectors.toCollection(LinkedHashSet::new));
+        Org org = orgRepository.findById(orgId).orElse(null);
+        if (org == null || org.getCode() == null) {
+            return List.of();
+        }
+        Set<String> codes = new LinkedHashSet<String>(ancestorCodes(org.getCode()));
+        codes.add(org.getCode());
+        Set<String> ids = new LinkedHashSet<String>();
+        for (Org candidate : orgRepository.findByCodeIn(codes)) {
+            for (ProductOrg relation : productOrgRepository.findByOrgId(candidate.getId())) {
+                ids.add(relation.getProductId());
+            }
+        }
         return productRepository.findByIdInAndStatus(ids, "ENABLED");
     }
 
     @Transactional
     public List<String> assignOrgProducts(String orgId, List<String> productIds) {
-        if (!orgRepository.findById(orgId).isPresent()) {
-            throw AppException.notFound("org not found: " + orgId);
-        }
+        Org org = orgRepository.findById(orgId)
+                .orElseThrow(() -> AppException.notFound("org not found: " + orgId));
+        requireTopLevel(org);
         List<String> target = productIds == null ? List.of() : productIds.stream().distinct().collect(Collectors.toList());
         List<Product> products = productRepository.findByIdIn(target);
         Set<String> known = products.stream().map(Product::getId).collect(Collectors.toSet());
@@ -142,6 +157,7 @@ public class ProductService {
             ProductOrg relation = new ProductOrg();
             relation.setOrgId(orgId);
             relation.setProductId(productId);
+            relation.setStatus("正式");
             productOrgRepository.save(relation);
         }
         return target;
@@ -174,6 +190,158 @@ public class ProductService {
         }
         Optional<Org> org = orgRepository.findByCode(orgCode);
         return org.isPresent() ? productsOfOrg(org.get().getId()) : List.of();
+    }
+
+    /**
+     * 机构产品列表：只统计范围内的机构；二级及以下机构展示从祖先继承的分配行（只读）。
+     * 名称在 Java 侧补齐并内存分页，避免跨字符集表 JOIN 触发排序规则错误。
+     */
+    public PageResult<OrgProductView> listOrgProducts(String scope, String orgCode,
+                                                       String name, int pageNum, int pageSize) {
+        Map<String, Org> orgById = new HashMap<String, Org>();
+        Map<String, Org> orgByCode = new HashMap<String, Org>();
+        List<Org> orgs = new ArrayList<Org>();
+        for (Org org : orgRepository.findAll()) {
+            orgById.put(org.getId(), org);
+            orgByCode.put(org.getCode(), org);
+            if (scope != null && !scope.isEmpty()
+                    && (org.getCode() == null || !org.getCode().startsWith(scope))) {
+                continue;
+            }
+            if (orgCode != null && !orgCode.isEmpty()
+                    && (org.getCode() == null || !org.getCode().startsWith(orgCode))) {
+                continue;
+            }
+            orgs.add(org);
+        }
+        orgs.sort(Comparator.comparing(Org::getCode, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        Map<String, Product> productById = new HashMap<String, Product>();
+        for (Product product : productRepository.findAll()) {
+            productById.put(product.getId(), product);
+        }
+        Map<String, List<ProductOrg>> assignmentsByOrg = new HashMap<String, List<ProductOrg>>();
+        for (ProductOrg relation : productOrgRepository.findAll()) {
+            assignmentsByOrg.computeIfAbsent(relation.getOrgId(), key -> new ArrayList<ProductOrg>())
+                    .add(relation);
+        }
+
+        List<OrgProductView> all = new ArrayList<OrgProductView>();
+        for (Org org : orgs) {
+            Set<String> seen = new LinkedHashSet<String>();
+            List<ProductOrg> rows = new ArrayList<ProductOrg>(
+                    assignmentsByOrg.getOrDefault(org.getId(), Collections.<ProductOrg>emptyList()));
+            for (String ancestorCode : ancestorCodes(org.getCode())) {
+                Org ancestor = orgByCode.get(ancestorCode);
+                if (ancestor != null) {
+                    rows.addAll(assignmentsByOrg.getOrDefault(ancestor.getId(),
+                            Collections.<ProductOrg>emptyList()));
+                }
+            }
+            for (ProductOrg relation : rows) {
+                if (!seen.add(relation.getProductId())) {
+                    continue;
+                }
+                Product product = productById.get(relation.getProductId());
+                if (product == null) {
+                    continue;
+                }
+                if (name != null && !name.isEmpty()
+                        && (product.getName() == null
+                        || !product.getName().toLowerCase().contains(name.toLowerCase()))) {
+                    continue;
+                }
+                all.add(toView(org, product, relation));
+            }
+        }
+        all.sort(Comparator.comparing(OrgProductView::getOrgCode)
+                .thenComparing(OrgProductView::getProductCode));
+
+        int from = Math.min((Math.max(pageNum, 1) - 1) * pageSize, all.size());
+        int to = Math.min(from + pageSize, all.size());
+        return new PageResult<OrgProductView>(all.subList(from, to), all.size());
+    }
+
+    @Transactional
+    public void updateOrgAssignment(String id, String ssoNavName, java.util.Date validFrom,
+                                    java.util.Date validTo, String ssoNavUrl, String status) {
+        ProductOrg relation = productOrgRepository.findById(id)
+                .orElseThrow(() -> AppException.notFound("org product not found: " + id));
+        requireTopLevel(orgById(relation.getOrgId()));
+        if (status != null && !status.isEmpty()
+                && !"正式".equals(status) && !"停用".equals(status)) {
+            throw AppException.badRequest("invalid status: " + status);
+        }
+        if (ssoNavName != null) relation.setSsoNavName(ssoNavName);
+        if (validFrom != null) relation.setValidFrom(validFrom);
+        if (validTo != null) relation.setValidTo(validTo);
+        if (ssoNavUrl != null) relation.setSsoNavUrl(ssoNavUrl);
+        if (status != null && !status.isEmpty()) relation.setStatus(status);
+        productOrgRepository.save(relation);
+    }
+
+    @Transactional
+    public void deleteOrgAssignment(String id) {
+        ProductOrg relation = productOrgRepository.findById(id)
+                .orElseThrow(() -> AppException.notFound("org product not found: " + id));
+        requireTopLevel(orgById(relation.getOrgId()));
+        productOrgRepository.delete(relation);
+    }
+
+    private Org orgById(String orgId) {
+        return orgRepository.findById(orgId)
+                .orElseThrow(() -> AppException.notFound("org not found: " + orgId));
+    }
+
+    private void requireTopLevel(Org org) {
+        String code = org.getCode();
+        if (code == null || code.length() != com.iot.admin.org.OrgService.ROOT_CODE_LENGTH) {
+            throw AppException.badRequest("products can only be assigned to top-level organizations");
+        }
+    }
+
+    /** 机构编码的祖先前缀，由短到长（4/6/8 位）。 */
+    private List<String> ancestorCodes(String code) {
+        List<String> result = new ArrayList<String>();
+        if (code == null) {
+            return result;
+        }
+        for (int len = com.iot.admin.org.OrgService.ROOT_CODE_LENGTH;
+             len <= code.length() - 2; len += 2) {
+            result.add(code.substring(0, len));
+        }
+        return result;
+    }
+
+    private OrgProductView toView(Org org, Product product, ProductOrg relation) {
+        OrgProductView view = new OrgProductView();
+        view.setId(relation.getId());
+        view.setOrgId(org.getId());
+        view.setOrgCode(org.getCode());
+        view.setOrgName(org.getName());
+        view.setProductId(product.getId());
+        view.setProductCode(product.getCode());
+        view.setProductName(product.getName());
+        view.setSsoNavName(relation.getSsoNavName());
+        view.setValidFrom(relation.getValidFrom());
+        view.setValidTo(relation.getValidTo());
+        view.setSsoNavUrl(relation.getSsoNavUrl());
+        view.setStatus(relation.getStatus() == null ? "正式" : relation.getStatus());
+        view.setInherited(!org.getId().equals(relation.getOrgId()));
+        return view;
+    }
+
+    public static class PageResult<T> {
+        private final List<T> records;
+        private final long total;
+
+        public PageResult(List<T> records, long total) {
+            this.records = records == null ? new ArrayList<T>() : records;
+            this.total = total;
+        }
+
+        public List<T> getRecords() { return records; }
+        public long getTotal() { return total; }
     }
 
     private void validateStatus(String status) {

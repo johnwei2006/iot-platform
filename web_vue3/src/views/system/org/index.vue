@@ -24,6 +24,10 @@ const form = reactive({
 });
 const assign = reactive({ visible: false, orgId: '', orgName: '' });
 
+function isTopLevel(org: { code?: string | null; level?: number }): boolean {
+  return org.level === 1 || (!!org.code && org.code.length === 4);
+}
+
 async function refresh() {
   loading.value = true;
   try {
@@ -107,6 +111,10 @@ async function submit() {
 }
 
 function openAssign(record: OrgRecord) {
+  if (!isTopLevel(record)) {
+    ElMessage.warning('产品只需分配给一级机构，下级机构自动继承');
+    return;
+  }
   assign.orgId = record.id;
   assign.orgName = record.name;
   assign.visible = true;
@@ -164,7 +172,7 @@ onMounted(refresh);
               <el-tag v-if="data.status === 'DISABLED'" size="small" type="danger">{{ $t('common.disable') }}</el-tag>
             </span>
             <span class="tree-actions">
-              <el-button link type="primary" size="small" @click="openAssign(data)">{{ $t('org.assignProducts') }}</el-button>
+              <el-button v-if="isTopLevel(data)" link type="primary" size="small" @click="openAssign(data)">{{ $t('org.assignProducts') }}</el-button>
               <el-button
                 link
                 type="primary"

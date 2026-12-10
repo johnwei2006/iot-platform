@@ -6,6 +6,7 @@ import java.util.Optional;
 
 public interface ProductOrgRepository {
     List<ProductOrg> findAll();
+    Optional<ProductOrg> findById(String id);
     List<ProductOrg> findByOrgId(String orgId);
     List<ProductOrg> findByProductIds(Collection<String> productIds);
     List<ProductOrg> findByOrgIds(Collection<String> orgIds);

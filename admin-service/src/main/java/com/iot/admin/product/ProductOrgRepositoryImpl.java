@@ -24,6 +24,11 @@ public class ProductOrgRepositoryImpl implements ProductOrgRepository {
     }
 
     @Override
+    public Optional<ProductOrg> findById(String id) {
+        return Optional.ofNullable(mapper.selectById(id));
+    }
+
+    @Override
     public List<ProductOrg> findByOrgId(String orgId) {
         return mapper.selectList(Wrappers.<ProductOrg>lambdaQuery().eq(ProductOrg::getOrgId, orgId));
     }

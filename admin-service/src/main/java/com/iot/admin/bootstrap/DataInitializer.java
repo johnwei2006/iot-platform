@@ -359,19 +359,115 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    /** 系统管理产品下的产品管理页与按钮（旧库升级时补建，幂等）。 */
+    /** 系统管理产品下的产品管理目录：原页面迁入“产品列表”，新增“机构产品”。 */
     private void ensureSystemProductMenu() {
         Menu systemDir = menuRepository.findByPath("/system").orElse(null);
-        if (systemDir == null || menuRepository.findByPath("/system/product").isPresent()) {
+        if (systemDir == null) {
             return;
         }
-        Menu productMenu = menu("产品管理", Menu.TYPE_MENU, systemDir.getId(), "/system/product",
-                "system/product/index", "system:product:page", "50");
-        buttonOnce(productMenu.getId(), "产品新增", "system:product:create");
-        buttonOnce(productMenu.getId(), "产品编辑", "system:product:edit");
-        buttonOnce(productMenu.getId(), "产品删除", "system:product:delete");
-        buttonOnce(productMenu.getId(), "产品菜单配置", "system:product:bind-menu");
-        log.info("Bootstrap system product menu created");
+        java.util.Optional<Menu> existing = menuRepository.findByPath("/system/product");
+        Menu dir;
+        if (!existing.isPresent()) {
+            dir = menu("产品管理", Menu.TYPE_DIR, systemDir.getId(), "/system/product",
+                    null, null, "50");
+            log.info("Bootstrap product directory created under system product");
+        } else {
+            dir = existing.get();
+            if (!Menu.TYPE_DIR.equals(dir.getType())
+                    || dir.getComponent() != null || dir.getPerm() != null) {
+                // updateById 会忽略 null，必须用显式 SET 才能释放页面权限码。
+                menuRepository.convertToDirectory(dir.getId());
+                dir.setType(Menu.TYPE_DIR);
+                dir.setComponent(null);
+                dir.setPerm(null);
+                log.info("Bootstrap product menu converted to directory");
+            }
+            if (!"50".equals(dir.getSort())) {
+                dir.setSort("50");
+                menuRepository.save(dir);
+            }
+        }
+        String parentId = dir.getId();
+
+        Menu listMenu = menuRepository.findByPath("/system/product/list").orElse(null);
+        if (listMenu == null) {
+            // 兼容其它残留页面仍占用 system:product:page 的情况，直接迁移该记录。
+            java.util.Optional<Menu> permOwner = menuRepository.findByPerm("system:product:page");
+            if (permOwner.isPresent() && !parentId.equals(permOwner.get().getId())) {
+                listMenu = permOwner.get();
+                listMenu.setName("产品列表");
+                listMenu.setType(Menu.TYPE_MENU);
+                listMenu.setParentId(parentId);
+                listMenu.setPath("/system/product/list");
+                listMenu.setComponent("system/product/list/index");
+                listMenu.setPerm("system:product:page");
+                listMenu.setSort("10");
+            } else {
+                listMenu = menu("产品列表", Menu.TYPE_MENU, parentId, "/system/product/list",
+                        "system/product/list/index", "system:product:page", "10");
+            }
+            menuRepository.save(listMenu);
+        } else if (!Menu.TYPE_MENU.equals(listMenu.getType())
+                || !parentId.equals(listMenu.getParentId())
+                || !"system/product/list/index".equals(listMenu.getComponent())
+                || !"system:product:page".equals(listMenu.getPerm())) {
+            listMenu.setType(Menu.TYPE_MENU);
+            listMenu.setParentId(parentId);
+            listMenu.setComponent("system/product/list/index");
+            listMenu.setPerm("system:product:page");
+            menuRepository.save(listMenu);
+        }
+
+        // 原产品页面按钮挂在目录上会被侧栏当成二级菜单：迁移到“产品列表”下。
+        java.util.Map<String, String> legacyButtons = new java.util.LinkedHashMap<String, String>();
+        legacyButtons.put("system:product:create", "产品新增");
+        legacyButtons.put("system:product:edit", "产品编辑");
+        legacyButtons.put("system:product:delete", "产品删除");
+        legacyButtons.put("system:product:bind-menu", "产品菜单配置");
+        for (java.util.Map.Entry<String, String> entry : legacyButtons.entrySet()) {
+            java.util.Optional<Menu> button = menuRepository.findByPerm(entry.getKey());
+            if (button.isPresent()) {
+                Menu target = button.get();
+                if (!listMenu.getId().equals(target.getParentId())) {
+                    target.setParentId(listMenu.getId());
+                    menuRepository.save(target);
+                }
+            } else {
+                buttonOnce(listMenu.getId(), entry.getValue(), entry.getKey());
+            }
+        }
+
+        Menu orgMenu = menuRepository.findByPath("/system/product/org").orElseGet(() ->
+                menu("机构产品", Menu.TYPE_MENU, parentId, "/system/product/org",
+                        "system/product/org/index", "system:product:org:page", "20"));
+        buttonOnce(orgMenu.getId(), "机构产品编辑", "system:product:org:edit");
+        buttonOnce(orgMenu.getId(), "机构产品删除", "system:product:org:delete");
+
+        // 旧角色/产品授权指向原页面 id：补入两个子菜单，保持授权不丢失
+        java.util.List<String> childIds = java.util.List.of(listMenu.getId(), orgMenu.getId());
+        for (Role role : roleRepository.findAll()) {
+            if (role.getMenuIds() == null || !role.getMenuIds().contains(parentId)) {
+                continue;
+            }
+            java.util.List<String> ids = role.getMenuIds();
+            for (String childId : childIds) {
+                if (!ids.contains(childId)) {
+                    ids.add(childId);
+                }
+            }
+            roleRepository.save(role);
+        }
+        for (ProductMenu relation : productMenuRepository.findByMenuIds(java.util.List.of(parentId))) {
+            for (String childId : childIds) {
+                if (productMenuRepository.findByProductIdAndMenuId(relation.getProductId(), childId).isPresent()) {
+                    continue;
+                }
+                ProductMenu childRelation = new ProductMenu();
+                childRelation.setProductId(relation.getProductId());
+                childRelation.setMenuId(childId);
+                productMenuRepository.save(childRelation);
+            }
+        }
     }
 
     private void buttonOnce(String parentId, String name, String perm) {
@@ -677,6 +773,8 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/system/role", "Avatar");
         icons.put("/system/menu", "Menu");
         icons.put("/system/product", "Grid");
+        icons.put("/system/product/list", "List");
+        icons.put("/system/product/org", "OfficeBuilding");
         icons.put("/system/parameter", "Tickets");
         icons.put("/system/parameter/list", "Document");
         icons.put("/system/parameter/org", "OfficeBuilding");

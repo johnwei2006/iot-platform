@@ -17,20 +17,29 @@ const router = createRouter({
 });
 
 /** 注册动态菜单路由（仅一次；退出登录时 resetDynamicRoutes 重置标记）。返回本次是否新增了路由。 */
-async function ensureDynamicRoutes(): Promise<boolean> {
+async function ensureDynamicRoutes(forceReload = false): Promise<boolean> {
   const userStore = useUserStore();
-  if (isDynamicRegistered()) {
+  if (forceReload) {
+    userStore.resetMe();
+  }
+  if (isDynamicRegistered() && !forceReload) {
     return false;
   }
   await userStore.loadMe();
-  if (userStore.menus.length > 0) {
-    for (const record of buildRoutesFromMenus(userStore.menus)) {
-      router.addRoute('Layout', record);
-    }
-    setDynamicRegistered(true);
-    return true;
+  if (userStore.menus.length === 0) {
+    return false;
   }
-  return false;
+
+  let added = false;
+  for (const record of buildRoutesFromMenus(userStore.menus)) {
+    if (record.name && router.hasRoute(record.name)) {
+      continue;
+    }
+    router.addRoute('Layout', record);
+    added = true;
+  }
+  setDynamicRegistered(true);
+  return added;
 }
 
 // 全局前置守卫：标题设置 + 登录鉴权 + 动态菜单路由 + 角色鉴权
@@ -48,7 +57,12 @@ router.beforeEach(async (to) => {
     if (added) {
       return { path: to.path, query: to.query, hash: to.hash, replace: true };
     }
-    if (to.matched.length === 0) {
+    if (to.matched.length === 0 || to.name === 'NotFound') {
+      // 菜单可能在当前 SPA 会话建立后才新增；强制重拉 /me 并补注册缺失路由。
+      const recovered = await ensureDynamicRoutes(true);
+      if (recovered) {
+        return { path: to.path, query: to.query, hash: to.hash, replace: true };
+      }
       return { name: 'Home' };
     }
   }

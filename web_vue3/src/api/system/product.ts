@@ -5,6 +5,50 @@ export function fetchProducts(): Promise<ProductRecord[]> {
   return unwrap<ProductRecord[]>(adminHttp.get('/api/admin/products'));
 }
 
+export interface OrgProductRecord {
+  id: string;
+  orgId: string;
+  orgCode?: string | null;
+  orgName?: string | null;
+  productId: string;
+  productCode?: string | null;
+  productName?: string | null;
+  ssoNavName?: string | null;
+  validFrom?: string | null;
+  validTo?: string | null;
+  ssoNavUrl?: string | null;
+  status?: string | null;
+  inherited: boolean;
+}
+
+export interface OrgProductPage {
+  records: OrgProductRecord[];
+  total: number;
+}
+
+export function fetchOrgProductsPage(params: {
+  orgCode?: string;
+  name?: string;
+  page?: number;
+  size?: number;
+}): Promise<OrgProductPage> {
+  return unwrap<OrgProductPage>(adminHttp.get('/api/admin/org-products', { params }));
+}
+
+export function updateOrgProductAssignment(id: string, payload: {
+  ssoNavName: string;
+  validFrom: string;
+  validTo: string;
+  ssoNavUrl: string;
+  status: string;
+}): Promise<void> {
+  return unwrap<void>(adminHttp.put(`/api/admin/org-products/${encodeURIComponent(id)}`, payload));
+}
+
+export function deleteOrgProductAssignment(id: string): Promise<void> {
+  return unwrap<void>(adminHttp.delete(`/api/admin/org-products/${encodeURIComponent(id)}`));
+}
+
 export function createProduct(payload: {
   code: string; name: string; description?: string; sort?: string;
 }): Promise<ProductRecord> {

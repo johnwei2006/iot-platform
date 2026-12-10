@@ -13,6 +13,9 @@ public interface MenuRepository {
 
     Menu save(Menu menu);
 
+    /** 将原页面菜单显式转换为目录，确保 component/perm 被写成 NULL。 */
+    void convertToDirectory(String id);
+
     void delete(Menu menu);
 
     Optional<Menu> findByPath(String path);

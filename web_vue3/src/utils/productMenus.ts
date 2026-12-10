@@ -29,6 +29,16 @@ const DEFAULT_PRODUCTS: ProductView[] = [
   { id: 'product-system', name: '系统管理', path: '/system', sort: 99, menus: [] },
 ];
 
+/** 侧栏/动态路由只消费 DIR 与 MENU，按钮是权限点，不能当菜单渲染。 */
+function navigableMenus(nodes: MenuNode[]): MenuNode[] {
+  return nodes
+    .filter((node) => node.type === 'DIR' || node.type === 'MENU')
+    .map((node) => ({
+      ...node,
+      children: node.children ? navigableMenus(node.children) : undefined,
+    }));
+}
+
 function menuIconByPath(nodes: MenuNode[], path: string): string | undefined {
   for (const node of nodes) {
     if (node.path === path) return node.icon;
@@ -66,7 +76,7 @@ export function buildProducts(menus: MenuNode[], serverProducts?: ProductRecord[
           name: p.name,
           path,
           sort: Number(p.sort || 99),
-          menus: root ? (root.children || []).filter((m) => m.type === 'MENU' || m.type === 'DIR') : [],
+          menus: root ? navigableMenus(root.children || []) : [],
         } as ProductView;
       });
     return products.map((p) => (p.path === '/iot' ? mergeIotStatic(p, menus) : p))
@@ -79,7 +89,7 @@ export function buildProducts(menus: MenuNode[], serverProducts?: ProductRecord[
       name: node.name,
       path: node.path || node.id,
       sort: Number(node.sort || 99),
-      menus: (node.children || []).filter((child) => child.type === 'MENU' || child.type === 'DIR'),
+      menus: navigableMenus(node.children || []),
     });
   }
   if (products.size === 0) return DEFAULT_PRODUCTS;

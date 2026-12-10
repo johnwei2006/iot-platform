@@ -20,6 +20,20 @@ public class ProductOrg {
     @TableField("org_id")
     private String orgId;
 
+    @TableField("sso_nav_name")
+    private String ssoNavName;
+
+    @TableField("valid_from")
+    private Date validFrom;
+
+    @TableField("valid_to")
+    private Date validTo;
+
+    @TableField("sso_nav_url")
+    private String ssoNavUrl;
+
+    private String status = "正式";
+
     @TableField("created_at")
     private Date createdAt = new Date();
 
@@ -29,6 +43,16 @@ public class ProductOrg {
     public void setProductId(String productId) { this.productId = productId; }
     public String getOrgId() { return orgId; }
     public void setOrgId(String orgId) { this.orgId = orgId; }
+    public String getSsoNavName() { return ssoNavName; }
+    public void setSsoNavName(String ssoNavName) { this.ssoNavName = ssoNavName; }
+    public Date getValidFrom() { return validFrom; }
+    public void setValidFrom(Date validFrom) { this.validFrom = validFrom; }
+    public Date getValidTo() { return validTo; }
+    public void setValidTo(Date validTo) { this.validTo = validTo; }
+    public String getSsoNavUrl() { return ssoNavUrl; }
+    public void setSsoNavUrl(String ssoNavUrl) { this.ssoNavUrl = ssoNavUrl; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
     public Date getCreatedAt() { return createdAt; }
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 }

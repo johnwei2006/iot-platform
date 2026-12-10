@@ -3,6 +3,7 @@ package com.iot.admin.product;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,9 +84,75 @@ class ProductServiceTest {
         farm.setStatus("DISABLED");
         ProductOrg relation = new ProductOrg();
         relation.setProductId("p-iot");
+        Org org = new Org();
+        org.setId("o1");
+        org.setCode("0001");
+        when(orgRepository.findById("o1")).thenReturn(Optional.of(org));
+        when(orgRepository.findByCodeIn(any())).thenReturn(List.of(org));
         when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of(relation));
         when(productRepository.findByIdInAndStatus(any(), any())).thenReturn(List.of(iot));
 
         assertEquals(List.of(iot), service.productsOfOrg("o1"));
+    }
+
+    @Test
+    void assignProductsRejectsChildOrg() {
+        Org child = org("o2", "000101", "下级机构");
+        when(orgRepository.findById("o2")).thenReturn(Optional.of(child));
+
+        assertThrows(AppException.class, () -> service.assignOrgProducts("o2", List.of("p-iot")));
+        verify(productOrgRepository, never()).save(any());
+    }
+
+    @Test
+    void listOrgProductsExpandsInheritedRows() {
+        Org root = org("o1", "0001", "总部");
+        Org child = org("o2", "000101", "下级机构");
+        Product product = new Product();
+        product.setId("p-iot");
+        product.setCode("IOT");
+        product.setName("物联网");
+        ProductOrg relation = new ProductOrg();
+        relation.setId("po-1");
+        relation.setOrgId("o1");
+        relation.setProductId("p-iot");
+        relation.setStatus("正式");
+        when(orgRepository.findAll()).thenReturn(List.of(root, child));
+        when(productRepository.findAll()).thenReturn(List.of(product));
+        when(productOrgRepository.findAll()).thenReturn(List.of(relation));
+
+        ProductService.PageResult<OrgProductView> result =
+                service.listOrgProducts(null, null, null, 1, 10);
+
+        assertEquals(2L, result.getTotal());
+        assertEquals("o1", result.getRecords().get(0).getOrgId());
+        assertEquals(false, result.getRecords().get(0).isInherited());
+        assertEquals("o2", result.getRecords().get(1).getOrgId());
+        assertEquals(true, result.getRecords().get(1).isInherited());
+    }
+
+    @Test
+    void childOrgInheritsAncestorProducts() {
+        Org root = org("o1", "0001", "总部");
+        Org child = org("o2", "000101", "下级机构");
+        ProductOrg relation = new ProductOrg();
+        relation.setOrgId("o1");
+        relation.setProductId("p-iot");
+        Product iot = new Product();
+        iot.setId("p-iot");
+        when(orgRepository.findById("o2")).thenReturn(Optional.of(child));
+        when(orgRepository.findByCodeIn(any())).thenReturn(List.of(root, child));
+        when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of(relation));
+        when(productRepository.findByIdInAndStatus(any(), any())).thenReturn(List.of(iot));
+
+        assertEquals(List.of(iot), service.productsOfOrg("o2"));
+    }
+
+    private Org org(String id, String code, String name) {
+        Org org = new Org();
+        org.setId(id);
+        org.setCode(code);
+        org.setName(name);
+        return org;
     }
 }

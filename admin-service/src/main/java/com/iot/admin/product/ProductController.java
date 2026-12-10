@@ -2,6 +2,7 @@ package com.iot.admin.product;
 
 import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
+import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +13,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
 import java.util.List;
 
 /** 产品主数据、产品-菜单关系与机构产品分配（仅平台超管可写）。 */
@@ -90,6 +96,82 @@ public class ProductController {
         AdminAuditLogger.success(http, "product.assignOrgProducts", orgId,
                 "productCount=" + (request.getProductIds() == null ? 0 : request.getProductIds().size()));
         return ApiResponse.success(productIds);
+    }
+
+    /** 平台超管返回 null（全部机构）；机构管理员返回本机构编码。 */
+    private String orgScope(HttpServletRequest http) {
+        if (Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
+            return null;
+        }
+        return (String) http.getAttribute("org");
+    }
+
+    @GetMapping("/org-products")
+    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    public ApiResponse<ProductService.PageResult<OrgProductView>> listOrgProducts(
+            @RequestParam(required = false) String orgCode,
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            HttpServletRequest http) {
+        String scope = orgScope(http);
+        if (scope != null && !scope.isEmpty()
+                && (orgCode == null || orgCode.isEmpty() || !orgCode.startsWith(scope))) {
+            orgCode = scope;
+        }
+        return ApiResponse.success(productService.listOrgProducts(scope, orgCode, name, page, size));
+    }
+
+    @PutMapping("/org-products/{id}")
+    @RequireRoles({"SUPER_ADMIN"})
+    public ApiResponse<Void> updateOrgProduct(@PathVariable String id,
+                                              @RequestBody OrgProductRequest request,
+                                              HttpServletRequest http) {
+        productService.updateOrgAssignment(id, request.getSsoNavName(),
+                parseDate(request.getValidFrom()), parseDate(request.getValidTo()),
+                request.getSsoNavUrl(), request.getStatus());
+        AdminAuditLogger.success(http, "product.orgProduct.update", id, "status=" + request.getStatus());
+        return ApiResponse.success(null);
+    }
+
+    @DeleteMapping("/org-products/{id}")
+    @RequireRoles({"SUPER_ADMIN"})
+    public ApiResponse<Void> deleteOrgProduct(@PathVariable String id, HttpServletRequest http) {
+        productService.deleteOrgAssignment(id);
+        AdminAuditLogger.success(http, "product.orgProduct.delete", id, "");
+        return ApiResponse.success(null);
+    }
+
+    private Date parseDate(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            LocalDateTime parsed = LocalDateTime.parse(value.trim(),
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            return Date.from(parsed.atZone(ZoneId.systemDefault()).toInstant());
+        } catch (Exception e) {
+            throw AppException.badRequest("invalid date: " + value);
+        }
+    }
+
+    public static class OrgProductRequest {
+        private String ssoNavName;
+        private String validFrom;
+        private String validTo;
+        private String ssoNavUrl;
+        private String status;
+
+        public String getSsoNavName() { return ssoNavName; }
+        public void setSsoNavName(String ssoNavName) { this.ssoNavName = ssoNavName; }
+        public String getValidFrom() { return validFrom; }
+        public void setValidFrom(String validFrom) { this.validFrom = validFrom; }
+        public String getValidTo() { return validTo; }
+        public void setValidTo(String validTo) { this.validTo = validTo; }
+        public String getSsoNavUrl() { return ssoNavUrl; }
+        public void setSsoNavUrl(String ssoNavUrl) { this.ssoNavUrl = ssoNavUrl; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
     }
 
     public static class CreateProductRequest {
