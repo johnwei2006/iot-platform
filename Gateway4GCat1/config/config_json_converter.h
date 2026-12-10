@@ -5,7 +5,7 @@
 #include "../gateway_manager/gateway_info.h"
 
 
-bool config_gateway_info_to_json(gateway_info_t *gateway_info, config_gateway_serial_t *gateway_config, lte_info_t* lte_info, char *value);
+bool config_gateway_info_to_json(gateway_info_t *gateway_info, config_gateway_serial_t *gateway_config, lte_info_t* lte_info, char *value, uint32_t value_len);
 
 // =====================  JSON ↔ 结构体 互转接口  =====================
 /**
@@ -40,7 +40,7 @@ bool config_json_to_node(const char* json_str, config_node_list_t* node_cfg) ;
  * @param buf_len 缓冲区长度
  * @return 成功返回true，失败返回false
  */
-bool config_node_to_json(const config_node_list_t* node_cfg, char* out_json_buf);
+bool config_node_to_json(const config_node_list_t* node_cfg, char* out_json_buf, uint32_t out_buf_len);
 
 /**
  * @brief JSON字符串 → 传感器结构体
@@ -57,7 +57,7 @@ bool config_json_to_sensor(const char* json_str, config_sensor_list_t* sensor_cf
  * @param buf_len 缓冲区长度
  * @return 成功返回true，失败返回false
  */
-bool config_sensor_to_json(const config_sensor_list_t* sensor_cfg, char* out_json_buf);
+bool config_sensor_to_json(const config_sensor_list_t* sensor_cfg, char* out_json_buf, uint32_t out_buf_len);
 
 /**
  * @brief JSON字符串 → 设备结构体
@@ -74,7 +74,7 @@ bool config_json_to_device(const char* json_str, config_device_list_t* device_cf
  * @param buf_len 缓冲区长度
  * @return 成功返回true，失败返回false
  */
-bool config_device_to_json(const config_device_list_t* device_cfg, char* out_json_buf);
+bool config_device_to_json(const config_device_list_t* device_cfg, char* out_json_buf, uint32_t out_buf_len);
 // =====================  内部cJSON内存管理  =====================
 
 bool config_task_list_to_json(const config_gateway_task_list_t* task_list, char* out_json_buf);

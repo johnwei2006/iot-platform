@@ -7,6 +7,9 @@
 #define COPY_FLASH_BUFFER_SIZE  1024
 #define COPY_FLASH_COUNT        (APP_TOTAL_SIZE / (sizeof(uint32_t) * COPY_FLASH_BUFFER_SIZE))
 
+/* 升级备份缓冲 16KB 放入 CCM RAM（0x10000000, 64KB, 仅 CPU 可访问、无 DMA 使用），为主 SRAM 堆腾出空间 */
+uint8_t gateway_config_backup[GATEWAY_CONFIG_SIZE] __attribute__((at(0x10000000), zero_init));
+
 typedef void (*_func)(void);
 
 __weak void app_wdg_feed(void);

@@ -168,16 +168,19 @@ static void console_manager_thread_entry(void *parameter)
                     if(modbus_ret == RT_EOK)
                     {
                         rt_kprintf("console_modbus_message.value: 0x%02X,0x%02X\n", modbus_response_message.value[0],modbus_response_message.value[1]);
-                        rt_strncpy(console_command->value, (const char*)modbus_response_message.value, modbus_response_message.byte_number);
+                        /* 寄存器数据为二进制字节，格式化为十六进制文本回显（0x00 会被 strncpy 截断） */
+                        int pos = 0;
+                        for (int i = 0; i < modbus_response_message.byte_number && pos < COMMAND_VALUE_MAX_LENGTH - 4; i++)
+                        {
+                            pos += rt_snprintf(console_command->value + pos, COMMAND_VALUE_MAX_LENGTH - pos,
+                                               (i == 0) ? "%02X" : " %02X", modbus_response_message.value[i]);
+                        }
+                        console_command->value[pos] = '\0';
                     }
                     else
                     {
                         rt_kprintf("Modbus request failed! err: %d\r\n", modbus_ret);
                         memset(console_command->value, 0, COMMAND_VALUE_MAX_LENGTH);
-                    }
-                    if(modbus_response_message.byte_number > 0)
-                    {
-                        console_command->value[modbus_response_message.byte_number-1] = '\0';
                     }
 
                     rt_free(modbus_request_message);

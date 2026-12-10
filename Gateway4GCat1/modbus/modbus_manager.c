@@ -60,7 +60,9 @@ static rt_err_t modbus_send_with_retry(uint8_t *tx_buf, uint16_t tx_len,
         return -RT_ERROR;
     }
 
-    rt_sem_trytake(rs485_reply_sem);
+    /* 清空残留信号量：总线上其它主机/杂散帧触发的无人认领 sem_release 会累积计数，
+     * 不清空会让本请求第一次 sem_take 立刻取到过期的解析结果 */
+    while (rt_sem_trytake(rs485_reply_sem) == RT_EOK) { }
 
     for (retry = 0; retry < MODBUS_MAX_RETRY; retry++)
     {
@@ -74,9 +76,16 @@ static rt_err_t modbus_send_with_retry(uint8_t *tx_buf, uint16_t tx_len,
 
         rt_thread_mdelay(MODBUS_TURNAROUND_DELAY_MS);
 
-        ret = rt_sem_take(rs485_reply_sem, MODBUS_RESP_TIMEOUT_MS);
-        if (ret == RT_EOK)
+        /* 等待并校验响应：总线上可能存在其它主机（旁听到杂散请求/别的从机响应），
+         * 解析成功但从机地址/功能码与请求不符的帧直接忽略，继续等待本机响应 */
+        int matched = 0;
+        while (1)
         {
+            ret = rt_sem_take(rs485_reply_sem, MODBUS_RESP_TIMEOUT_MS);
+            if (ret != RT_EOK)
+            {
+                break;  /* 本轮等待超时，转外层重发 */
+            }
             if (modbus_parse_result == -6)
             {
                 rt_kprintf("modbus_request: slave exception, fc=0x%02X, exc_code=%d\n",
@@ -87,15 +96,28 @@ static rt_err_t modbus_send_with_retry(uint8_t *tx_buf, uint16_t tx_len,
             }
             if (modbus_parse_result < 0)
             {
-                rt_kprintf("modbus_request: parse error %d, retry %d/%d\n",
-                           modbus_parse_result, retry + 1, MODBUS_MAX_RETRY);
+                /* 帧不完整/回声/杂散帧：不重发，继续等真正的响应 */
                 continue;
             }
+            if (modbus_response_message.slave_address != tx_buf[0] ||
+                modbus_response_message.function_code != tx_buf[1])
+            {
+                rt_kprintf("modbus_request: response mismatch (addr=0x%02X fc=0x%02X), ignore\n",
+                           modbus_response_message.slave_address,
+                           modbus_response_message.function_code);
+                continue;
+            }
+            matched = 1;
             break;
         }
 
-        rt_kprintf("modbus_request: retry %d/%d, sem_take failed(ret=%d)!\n",
-                   retry + 1, MODBUS_MAX_RETRY, ret);
+        if (matched)
+        {
+            break;
+        }
+
+        rt_kprintf("modbus_request: retry %d/%d, no matched response!\n",
+                   retry + 1, MODBUS_MAX_RETRY);
     }
 
     /* 响应拷贝置于 rt_mutex_release 之前（C3：关闭回调覆盖竞态窗口） */

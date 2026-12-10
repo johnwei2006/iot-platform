@@ -31,10 +31,9 @@ static uint8_t FIRMWARE_VERSION[FIRMWARE_VERSION_LENGTH]  = {0x1A, 0x06, 0x1D}; 
 #pragma pack(1)
 typedef enum {
   NODE_TYPE_DATA    = 1,
-  NODE_TYPE_IRRI    = 2,
-  NODE_TYPE_ACT     = 3,
-  NODE_TYPE_MOTOR   = 4,
-  NODE_TYPE_VIRTURAL= 9
+  NODE_TYPE_CONTROL = 2,
+  NODE_TYPE_VIRTURAL= 3,
+  NODE_TYPE_THIRDPART = 4,
 } node_type_t;
 
 typedef enum {

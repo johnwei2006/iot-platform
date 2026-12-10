@@ -189,7 +189,7 @@ static flash_status add_or_update_config_node_serial(config_node_serial_t *confi
         flash_status status = block_read(*block_num, &config_node_existed, sizeof(config_node_serial_t));
         if(status != FLASH_OK){
             rt_kprintf("read_config_by_key: read node config failed!\n");
-            return RT_FALSE;
+            return status;
         }
         // update config_node_existed
         config_node->sensors_count = config_node_existed.sensors_count > MAX_CHANNELS ? MAX_CHANNELS : config_node_existed.sensors_count;
@@ -213,7 +213,7 @@ flash_status update_config_node(config_node_list_t *config_node_list){
     flash_status status = read_config_gateway_serial(&gateway_config);
     if(status != FLASH_OK){
         rt_kprintf("read_config_by_key: read gateway config failed!\n");
-        return RT_FALSE;
+        return status;
     }
     if(config_node_list->nodes_count > MAX_NODES){
         rt_kprintf("update_config_node: nodes_count %d exceeds MAX_NODES, clamp!\n", config_node_list->nodes_count);
@@ -250,7 +250,7 @@ flash_status update_config_node(config_node_list_t *config_node_list){
         status = add_or_update_config_node_serial(&config_node_list->config_nodes[i], &block_num);
         if(status != FLASH_OK){
             rt_kprintf("write_config_by_key: write node config failed!\n");
-            return RT_FALSE;
+            return status;
         }
         gateway_config.nodes_count++;
         gateway_config.node_block_numbers[gateway_config.nodes_count - 1] = block_num;
@@ -263,7 +263,7 @@ flash_status update_config_node(config_node_list_t *config_node_list){
     status = write_config_gateway_serial(&gateway_config);
     if(status != FLASH_OK){
         rt_kprintf("write_config_by_key: commit gateway config failed!\n");
-        return RT_FALSE;
+        return status;
     }
 
     for(uint8_t i = 0; i < block_nums_to_free_count; i++){
@@ -282,7 +282,7 @@ flash_status query_config_node_list(config_node_list_t *config_node_list){
     flash_status status = read_config_gateway_serial(&gateway_config);
     if(status != FLASH_OK){
         rt_kprintf("read_config_by_key: read gateway config failed!\n");
-        return RT_FALSE;
+        return status;
     }
     config_node_list->nodes_count = gateway_config.nodes_count;
     if(config_node_list->nodes_count > MAX_NODES){
@@ -291,10 +291,10 @@ flash_status query_config_node_list(config_node_list_t *config_node_list){
     }
     for(uint8_t i = 0; i < config_node_list->nodes_count; i++){
         config_node_serial_t config_node = {0};
-        status = block_read(gateway_config.node_block_numbers[i], &config_node, sizeof(config_node_serial_t)); 
+        status = block_read(gateway_config.node_block_numbers[i], &config_node, sizeof(config_node_serial_t));
         if(status != FLASH_OK){
             rt_kprintf("read_config_by_key: read node %d config failed!\n", i);
-            return RT_FALSE;
+            return status;
         }
         config_node_list->config_nodes[i].node_type = config_node.node_type;
         memcpy(config_node_list->config_nodes[i].node_id, config_node.node_id, NODE_ID_LENGTH);  
@@ -417,8 +417,8 @@ flash_status update_config_sensor_list(config_sensor_list_t *config_sensor_list)
     config_node_serial_t node_config = {0};
     flash_status status = read_config_node_serial(&node_config, config_sensor_list->node_id);
     if(status != FLASH_OK){
-        rt_kprintf("read_config_node_serial: read node config failed!\n");
-        return RT_FALSE;
+        rt_kprintf("update_config_sensor_list: read node config failed! status=%d\n", status);
+        return status;
     }
 
     if(config_sensor_list->sensor_count > MAX_CHANNELS){
@@ -455,7 +455,7 @@ flash_status update_config_sensor_list(config_sensor_list_t *config_sensor_list)
         status = add_or_update_config_sensor(&config_sensor_list->sensors[i], config_sensor_list->node_id, &block_num);
         if(status != FLASH_OK){
             rt_kprintf("add_or_update_config_sensor: write sensor config failed!\n");
-            return RT_FALSE;
+            return status;
         }
         node_config.sensors_count++;
         node_config.sensor_block_numbers[node_config.sensors_count - 1] = block_num;
@@ -469,7 +469,7 @@ flash_status update_config_sensor_list(config_sensor_list_t *config_sensor_list)
     status = block_write(node_block_num, &node_config, sizeof(config_node_serial_t));
     if(status != FLASH_OK){
         rt_kprintf("update_config_sensor_list: write node config failed!\n");
-        return RT_FALSE;
+        return status;
     }
 
     for(uint8_t i = 0; i < block_nums_to_free_count; i++){
@@ -487,7 +487,7 @@ flash_status query_config_sensor_list(config_sensor_list_t *config_sensor_list){
     flash_status status = read_config_node_serial(&node_config, config_sensor_list->node_id);
     if(status != FLASH_OK){
         rt_kprintf("read_config_by_key: read node config failed!\n");
-        return RT_FALSE;
+        return status;
     }
     if(node_config.sensors_count > MAX_CHANNELS){
         rt_kprintf("query_config_sensor_list: sensors_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.sensors_count);
@@ -498,7 +498,7 @@ flash_status query_config_sensor_list(config_sensor_list_t *config_sensor_list){
         status = read_config_sensor(&config_sensor_list->sensors[i], config_sensor_list->node_id, node_config.sensor_block_numbers[i]);
         if(status != FLASH_OK){
             rt_kprintf("read_config_by_key: read sensor config failed!\n");
-            return RT_FALSE;
+            return status;
         }
     }
     rt_memcpy(config_sensor_list->config_time, node_config.config_time, sizeof(node_config.config_time));
@@ -573,8 +573,8 @@ flash_status update_config_device_list(config_device_list_t *config_device_list)
     config_node_serial_t node_config = {0};
     flash_status status = read_config_node_serial(&node_config, config_device_list->node_id);
     if(status != FLASH_OK){
-        rt_kprintf("read_config_by_key: read node config failed!\n");
-        return RT_FALSE;
+        rt_kprintf("update_config_device_list: read node config failed! status=%d\n", status);
+        return status;
     }
 
     if(config_device_list->device_count > MAX_CHANNELS){
@@ -611,7 +611,7 @@ flash_status update_config_device_list(config_device_list_t *config_device_list)
         status = add_or_update_config_device(&config_device_list->devices[i], config_device_list->node_id, &block_num);
         if(status != FLASH_OK){
             rt_kprintf("write_config_by_key: write device config failed!\n");
-            return RT_FALSE;
+            return status;
         }
         node_config.devices_count++;
         node_config.device_block_numbers[node_config.devices_count - 1] = block_num;
@@ -625,7 +625,7 @@ flash_status update_config_device_list(config_device_list_t *config_device_list)
     status = block_write(node_block_num, &node_config, sizeof(config_node_serial_t));
     if(status != FLASH_OK){
         rt_kprintf("update_config_device_list: write node config failed!\n");
-        return RT_FALSE;
+        return status;
     }
 
     for(uint8_t i = 0; i < block_nums_to_free_count; i++){
@@ -642,8 +642,8 @@ flash_status query_config_device_list(config_device_list_t *config_device_list){
     config_node_serial_t node_config = {0};
     flash_status status = read_config_node_serial(&node_config, config_device_list->node_id);
     if(status != FLASH_OK){
-        rt_kprintf("read_config_by_key: read node config failed!\n");
-        return RT_FALSE;
+        rt_kprintf("query_config_device_list: read node config failed! status=%d\n", status);
+        return status;
     }
     if(node_config.devices_count > MAX_CHANNELS){
         rt_kprintf("query_config_device_list: devices_count %d exceeds MAX_CHANNELS, clamp!\n", node_config.devices_count);
@@ -653,7 +653,7 @@ flash_status query_config_device_list(config_device_list_t *config_device_list){
         status = read_config_device(&config_device_list->devices[i], config_device_list->node_id, node_config.device_block_numbers[i]);
         if(status != FLASH_OK){
             rt_kprintf("read_config_by_key: read device config failed!\n");
-            return RT_FALSE;
+            return status;
         }
     }
     config_device_list->device_count = node_config.devices_count;
@@ -772,7 +772,10 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
         lte_info_t lte_info = {0};
         get_lte_info(&lte_info);
 
-        config_gateway_info_to_json(&gateway_info, &gateway_config, &lte_info, value);
+        if (!config_gateway_info_to_json(&gateway_info, &gateway_config, &lte_info, value, value_len)) {
+            rt_kprintf("read_config_by_key: config_gateway_info_to_json failed!\n");
+            return RT_FALSE;
+        }
         return RT_TRUE;
     //2. read GATEWAY CONFIG
     } else if(strncasecmp(key, "GATEWAY_CONFIG", rt_strlen("GATEWAY_CONFIG")) == 0){
@@ -783,7 +786,10 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
             return RT_FALSE;
         }
 
-        config_gateway_to_json(&gateway_config, value);
+        if (!config_gateway_to_json(&gateway_config, value)) {
+            rt_kprintf("read_config_by_key: config_gateway_to_json failed!\n");
+            return RT_FALSE;
+        }
         //rt_kprintf("read_config_by_key: gateway config json: %s\n", value);
         return RT_TRUE;
     //3. read NODE CONFIG
@@ -823,7 +829,10 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
             node_config_list.config_nodes[i].sensors_count = config_node.sensors_count;
             node_config_list.config_nodes[i].devices_count = config_node.devices_count;
         }
-        config_node_to_json(&node_config_list, value);
+        if (!config_node_to_json(&node_config_list, value, value_len)) {
+            rt_kprintf("read_config_by_key: config_node_to_json failed!\n");
+            return RT_FALSE;
+        }
         return RT_TRUE;
     //4. read SENSOR CONFIG
     } else if(strncasecmp(key, "CONFIG_SENSOR", rt_strlen("CONFIG_SENSOR")) == 0){
@@ -867,7 +876,11 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
         }
         memcpy(config_sensor_list->config_time, config_node.config_time, sizeof(config_node.config_time));
         
-        config_sensor_to_json(config_sensor_list, value);
+        if (!config_sensor_to_json(config_sensor_list, value, value_len)) {
+            rt_kprintf("read_config_by_key: config_sensor_to_json failed!\n");
+            rt_free(config_sensor_list);
+            return RT_FALSE;
+        }
         rt_free(config_sensor_list);
         return RT_TRUE;
     //5. read DEVICE CONFIG
@@ -911,7 +924,11 @@ bool config_manager_read_config(char* key, char* value, uint32_t value_len){
         }
         memcpy(config_device_list->config_time, config_node.config_time, sizeof(config_node.config_time));
         
-        config_device_to_json(config_device_list, value);
+        if (!config_device_to_json(config_device_list, value, value_len)) {
+            rt_kprintf("read_config_by_key: config_device_to_json failed!\n");
+            rt_free(config_device_list);
+            return RT_FALSE;
+        }
         rt_free(config_device_list);
         return RT_TRUE;
     } else if(strncasecmp(key, "FLASH_BLOCK_INFO", rt_strlen("FLASH_BLOCK_INFO")) == 0){
@@ -968,7 +985,10 @@ bool config_manager_write_config(char* key, const char* json_value){
     //1. write GATEWAY CONFIG
     if(rt_strncmp(key, "GATEWAY_CONFIG", rt_strlen("GATEWAY_CONFIG")) == 0){
         config_gateway_serial_t gateway_config = {0};
-        config_json_to_gateway(json_value, &gateway_config);
+        if (!config_json_to_gateway(json_value, &gateway_config)) {
+            rt_kprintf("write_config_by_key: config_json_to_gateway parse failed!\n");
+            return RT_FALSE;
+        }
         status = update_config_gateway(&gateway_config);
         if(status != FLASH_OK){
             rt_kprintf("write_config_by_key: update gateway config failed!\n");
@@ -982,8 +1002,11 @@ bool config_manager_write_config(char* key, const char* json_value){
             rt_kprintf("write_config_by_key: alloc config_node_list failed!\n");
             return RT_FALSE;
         }
-        config_json_to_node(json_value, config_node_list);
-
+        if (!config_json_to_node(json_value, config_node_list)) {
+            rt_kprintf("write_config_by_key: config_json_to_node parse failed!\n");
+            rt_free(config_node_list);
+            return RT_FALSE;
+        }
         status = update_config_node(config_node_list);
         rt_free(config_node_list);
         if(status != FLASH_OK){
@@ -998,8 +1021,11 @@ bool config_manager_write_config(char* key, const char* json_value){
             rt_kprintf("write_config_by_key: alloc config_sensor_list failed!\n");
             return RT_FALSE;
         }
-        config_json_to_sensor(json_value, config_sensor_list);
-
+        if (!config_json_to_sensor(json_value, config_sensor_list)) {
+            rt_kprintf("write_config_by_key: config_json_to_sensor parse failed!\n");
+            rt_free(config_sensor_list);
+            return RT_FALSE;
+        }
         status = update_config_sensor_list(config_sensor_list);
         rt_free(config_sensor_list);
         if(status != FLASH_OK){
@@ -1014,8 +1040,11 @@ bool config_manager_write_config(char* key, const char* json_value){
             rt_kprintf("write_config_by_key: alloc config_device_list failed!\n");
             return RT_FALSE;
         }
-        config_json_to_device(json_value, config_device_list);
-
+        if (!config_json_to_device(json_value, config_device_list)) {
+            rt_kprintf("write_config_by_key: config_json_to_device parse failed!\n");
+            rt_free(config_device_list);
+            return RT_FALSE;
+        }
         status = update_config_device_list(config_device_list);
         rt_free(config_device_list);
         if(status != FLASH_OK){

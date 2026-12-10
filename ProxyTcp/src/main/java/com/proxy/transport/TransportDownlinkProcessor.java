@@ -116,8 +116,8 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 		try {
 			send(message);
 			status.setStatus(Status.SENT);
-			logger.info("Success to send message to device##############################");
-			logger.info("Device  Id      : " + downlinkMessage.getDeviceId());
+			logger.info("Success to send message to device: ###############################################");
+			logger.info("Gateway Id      : " + downlinkMessage.getDeviceId());
 			logger.info("Node    Id      : " + downlinkMessage.getNodeId());
 			logger.info("ip/port         : " + message.getIp() + "/" + message.getPort());
 			logger.info("Service type    : " + downlinkMessage.getServiceType());

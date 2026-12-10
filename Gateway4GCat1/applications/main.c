@@ -88,6 +88,12 @@ void connect_callback(lte_state_t lte_status){
           rt_kprintf("Info: gateway auth request service executed\n");
           auth_service->service_execute(RT_NULL, RT_NULL);
         }
+
+        service_t* time_sync_service = query_service_by_type(SERVICE_TYPE_TIME_SYNC_REQUEST);
+        if(time_sync_service != RT_NULL) {
+          rt_kprintf("Info: time sync request service executed\n");
+          time_sync_service->service_execute(RT_NULL, RT_NULL);
+        }
     }
     else{
         rt_kprintf("[LED] Setting LED to slow blink (2000, 2000)\n");

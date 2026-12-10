@@ -38,6 +38,10 @@ ROOT="${DEPLOY_ROOT:-/opt/iot-platform}"
 ROOT="${ROOT%/}"
 JAVA_BIN="${JAVA_BIN:-/usr/bin/java}"
 SERVER_IP="${SERVER_IP:-}"
+# 组件子集（systemd 单元名）。默认全部六个；只部署部分服务时在 env 中设置：
+#   COMPONENTS="auth-service admin-service platform-java"   （web/nginx 用 "web" 表示）
+COMPONENTS="${COMPONENTS:-auth-service admin-service platform-java proxytcp gatewaymock}"
+has() { [[ " $COMPONENTS " == *" $1 "* ]]; }
 
 if [[ "$SERVER_IP" != *.* ]] || [[ "$SERVER_IP" == *'填写'* ]]; then
   echo "SERVER_IP is not set in $ENV_FILE" >&2
@@ -92,7 +96,7 @@ mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp/data,gateway
 chmod 700 "$ROOT/secrets"
 
 LOG_PATH="${LOG_PATH:-/opt/iot-platform/log}"
-for app in auth-service admin-service platform-java proxytcp gatewaymock; do
+for app in $COMPONENTS; do
   mkdir -p "$LOG_PATH/$app"
 done
 chown -R iot:iot "$LOG_PATH"
@@ -134,16 +138,19 @@ if [[ "${INIT_DB:-0}" == "1" ]]; then
 fi
 
 echo "[install] artifacts"
-copy_jar auth-service  "$ROOT/auth-service/auth-service.jar"
-copy_jar admin-service "$ROOT/admin-service/admin-service.jar"
-copy_jar platform_java "$ROOT/platform-java/platform-java.jar"
-copy_jar ProxyTcp      "$ROOT/proxytcp/proxytcp.jar"
-copy_jar GatewayMock   "$ROOT/gatewaymock/gateway-mock.jar"
-if [[ ! -d "$REPO_DIR/web_vue3/dist" ]]; then
-  echo "web_vue3/dist missing; run deploy/build.sh first" >&2
-  exit 1
+# 单元名 -> bundle 模块目录名:jar 名
+declare -A MODULE_DIR=( [auth-service]=auth-service [admin-service]=admin-service [platform-java]=platform_java [proxytcp]=ProxyTcp [gatewaymock]=GatewayMock )
+declare -A JAR_NAME=(  [auth-service]=auth-service.jar [admin-service]=admin-service.jar [platform-java]=platform-java.jar [proxytcp]=proxytcp.jar [gatewaymock]=gateway-mock.jar )
+for m in $COMPONENTS; do
+  copy_jar "${MODULE_DIR[$m]}" "$ROOT/$m/${JAR_NAME[$m]}"
+done
+if has web; then
+  if [[ ! -d "$REPO_DIR/web_vue3/dist" ]]; then
+    echo "web_vue3/dist missing; run deploy/build.sh first" >&2
+    exit 1
+  fi
+  cp -a "$REPO_DIR/web_vue3/dist/." "$ROOT/web/dist/"
 fi
-cp -a "$REPO_DIR/web_vue3/dist/." "$ROOT/web/dist/"
 
 echo "[install] secrets (RS256 + HMAC + gateway token)"
 # 重跑时保留上次安装生成的真实密钥，避免占位符被重新随机化
@@ -177,6 +184,7 @@ chmod 600 "$ROOT/secrets.env"
 chown iot:iot "$ROOT/secrets.env" "$ROOT/secrets"
 
 echo "[install] gateway start script"
+if has gatewaymock; then
 cat >"$ROOT/gatewaymock/start.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -195,18 +203,19 @@ exec "${JAVA_BIN:-/usr/bin/java}" -jar "$(dirname "$0")/gateway-mock.jar" \
 EOF
 chmod 750 "$ROOT/gatewaymock/start.sh"
 chown iot:iot "$ROOT/gatewaymock/start.sh"
+fi
 
 echo "[install] systemd units"
-for unit in auth-service admin-service platform-java proxytcp gatewaymock; do
+for unit in $COMPONENTS; do
   sed -e "s|/opt/iot-platform|$ROOT|g" -e "s|/usr/bin/java|$JAVA_BIN|g" \
     "$SCRIPT_DIR/systemd/$unit.service" >"/etc/systemd/system/$unit.service"
 done
 systemctl daemon-reload
-for unit in auth-service admin-service platform-java proxytcp gatewaymock; do
+for unit in $COMPONENTS; do
   systemctl enable "$unit" >/dev/null
 done
 
-if command -v nginx >/dev/null 2>&1; then
+if has web && command -v nginx >/dev/null 2>&1; then
   echo "[install] nginx"
   mkdir -p /etc/nginx/snippets
   sed "s|/opt/iot-platform|$ROOT|g" "$SCRIPT_DIR/nginx/iot-platform.conf" \
@@ -222,23 +231,28 @@ fi
 
 echo "[install] start services in dependency order"
 # 用 restart 而非 start：重复安装时强制重载新 env/jar（start 对已运行服务是空操作）
-systemctl restart auth-service
-wait_port "${AUTH_PORT:-9000}" auth-service
-systemctl restart admin-service
-wait_port "${ADMIN_PORT:-9001}" admin-service
-systemctl restart platform-java
-wait_port "${PLATFORM_PORT:-9002}" platform-java
-systemctl restart proxytcp
-wait_port "${PROXY_TCP_PORT:-50001}" proxytcp
-systemctl restart gatewaymock
+start_unit() { # $1=单元名 $2=端口变量名 $3=默认端口
+  has "$1" || return 0
+  systemctl restart "$1"
+  wait_port "${!2:-$3}" "$1"
+}
+start_unit auth-service AUTH_PORT 9000
+start_unit admin-service ADMIN_PORT 9001
+start_unit platform-java PLATFORM_PORT 9002
+start_unit proxytcp PROXY_TCP_PORT 50001
+has gatewaymock && systemctl restart gatewaymock
 sleep 3
-systemctl is-active auth-service admin-service platform-java proxytcp gatewaymock
+systemctl is-active $COMPONENTS
 
 echo
 echo "[install] done"
-echo "  UI:            http://$SERVER_IP:${WEB_PORT:-18080}/"
-echo "  auth:          http://$SERVER_IP:${WEB_PORT:-18080}/api/auth/login"
-echo "  admin:         http://$SERVER_IP:${WEB_PORT:-18080}/admin-api/menus/tree"
-echo "  platform data: http://$SERVER_IP:${WEB_PORT:-18080}/api/devices"
-echo "  gateway TCP:   $SERVER_IP:${PROXY_TCP_PORT:-50001}"
-echo "  logs:          journalctl -u gatewaymock -f"
+if has web; then
+  echo "  UI:            http://$SERVER_IP:${WEB_PORT:-18080}/"
+  echo "  auth:          http://$SERVER_IP:${WEB_PORT:-18080}/api/auth/login"
+  echo "  admin:         http://$SERVER_IP:${WEB_PORT:-18080}/admin-api/menus/tree"
+  echo "  platform data: http://$SERVER_IP:${WEB_PORT:-18080}/api/devices"
+fi
+has auth-service && echo "  auth api:      http://$SERVER_IP:${AUTH_PORT:-9000}/api/auth/login"
+has platform-java && echo "  platform api:  http://$SERVER_IP:${PLATFORM_PORT:-9002}/actuator/health"
+has proxytcp && echo "  gateway TCP:   $SERVER_IP:${PROXY_TCP_PORT:-50001}"
+echo "  logs:          journalctl -u $COMPONENTS -f"

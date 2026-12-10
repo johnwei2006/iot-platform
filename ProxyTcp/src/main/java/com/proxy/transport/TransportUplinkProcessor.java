@@ -187,8 +187,8 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			err.printStackTrace();
 			logger.error(err.getMessage());
 		}
-		logger.info("Received message from " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort() + " size:" + completeMessage.length + "&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&");
-		logger.info("Device  Id      : " + decodedUplinkTransportMessage.getDeviceId());
+		logger.info("Received message from " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort() + " size:" + completeMessage.length + "\r\n&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&");
+		logger.info("Gateway Id      : " + decodedUplinkTransportMessage.getDeviceId());
 		logger.info("Node    Id      : " + decodedUplinkTransportMessage.getNodeId());
 		logger.info("Service type    : " + decodedUplinkTransportMessage.getServiceType());
 		logger.info("Service version : " + decodedUplinkTransportMessage.getServiceVersion());
@@ -261,12 +261,12 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			}
 	
 		// TTL 过期不再转发；ACK 已回复，设备无需重传
-		if (timeToLiveHandler.hasExpired(decodedUplinkTransportMessage)) {
-			logger.warn("Dropped expired uplink message: deviceId={}, eventId={}, messageId={}",
-					decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getEventId(),
-					decodedUplinkTransportMessage.getMessageId());
-			return;
-		}
+		// if (timeToLiveHandler.hasExpired(decodedUplinkTransportMessage)) {
+		// 	logger.warn("Dropped expired uplink message: deviceId={}, eventId={}, messageId={}",
+		// 			decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getEventId(),
+		// 			decodedUplinkTransportMessage.getMessageId());
+		// 	return;
+		// }
 
 		String serviceProxy = environment.getProperty(Constants.SERVICEPROXY);
 		if (serviceProxy == null) {
@@ -311,6 +311,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			}
 
 			try {
+				//logger.info("try to call mq with deviceid: {}, reqeust: {}", decodedUplinkTransportMessage.getDeviceId(), requestJsonString);
 				callMQService(requestJsonString, decodedUplinkTransportMessage.getDeviceId());
 			} catch (Exception e) {
 				logger.error("Failed to publish uplink to MQ, releasing dedup claim: deviceId={}, eventId={}, messageId={}, dedupKey={}",
@@ -384,7 +385,8 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 
 			synchronized (pendingPublishLock) {
 				try {
-					//callMQService(requestJsonString, item.getDeviceId());
+					//logger.info("try to call mq with deviceid: {}, reqeust: {}", item.getDeviceId(), requestJsonString);
+					callMQService(requestJsonString, item.getDeviceId());
 				} catch (Exception e) {
 					logger.error("Failed to retry PENDING uplink message: deviceId={}, dedupKey={}",
 							item.getDeviceId(), dedupKey, e);

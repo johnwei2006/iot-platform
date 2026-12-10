@@ -15,8 +15,9 @@ ENV_FILE="${2:-$REPO_DIR/deploy/.env}"
 if [[ ! -f "$ENV_FILE" ]]; then
   ENV_FILE="$REPO_DIR/deploy/.env.prod"
 fi
+# 组件子集（bundle 模块目录名；web_vue3 用 "web_vue3" 表示），默认全部
+MODULES="${COMPONENTS:-auth-service admin-service platform_java ProxyTcp GatewayMock}"
 STAGE="$OUT_DIR/iot-platform-bundle"
-MODULES="auth-service admin-service platform_java ProxyTcp GatewayMock"
 
 for m in $MODULES; do
   jar="$(find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -print -quit 2>/dev/null || true)"
@@ -24,11 +25,13 @@ for m in $MODULES; do
     echo "jar not found for $m; run deploy/build.sh first" >&2
     exit 1
   fi
+done
+if [[ " $MODULES " == *" web_vue3 "* ]]; then
   if [[ ! -d "$REPO_DIR/web_vue3/dist" ]]; then
     echo "web_vue3/dist missing; run deploy/build.sh first" >&2
     exit 1
   fi
-done
+fi
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE/deploy"
@@ -49,8 +52,10 @@ for m in $MODULES; do
   mkdir -p "$STAGE/$m/target"
   find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -exec cp {} "$STAGE/$m/target/" \;
 done
-mkdir -p "$STAGE/web_vue3"
-cp -a "$REPO_DIR/web_vue3/dist" "$STAGE/web_vue3/dist"
+if [[ " $MODULES " == *" web_vue3 "* ]]; then
+  mkdir -p "$STAGE/web_vue3"
+  cp -a "$REPO_DIR/web_vue3/dist" "$STAGE/web_vue3/dist"
+fi
 
 TARBALL="$OUT_DIR/iot-platform-bundle-$(date +%Y%m%d-%H%M%S).tar.gz"
 tar -czf "$TARBALL" -C "$OUT_DIR" iot-platform-bundle

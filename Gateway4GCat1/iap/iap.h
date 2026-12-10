@@ -101,7 +101,8 @@ typedef struct {
 #pragma pack()
 
 // 网关配置区备份缓冲区，用于写入升级标志时保护网关配置区数据
-static uint8_t gateway_config_backup[GATEWAY_CONFIG_SIZE];
+// 定义在 iap.c（置于 CCM RAM，避免占用主 SRAM 的堆空间）
+extern uint8_t gateway_config_backup[GATEWAY_CONFIG_SIZE];
 
 int IAP_AddressCheck(uint32_t app_address);
 int IAP_CopyAppFromBackupApp(void);

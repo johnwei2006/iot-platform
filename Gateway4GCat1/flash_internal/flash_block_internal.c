@@ -522,8 +522,13 @@ int flash_block_manager_init(void)
     bool loaded = false;
 
     /* 1) 尝试从 Section11 加载（头有效→镜像校验→日志回放） */
-    if (cfg_load_from_internal() == FLASH_OK) {
+    flash_status load_ret = cfg_load_from_internal();
+    if (load_ret == FLASH_OK) {
+        rt_kprintf("cfg: loaded from flash image (used=%d/%d)\r\n", g_block_mgr.used_block_num, BLOCK_NUM_TOTAL);
         loaded = true;
+    } else {
+        rt_kprintf("cfg: flash image load failed, status=%d (%d=not_found/erased, %d=crc_error)\r\n",
+                   load_ret, FLASH_ERROR_NOT_FOUND, FLASH_ERROR_CRC);
     }
 
     /* 2) 加载失败 → 自动从旧 FRAM 布局导入存量配置并压缩落盘
@@ -534,6 +539,7 @@ int flash_block_manager_init(void)
             rt_kprintf("FRAM init failed, skip legacy config import\r\n");
         } else if (cfg_import_from_fram() == FLASH_OK) {
             if (cfg_compact() == FLASH_OK) {
+                rt_kprintf("cfg: imported legacy config from FRAM\r\n");
                 psk_backup_save_from_image();   /* AUTH_SECRET 备份到 RTC 兜底 */
                 loaded = true;
             }
@@ -542,6 +548,7 @@ int flash_block_manager_init(void)
 
     /* 3) 仍失败 → 空配置初始化 */
     if (!loaded) {
+        rt_kprintf("cfg: empty config init (no image, no FRAM backup)\r\n");
         block_manager_init_empty(&g_block_mgr);
         memset(g_block_data, 0xFF, sizeof(g_block_data));
         if (cfg_compact() != FLASH_OK) return -1;
