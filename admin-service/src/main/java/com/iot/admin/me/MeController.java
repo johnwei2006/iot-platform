@@ -3,11 +3,14 @@ package com.iot.admin.me;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuService;
+import com.iot.admin.parameter.ParameterService;
 import com.iot.admin.product.ProductPermissionResolver;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.role.Role;
 import com.iot.admin.role.RoleService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,18 +30,24 @@ import java.util.Map;
 @RequestMapping("/api/admin")
 public class MeController {
 
+    private static final Logger log = LoggerFactory.getLogger(MeController.class);
+    private static final List<String> BRAND_PARAM_CODES = List.of("010006", "010007", "020001");
+
     private final MenuService menuService;
     private final RoleService roleService;
     private final OrgRepository orgRepository;
     private final ProductPermissionResolver permissionResolver;
+    private final ParameterService parameterService;
 
     @Autowired
     public MeController(MenuService menuService, RoleService roleService,
-                        OrgRepository orgRepository, ProductPermissionResolver permissionResolver) {
+                        OrgRepository orgRepository, ProductPermissionResolver permissionResolver,
+                        ParameterService parameterService) {
         this.menuService = menuService;
         this.roleService = roleService;
         this.orgRepository = orgRepository;
         this.permissionResolver = permissionResolver;
+        this.parameterService = parameterService;
     }
 
     @GetMapping("/me")
@@ -69,6 +78,7 @@ public class MeController {
         result.put("products", resolved.getProducts());
         result.put("dataScopes", dataScopes == null
                 ? new LinkedHashMap<String, String>() : dataScopes);
+        result.put("parameters", resolveParameters(orgCode));
         return ApiResponse.success(result);
     }
 
@@ -78,6 +88,16 @@ public class MeController {
             ids.add(menu.getId());
         }
         return ids;
+    }
+
+    /** 品牌参数只是增强信息，查询失败不能拖垮 /me 的菜单与权限。 */
+    private Map<String, String> resolveParameters(String orgCode) {
+        try {
+            return parameterService.resolveEffective(orgCode, BRAND_PARAM_CODES);
+        } catch (RuntimeException e) {
+            log.warn("Resolve brand parameters failed for org {}: {}", orgCode, e.getMessage());
+            return new LinkedHashMap<String, String>();
+        }
     }
 
     private Map<String, Object> userInfo(String subject, List<String> roles,

@@ -1,5 +1,3 @@
-/** 科百云田业务类型（与 web_vue3/src/types/kb.ts 同构） */
-
 export interface DeviceEntry {
   deviceId: string;
   nodeId?: string;

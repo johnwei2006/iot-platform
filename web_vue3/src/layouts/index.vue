@@ -11,6 +11,7 @@ import { useLocaleStore } from '@/stores/modules/locale';
 import { LOCALES, type AppLocale } from '@/locales';
 import { unreadCount } from '@/api/system/me';
 import { buildProducts, productOfPath, type ProductView } from '@/utils/productMenus';
+import { resolveBrandIcon } from '@/utils/brand';
 import type { MenuNode } from '@/types';
 import { resetDynamicRoutes } from '@/router/dynamicState';
 
@@ -24,8 +25,16 @@ const localeStore = useLocaleStore();
 const username = computed(() => userStore.userInfo?.name ?? t('layout.notLoggedIn'));
 const orgName = computed(() => userStore.userInfo?.orgName || userStore.userInfo?.orgCode || t('layout.notAssignedOrg'));
 const brandName = computed(() => userStore.parameters['010006'] || t('layout.brand'));
-const brandIcon = computed(() => userStore.parameters['010007'] || '科');
-const brandIconUrl = computed(() => /\.(png|jpe?g|svg)$/i.test(brandIcon.value) ? brandIcon.value : '');
+const brandIconFailed = ref(false);
+const brandIcon = computed(() => brandIconFailed.value
+  ? resolveBrandIcon(null)
+  : resolveBrandIcon(userStore.parameters['010007']));
+function onBrandIconError(): void {
+  brandIconFailed.value = true;
+}
+watch(() => userStore.parameters['010007'], () => {
+  brandIconFailed.value = false;
+});
 const activeMenu = computed(() => route.path);
 const products = computed<ProductView[]>(() => buildProducts(userStore.menus, userStore.products));
 
@@ -102,8 +111,9 @@ onMounted(() => {
   <el-container class="kb-shell">
     <header class="kb-topbar">
       <div class="kb-brand">
-        <img v-if="brandIconUrl" :src="brandIconUrl" class="kb-brand__mark kb-brand__img" :alt="brandName" />
-        <span v-else class="kb-brand__mark" aria-hidden="true">{{ brandIcon }}</span>
+        <img v-if="brandIcon.isImage" :src="brandIcon.src" class="kb-brand__mark kb-brand__img"
+             :alt="brandName" @error="onBrandIconError" />
+        <span v-else class="kb-brand__mark" aria-hidden="true">{{ brandIcon.text }}</span>
         <span class="kb-brand__name">{{ brandName }}</span>
       </div>
 

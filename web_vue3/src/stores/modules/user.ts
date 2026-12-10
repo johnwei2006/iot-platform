@@ -10,6 +10,7 @@ import { fetchEffectiveParameters } from '@/api/system/parameter';
 import type { LoginPayload, MeResponse, MenuNode, ProductRecord, TokenResponse, UserInfo } from '@/types';
 import { tokens } from '@/utils/token';
 import { storage } from '@/utils/storage';
+import { BRAND_PARAM_CODES } from '@/utils/brand';
 
 interface UserState {
   userInfo: (UserInfo & { superAdmin?: boolean }) | null;
@@ -100,14 +101,21 @@ export const useUserStore = defineStore('user', {
           };
           storage.set('userInfo', this.userInfo);
         }
-        // 品牌/地图等个性化参数，失败不影响登录与菜单
-        this.parameters = await fetchEffectiveParameters(['010006', '010007', '020001']);
+        // 品牌/地图等个性化参数：优先使用 /me，旧后端回退到 /parameters/effective
+        this.parameters = me.parameters ?? await fetchEffectiveParameters(BRAND_PARAM_CODES);
         this.meLoaded = true;
       } catch (error) {
         // 无 admin-service 权限或服务不可用：菜单为空，业务页面不受影响
         console.error('load admin me failed:', error);
         this.meLoaded = true;
       }
+    },
+    /** 机构参数保存后单独刷新品牌/地图参数，不影响菜单加载状态。 */
+    async loadParameters(): Promise<void> {
+      if (!tokens.access) {
+        return;
+      }
+      this.parameters = await fetchEffectiveParameters(BRAND_PARAM_CODES);
     },
     resetMe(): void {
       this.menus = [];

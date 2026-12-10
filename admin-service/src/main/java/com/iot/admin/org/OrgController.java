@@ -22,7 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 机构管理：平台超管维护全部机构；机构管理员仅查看/编辑所属机构及其下级。 */
+/** 机构管理：平台超管维护全部机构；机构管理员管理所属机构及其下级，并可新增下级机构。 */
 @RestController
 @RequestMapping("/api/admin/orgs")
 @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
@@ -44,7 +44,12 @@ public class OrgController {
         if (Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
             return null;
         }
-        return (String) http.getAttribute("org");
+        Object raw = http.getAttribute("org");
+        String scope = raw == null ? null : raw.toString().trim();
+        if (scope == null || scope.isEmpty()) {
+            throw AppException.forbidden("机构信息缺失");
+        }
+        return scope;
     }
 
     private boolean inScope(String code, String scope) {
@@ -85,8 +90,14 @@ public class OrgController {
     }
 
     @PostMapping
-    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<Org> create(@RequestBody CreateOrgRequest request, HttpServletRequest http) {
+        String scope = orgScope(http);
+        if (scope != null) {
+            String parentCode = orgService.parentCodeOf(request.getCode());
+            if (parentCode == null || !inScope(parentCode, scope)) {
+                throw AppException.forbidden("机构超出当前账号管理范围");
+            }
+        }
         Org org = orgService.create(request.getCode(), request.getName(),
                 request.getLeader(), request.getPhone(), request.getSort());
         AdminAuditLogger.success(http, "org.create", org.getId(), "code=" + request.getCode());

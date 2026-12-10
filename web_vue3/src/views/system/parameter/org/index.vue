@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import {
@@ -9,9 +9,13 @@ import {
 } from '@/api/system/parameter';
 import { fetchProducts } from '@/api/system/product';
 import { fetchOrgTree } from '@/api/system/org';
+import { useUserStore } from '@/stores/modules/user';
+import { resolveBrandIcon } from '@/utils/brand';
 import type { OrgNode, ProductRecord } from '@/types';
 
 const { t } = useI18n();
+const userStore = useUserStore();
+const IMAGE_PARAM_TYPE = 4;
 const tree = ref<OrgNode[]>([]);
 const selectedCode = ref('');
 const keyword = ref('');
@@ -28,6 +32,7 @@ const dialog = reactive({
   row: null as OrgParameterRecord | null,
   value: '',
 });
+const iconPreview = computed(() => resolveBrandIcon(dialog.value));
 
 async function load() {
   loading.value = true;
@@ -83,6 +88,8 @@ async function save() {
     dialog.visible = false;
     ElMessage.success(t('parameter.saved'));
     await load();
+    // 平台名称/系统图标等参数保存后立即刷新顶栏，无需重新登录或刷新页面
+    await userStore.loadParameters();
   } catch (error) {
     ElMessage.error((error as Error).message || t('parameter.saveFailed'));
   }
@@ -167,7 +174,16 @@ onMounted(async () => {
       <el-form label-width="90px">
         <el-form-item :label="t('parameter.name')">{{ dialog.row?.name }}</el-form-item>
         <el-form-item :label="t('parameter.value')">
-          <el-input v-model="dialog.value" />
+          <template v-if="dialog.row?.type === IMAGE_PARAM_TYPE">
+            <el-input v-model="dialog.value" :placeholder="t('parameter.imageUrlPlaceholder')" />
+            <div class="image-preview">
+              <span class="image-preview__label">{{ t('parameter.imagePreview') }}</span>
+              <img v-if="iconPreview.isImage" :src="iconPreview.src" class="image-preview__img" :alt="dialog.row?.name" />
+              <span v-else class="image-preview__text">{{ iconPreview.text }}</span>
+              <span class="image-preview__hint">{{ t('parameter.imageHint') }}</span>
+            </div>
+          </template>
+          <el-input v-else v-model="dialog.value" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -189,4 +205,9 @@ onMounted(async () => {
 .module-select { width: 200px; }
 .parameter-table { width: 100%; }
 .pager { margin-top: 16px; justify-content: flex-end; }
+.image-preview { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.image-preview__label { color: var(--kb-text-muted); font-size: 12px; }
+.image-preview__img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--kb-brand-bright); }
+.image-preview__text { min-width: 36px; height: 36px; padding: 0 8px; border-radius: 18px; display: grid; place-items: center; background: var(--kb-brand-bright); color: #fff; font-weight: 700; }
+.image-preview__hint { color: var(--kb-text-muted); font-size: 12px; }
 </style>

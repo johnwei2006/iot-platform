@@ -214,6 +214,9 @@ export default {
       normal: '正常',
       lockedHint: '系统级参数已锁定，不允许修改',
       editOrgValue: '编辑机构参数',
+      imageUrlPlaceholder: '请输入图片 URL（http(s) 或 / 开头）',
+      imagePreview: '预览',
+      imageHint: '留空或填写 defaultLogo.png 将显示默认图标',
       confirmDelete: '确认删除参数「{name}」？该参数在所有机构的副本也会被删除。',
       types: {
         0: '布尔',
@@ -468,6 +471,9 @@ export default {
       normal: 'Normal',
       lockedHint: 'System parameter is locked and cannot be changed',
       editOrgValue: 'Edit Organization Parameter',
+      imageUrlPlaceholder: 'Enter an image URL (http(s) or starting with /)',
+      imagePreview: 'Preview',
+      imageHint: 'Leave empty or use defaultLogo.png to show the default icon',
       confirmDelete: 'Delete parameter "{name}"? All organization copies will also be removed.',
       types: {
         0: 'Boolean',

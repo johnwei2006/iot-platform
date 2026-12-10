@@ -129,6 +129,8 @@ export interface MeResponse {
   perms: string[];
   products: ProductRecord[];
   dataScopes: Record<string, string>;
+  /** 品牌等个性化参数；旧后端可能不返回，调用方需回退到 /parameters/effective。 */
+  parameters?: Record<string, string>;
 }
 
 /** 设备 / 网关（对应 iot_gateway） */

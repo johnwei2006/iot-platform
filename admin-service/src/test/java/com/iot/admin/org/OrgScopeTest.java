@@ -16,6 +16,8 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,5 +66,53 @@ class OrgScopeTest {
         body.setName("hacked");
 
         assertThrows(AppException.class, () -> controller.update("o1", body, orgAdmin()));
+    }
+
+    private OrgController.CreateOrgRequest createBody(String code, String name) {
+        OrgController.CreateOrgRequest body = new OrgController.CreateOrgRequest();
+        body.setCode(code);
+        body.setName(name);
+        return body;
+    }
+
+    @Test
+    void orgAdminCanCreateChildWithinOwnScope() {
+        when(orgService.parentCodeOf("000201")).thenReturn("0002");
+        when(orgService.create("000201", "二级机构", null, null, null))
+                .thenReturn(org("o3", "000201"));
+
+        Org result = controller.create(createBody("000201", "二级机构"), orgAdmin()).getData();
+
+        assertEquals("000201", result.getCode());
+        verify(orgService).create("000201", "二级机构", null, null, null);
+    }
+
+    @Test
+    void orgAdminCannotCreateChildOutsideOwnScope() {
+        when(orgService.parentCodeOf("000101")).thenReturn("0001");
+
+        assertThrows(AppException.class,
+                () -> controller.create(createBody("000101", "其他机构"), orgAdmin()));
+        verify(orgService, never()).create("000101", "其他机构", null, null, null);
+    }
+
+    @Test
+    void orgAdminCannotCreateTopLevelOrg() {
+        when(orgService.parentCodeOf("0003")).thenReturn(null);
+
+        assertThrows(AppException.class,
+                () -> controller.create(createBody("0003", "一级机构"), orgAdmin()));
+        verify(orgService, never()).create("0003", "一级机构", null, null, null);
+    }
+
+    @Test
+    void orgAdminWithoutOrgClaimCannotCreate() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getAttribute("superAdmin")).thenReturn(false);
+        when(request.getAttribute("org")).thenReturn(null);
+
+        assertThrows(AppException.class,
+                () -> controller.create(createBody("000201", "二级机构"), request));
+        verify(orgService, never()).create("000201", "二级机构", null, null, null);
     }
 }

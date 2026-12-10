@@ -1,5 +1,5 @@
 
-/* ===== 科百云田业务类型（数据管理/设备控制/消息任务） ===== */
+/* ===== 业务类型（数据管理/设备控制/消息任务） ===== */
 
 export interface DeviceEntry {
   deviceId: string;

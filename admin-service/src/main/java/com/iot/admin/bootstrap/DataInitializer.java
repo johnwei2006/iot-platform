@@ -95,7 +95,6 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    /** 科百云田业务菜单（告警中心/设备控制/消息中心/冲突校验），幂等：存在 /iot 即跳过。 */
     private void initIotMenus() {
         if (menuRepository.findByPath("/iot").isPresent()) {
             return;
@@ -343,7 +342,7 @@ public class DataInitializer implements ApplicationRunner {
     /** 兼容旧数据：顶级 DIR 仍作为产品菜单树根节点保留。 */
     private void initProductDirs() {
         menuRepository.findByPath("/iot").ifPresent(existing -> {
-            if ("科百云田".equals(existing.getName())) {
+            if ("云田".equals(existing.getName())) {
                 existing.setName("物联网");
                 menuRepository.save(existing);
             }
