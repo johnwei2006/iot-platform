@@ -23,6 +23,9 @@ const localeStore = useLocaleStore();
 
 const username = computed(() => userStore.userInfo?.name ?? t('layout.notLoggedIn'));
 const orgName = computed(() => userStore.userInfo?.orgName || userStore.userInfo?.orgCode || t('layout.notAssignedOrg'));
+const brandName = computed(() => userStore.parameters['010006'] || t('layout.brand'));
+const brandIcon = computed(() => userStore.parameters['010007'] || '科');
+const brandIconUrl = computed(() => /\.(png|jpe?g|svg)$/i.test(brandIcon.value) ? brandIcon.value : '');
 const activeMenu = computed(() => route.path);
 const products = computed<ProductView[]>(() => buildProducts(userStore.menus, userStore.products));
 
@@ -99,8 +102,9 @@ onMounted(() => {
   <el-container class="kb-shell">
     <header class="kb-topbar">
       <div class="kb-brand">
-        <span class="kb-brand__mark" aria-hidden="true">科</span>
-        <span class="kb-brand__name">{{ $t('layout.brand') }}</span>
+        <img v-if="brandIconUrl" :src="brandIconUrl" class="kb-brand__mark kb-brand__img" :alt="brandName" />
+        <span v-else class="kb-brand__mark" aria-hidden="true">{{ brandIcon }}</span>
+        <span class="kb-brand__name">{{ brandName }}</span>
       </div>
 
       <nav class="kb-products" aria-label="products">
@@ -258,6 +262,7 @@ onMounted(() => {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   background: var(--kb-brand-bright); color: #fff; font-size: 14px; font-weight: 700;
 }
+.kb-brand__img { object-fit: cover; padding: 0; }
 .kb-brand__name { color: #fff; font-size: var(--kb-fs-subheading); font-weight: 700; letter-spacing: var(--kb-tracking-heading); }
 .kb-products { display: flex; align-items: stretch; height: 100%; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
 .kb-product {

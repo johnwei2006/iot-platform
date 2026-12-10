@@ -6,6 +6,7 @@ import {
   exchangeSsoTicket as exchangeSsoTicketApi,
 } from '@/api/system/auth';
 import { fetchMe } from '@/api/system/me';
+import { fetchEffectiveParameters } from '@/api/system/parameter';
 import type { LoginPayload, MeResponse, MenuNode, ProductRecord, TokenResponse, UserInfo } from '@/types';
 import { tokens } from '@/utils/token';
 import { storage } from '@/utils/storage';
@@ -20,6 +21,8 @@ interface UserState {
   products: ProductRecord[];
   /** 数据权限映射（实体 -> 范围） */
   dataScopes: Record<string, string>;
+  /** 当前机构生效的参数值（参数编码 -> 值） */
+  parameters: Record<string, string>;
   /** /me 是否已加载（含动态路由是否已注册） */
   meLoaded: boolean;
 }
@@ -36,6 +39,7 @@ export const useUserStore = defineStore('user', {
     perms: [],
     products: [],
     dataScopes: {},
+    parameters: {},
     meLoaded: false,
   }),
   getters: {
@@ -96,6 +100,8 @@ export const useUserStore = defineStore('user', {
           };
           storage.set('userInfo', this.userInfo);
         }
+        // 品牌/地图等个性化参数，失败不影响登录与菜单
+        this.parameters = await fetchEffectiveParameters(['010006', '010007', '020001']);
         this.meLoaded = true;
       } catch (error) {
         // 无 admin-service 权限或服务不可用：菜单为空，业务页面不受影响
@@ -108,6 +114,7 @@ export const useUserStore = defineStore('user', {
       this.perms = [];
       this.products = [];
       this.dataScopes = {};
+      this.parameters = {};
       this.meLoaded = false;
     },
     async logout(): Promise<void> {

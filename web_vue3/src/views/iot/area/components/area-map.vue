@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AMapLoader from '@amap/amap-jsapi-loader';
 import { parseBoundary, type AreaEntity, type AreaPoint } from '@/api/iot/area';
+import { useUserStore } from '@/stores/modules/user';
 import type { AmapLngLat, AmapMap, AmapMouseTool, AmapNamespace, AmapPolygon } from '@/types/amap';
 
 const props = defineProps<{
@@ -167,8 +168,9 @@ onMounted(async () => {
       plugins: ['AMap.MouseTool', 'AMap.PolyEditor'],
     }) as AmapNamespace;
     window.AMap = AMap;
+    const configuredZoom = Number(useUserStore().parameters['020001']);
     map = new AMap.Map(host.value, {
-      zoom: 15,
+      zoom: Number.isFinite(configuredZoom) && configuredZoom > 0 ? configuredZoom : 15,
       center: [116.397428, 39.90923],
       viewMode: '2D',
     });

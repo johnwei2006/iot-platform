@@ -10,6 +10,7 @@ import com.iot.admin.product.ProductMenuRepository;
 import com.iot.admin.product.ProductRepository;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
+import com.iot.admin.parameter.ParameterService;
 import com.iot.admin.role.Role;
 import com.iot.admin.role.RoleRepository;
 import org.slf4j.Logger;
@@ -42,12 +43,14 @@ public class DataInitializer implements ApplicationRunner {
     private final AuthInternalClient authClient;
     private final ProductRepository productRepository;
     private final ProductMenuRepository productMenuRepository;
+    private final ParameterService parameterService;
 
     @Autowired
     public DataInitializer(AdminProperties properties, OrgRepository orgRepository,
                            MenuRepository menuRepository, RoleRepository roleRepository,
                            AuthInternalClient authClient, ProductRepository productRepository,
-                           ProductMenuRepository productMenuRepository) {
+                           ProductMenuRepository productMenuRepository,
+                           ParameterService parameterService) {
         this.properties = properties;
         this.orgRepository = orgRepository;
         this.menuRepository = menuRepository;
@@ -55,6 +58,7 @@ public class DataInitializer implements ApplicationRunner {
         this.authClient = authClient;
         this.productRepository = productRepository;
         this.productMenuRepository = productMenuRepository;
+        this.parameterService = parameterService;
     }
 
     @Override
@@ -63,6 +67,8 @@ public class DataInitializer implements ApplicationRunner {
             initRootOrg();
             initMenus();
             ensureUserAccessMenus();
+            ensureParameterMenus();
+            ensureParameterCatalog();
             ensureSystemProductMenu();
             initIotMenus();
             initThreeLayerMenus();
@@ -179,6 +185,39 @@ public class DataInitializer implements ApplicationRunner {
         }
         menuRepository.delete(old.get());
         log.info("Bootstrap migrated legacy /system/access menu");
+    }
+
+    /** 参数管理：系统管理产品下的一级目录，排用户访问管理之后，含参数列表与机构参数。 */
+    private void ensureParameterMenus() {
+        java.util.Optional<Menu> systemDir = menuRepository.findByPath("/system");
+        if (!systemDir.isPresent()) {
+            return;
+        }
+        java.util.Optional<Menu> dir = menuRepository.findByPath("/system/parameter");
+        if (!dir.isPresent()) {
+            dir = java.util.Optional.of(menu("参数管理", Menu.TYPE_DIR, systemDir.get().getId(),
+                    "/system/parameter", null, null, "70"));
+            log.info("Bootstrap parameter directory created under system product");
+        }
+        String parentId = dir.get().getId();
+        if (!menuRepository.findByPath("/system/parameter/list").isPresent()) {
+            Menu listMenu = menu("参数列表", Menu.TYPE_MENU, parentId, "/system/parameter/list",
+                    "system/parameter/list/index", "system:parameter:list:page", "10");
+            buttonOnce(listMenu.getId(), "参数新增", "system:parameter:create");
+            buttonOnce(listMenu.getId(), "参数编辑", "system:parameter:edit");
+            buttonOnce(listMenu.getId(), "参数删除", "system:parameter:delete");
+        }
+        if (!menuRepository.findByPath("/system/parameter/org").isPresent()) {
+            Menu orgMenu = menu("机构参数", Menu.TYPE_MENU, parentId, "/system/parameter/org",
+                    "system/parameter/org/index", "system:parameter:org:page", "20");
+            buttonOnce(orgMenu.getId(), "机构参数编辑", "system:parameter:org:edit");
+        }
+    }
+
+    /** 参数模板与存量机构参数副本幂等补齐。 */
+    private void ensureParameterCatalog() {
+        parameterService.ensureSeed();
+        parameterService.ensureAllOrgs();
     }
 
     /** 三层架构管理菜单（节点/传感器/控制设备），幂等：按 path 存在即跳过。 */
@@ -638,6 +677,9 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/system/role", "Avatar");
         icons.put("/system/menu", "Menu");
         icons.put("/system/product", "Grid");
+        icons.put("/system/parameter", "Tickets");
+        icons.put("/system/parameter/list", "Document");
+        icons.put("/system/parameter/org", "OfficeBuilding");
         icons.put("/screen", "Monitor");
         icons.put("/iot", "Monitor");
         icons.put("/production", "Box");

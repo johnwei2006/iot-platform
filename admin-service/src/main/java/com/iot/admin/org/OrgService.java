@@ -1,8 +1,10 @@
 package com.iot.admin.org;
 
 import com.iot.admin.common.AppException;
+import com.iot.admin.parameter.ParameterService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,10 +29,17 @@ public class OrgService {
     private static final Pattern CODE_PATTERN = Pattern.compile("^\\d{4}([0-9]{2}){0,3}$");
 
     private final OrgRepository orgRepository;
+    private final ParameterService parameterService;
 
     @Autowired
-    public OrgService(OrgRepository orgRepository) {
+    public OrgService(OrgRepository orgRepository, ParameterService parameterService) {
         this.orgRepository = orgRepository;
+        this.parameterService = parameterService;
+    }
+
+    /** 单测兼容构造器：不挂载参数复制。 */
+    public OrgService(OrgRepository orgRepository) {
+        this(orgRepository, null);
     }
 
     /** 校验编码格式与层级；不校验唯一性/父级存在性（由创建/更新流程负责）。 */
@@ -57,6 +66,7 @@ public class OrgService {
         return code.substring(0, code.length() - 2);
     }
 
+    @Transactional
     public Org create(String code, String name, String leader, String phone, String sort) {
         validateCode(code);
         if (orgRepository.findByCode(code).isPresent()) {
@@ -73,7 +83,11 @@ public class OrgService {
         org.setLeader(leader);
         org.setPhone(phone);
         org.setSort(sort == null ? "0" : sort);
-        return orgRepository.save(org);
+        Org saved = orgRepository.save(org);
+        if (parameterService != null) {
+            parameterService.copyTemplatesToOrg(saved.getId());
+        }
+        return saved;
     }
 
     /** 更新机构（编码不可修改，层级语义绑定编码；改名/联系方式/排序/启停）。 */
