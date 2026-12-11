@@ -6,10 +6,14 @@ import com.iot.auth.common.IpUtil;
 import com.iot.api.auth.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.iot.auth.identity.User;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -50,6 +54,32 @@ public class WechatController {
         return ApiResponse.success(null);
     }
 
+    /**
+     * 生成开放平台扫码授权页 URL（connect/qrconnect）与一次性 state。
+     * gatewayCode 非空 → 回调到网关绑定 H5 页（/m/gw.html?g=...）；否则回调到 web 登录回调路由。
+     */
+    @GetMapping("/qrconnect-url")
+    public ApiResponse<java.util.Map<String, String>> qrConnectUrl(
+            @RequestParam(value = "gatewayCode", required = false) String gatewayCode) {
+        return ApiResponse.success(wechatService.qrConnectUrl(gatewayCode));
+    }
+
+    /**
+     * web 微信扫码登录：开放平台授权 code 换 openid，仅给"已存在且已归属机构"的用户签发令牌。
+     * 新微信用户 / 无机构归属不创建系统账号，返回 403 + WECHAT_NO_ORG 提示。
+     */
+    @PostMapping("/qrlogin")
+    public ApiResponse<AuthDtos.TokenResponse> qrLogin(@Valid @RequestBody QrLoginRequest request,
+                                                       HttpServletRequest httpRequest) {
+        User user = wechatService.resolveWebLoginUser(request.getCode());
+        if (user == null || user.getOrgCode() == null || user.getOrgCode().isEmpty()) {
+            return ApiResponse.fail(403, "WECHAT_NO_ORG: 微信用户暂不支持直接创建系统账号，请扫网关二维码完成开通");
+        }
+        return ApiResponse.success(authService.issueTokensById(user.getId(),
+                request.getClientId() == null ? "web" : request.getClientId(),
+                request.getDeviceId(), IpUtil.clientIp(httpRequest)));
+    }
+
     public static class WechatLoginRequest {
         @NotBlank private String code;
         private String clientId = "mini";
@@ -66,5 +96,17 @@ public class WechatController {
         @NotBlank private String code;
         public String getCode() { return code; }
         public void setCode(String code) { this.code = code; }
+    }
+
+    public static class QrLoginRequest {
+        @NotBlank private String code;
+        private String clientId = "web";
+        private String deviceId;
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
+        public String getClientId() { return clientId; }
+        public void setClientId(String clientId) { this.clientId = clientId; }
+        public String getDeviceId() { return deviceId; }
+        public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
     }
 }

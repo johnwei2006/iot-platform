@@ -120,3 +120,7 @@ auth:
   wechat:
     app-id: ${WECHAT_APPID:}
     app-secret: ${WECHAT_APPSECRET:}
+    # 微信开放平台"网站应用"（web 扫码登录 / 扫码绑定 H5 授权）
+    open-app-id: ${WECHAT_OPEN_APP_ID:}
+    open-app-secret: ${WECHAT_OPEN_APP_SECRET:}
+    open-redirect-uri: ${WECHAT_OPEN_REDIRECT_URI:}

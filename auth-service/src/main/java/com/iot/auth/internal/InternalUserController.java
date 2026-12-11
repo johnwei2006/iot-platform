@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,7 +42,13 @@ public class InternalUserController {
     @PostMapping
     public ApiResponse<InternalUserService.UserSummary> create(@RequestBody CreateUserRequest request) {
         return ApiResponse.success(userService.create(request.getUsername(),
-                request.getPassword(), request.getRoles()));
+                request.getPassword(), request.getRoles(), request.getOpenid(), request.getUnionid()));
+    }
+
+    /** 按 openid 查用户摘要（微信开通编排）；不存在返回 data=null。 */
+    @GetMapping("/by-openid")
+    public ApiResponse<InternalUserService.UserSummary> findByOpenid(@RequestParam("openid") String openid) {
+        return ApiResponse.success(userService.findByOpenid(openid));
     }
 
     @PutMapping("/{id}")
@@ -77,12 +84,18 @@ public class InternalUserController {
         private String username;
         private String password;
         private List<String> roles;
+        private String openid;
+        private String unionid;
         public String getUsername() { return username; }
         public void setUsername(String username) { this.username = username; }
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
         public List<String> getRoles() { return roles; }
         public void setRoles(List<String> roles) { this.roles = roles; }
+        public String getOpenid() { return openid; }
+        public void setOpenid(String openid) { this.openid = openid; }
+        public String getUnionid() { return unionid; }
+        public void setUnionid(String unionid) { this.unionid = unionid; }
     }
 
     public static class UpdateUserRequest {

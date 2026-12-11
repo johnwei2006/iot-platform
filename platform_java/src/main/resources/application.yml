@@ -113,6 +113,13 @@ app:
     proxy-downlink: proxy.downlink
     # 网关 TCP 连接/断开事件（ProxyTcp -> 平台），落 iot_gateway_online_log
     proxy-connection: proxy.connection
+  # 网关绑定二维码指向的 H5 页面基地址（部署时注入 IOT_H5_BASE_URL）
+  h5:
+    base-url: ${IOT_H5_BASE_URL:}
+  # 内部服务 HMAC 密钥（/internal/**，与 auth-service service-keys 同一部署变量）
+  internal:
+    service-keys:
+      admin_service: ${AUTH_SERVICE_ADMIN_SECRET:iot-admin-internal-secret}
   # ===== 业务协议编解码（原 dtm 模块，已合并进平台进程内） =====
   # enabled=false 可一键回退为纯字节透传；fail-open=true 表示解码失败仍继续处理原报文（不丢消息）
   codec:

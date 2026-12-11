@@ -1,0 +1,43 @@
+package com.iot.admin.gatewaybind;
+
+import com.iot.admin.common.ApiResponse;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+/**
+ * 微信扫码绑定公开端点（/api/gateway-bind，JwtAuthFilter 白名单放行，无角色要求）。
+ * 安全性依赖：微信授权 code 一次性 + H5 页 state 校验 + 网关未绑定条件更新。
+ */
+@RestController
+@RequestMapping("/api/gateway-bind")
+public class GatewayBindController {
+
+    private final GatewayProvisionService provisionService;
+
+    public GatewayBindController(GatewayProvisionService provisionService) {
+        this.provisionService = provisionService;
+    }
+
+    /** H5 确认绑定：{code: 微信授权码, gatewayCode, state}。 */
+    @PostMapping("/confirm")
+    public ApiResponse<Map<String, Object>> confirm(@RequestBody ConfirmRequest request) {
+        return ApiResponse.success(provisionService.confirmBind(
+                request.getCode(), request.getGatewayCode(), request.getState()));
+    }
+
+    public static class ConfirmRequest {
+        private String code;
+        private String gatewayCode;
+        private String state;
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
+        public String getGatewayCode() { return gatewayCode; }
+        public void setGatewayCode(String gatewayCode) { this.gatewayCode = gatewayCode; }
+        public String getState() { return state; }
+        public void setState(String state) { this.state = state; }
+    }
+}

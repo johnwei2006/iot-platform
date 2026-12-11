@@ -348,10 +348,22 @@ public class AuthProperties {
         private String appId;
         /** 小程序 AppSecret（仅后端持有） */
         private String appSecret;
+        /** 微信开放平台"网站应用" AppID（web 扫码登录 / H5 授权） */
+        private String openAppId;
+        /** 开放平台网站应用 AppSecret（仅后端持有） */
+        private String openAppSecret;
+        /** 开放平台授权回调地址（域名须与网站应用"授权回调域"一致） */
+        private String openRedirectUri;
 
         public String getAppId() { return appId; }
         public void setAppId(String appId) { this.appId = appId; }
         public String getAppSecret() { return appSecret; }
         public void setAppSecret(String appSecret) { this.appSecret = appSecret; }
+        public String getOpenAppId() { return openAppId; }
+        public void setOpenAppId(String openAppId) { this.openAppId = openAppId; }
+        public String getOpenAppSecret() { return openAppSecret; }
+        public void setOpenAppSecret(String openAppSecret) { this.openAppSecret = openAppSecret; }
+        public String getOpenRedirectUri() { return openRedirectUri; }
+        public void setOpenRedirectUri(String openRedirectUri) { this.openRedirectUri = openRedirectUri; }
     }
 }

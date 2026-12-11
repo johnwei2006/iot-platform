@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { User, Lock, View, Hide, CircleClose } from '@element-plus/icons-vue';
 import { useUserStore } from '@/stores/modules/user';
+import { qrConnectUrl } from '@/api/system/auth';
 import type { LoginPayload } from '@/types';
 
 const { t } = useI18n();
@@ -61,6 +62,24 @@ const handleSubmit = async () => {
       loading.value = false;
     }
   });
+};
+
+/** 微信扫码登录：取授权页 URL（服务端下发 state），保存 state 与深层链接后整页跳转。 */
+const wechatLoading = ref(false);
+const handleWechatLogin = async () => {
+  errorMessage.value = '';
+  wechatLoading.value = true;
+  try {
+    const cfg = await qrConnectUrl();
+    sessionStorage.setItem('wechat_qr_state', cfg.state);
+    const redirect = (route.query.redirect as string) || '/home';
+    sessionStorage.setItem('wechat_qr_redirect', redirect);
+    window.location.href = cfg.url;
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('login.loginFailed'));
+  } finally {
+    wechatLoading.value = false;
+  }
 };
 </script>
 
@@ -131,6 +150,11 @@ const handleSubmit = async () => {
         </el-form-item>
         <el-form-item v-if="ssoLoginUrl">
           <el-button class="sso-btn" @click="handleSsoLogin">{{ $t('login.sso') }}</el-button>
+        </el-form-item>
+        <el-form-item>
+          <el-button class="sso-btn" :loading="wechatLoading" @click="handleWechatLogin">
+            {{ $t('login.wechat') }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>

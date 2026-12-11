@@ -78,3 +78,8 @@ auth:
     internal:
       service-id: admin_service
       service-secret: ${AUTH_SERVICE_ADMIN_SECRET:iot-admin-internal-secret}
+
+# platform_java 内部 API（网关绑定编排，HMAC 复用 auth.service.internal 身份）
+platform:
+  service:
+    base-url: ${PLATFORM_SERVICE_BASE_URL:http://localhost:9002}

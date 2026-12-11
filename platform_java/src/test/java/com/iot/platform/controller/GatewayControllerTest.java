@@ -1,6 +1,7 @@
 package com.iot.platform.controller;
 
 import com.iot.platform.security.JwtFilter;
+import com.iot.platform.service.gateway.GatewayBindService;
 import com.iot.platform.service.gateway.GatewayService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,9 @@ public class GatewayControllerTest {
 
     @MockBean
     private GatewayService deviceService;
+
+    @MockBean
+    private GatewayBindService gatewayBindService;
 
     @Test
     public void listReturnsOk() throws Exception {

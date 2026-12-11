@@ -65,11 +65,32 @@ public class AuthInternalClient {
     }
 
     public UserSummary createUser(String username, String password, List<String> roles) {
+        return createUser(username, password, roles, null, null);
+    }
+
+    /** 创建用户（可携带微信身份，供扫码开通自动建号）。 */
+    public UserSummary createUser(String username, String password, List<String> roles, String openid, String unionid) {
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("username", username);
         body.put("password", password);
         body.put("roles", roles == null ? new ArrayList<String>() : roles);
+        if (openid != null && !openid.isEmpty()) {
+            body.put("openid", openid);
+            body.put("unionid", unionid);
+        }
         return toLegacy(unwrap(feignClient.createUser(body), "create user"));
+    }
+
+    /** 按 openid 查用户；不存在返回 null。 */
+    public UserSummary findUserByOpenid(String openid) {
+        return toLegacy(unwrap(feignClient.findUserByOpenid(openid), "find user by openid"));
+    }
+
+    /** 开放平台网站应用授权 code 换 openid/unionid（AppSecret 在 auth-service）。 */
+    public com.iot.api.auth.WechatOpenIdentity resolveWechatOpenid(String code) {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("code", code);
+        return unwrap(feignClient.resolveWechatOpenid(body), "resolve wechat openid");
     }
 
     public UserSummary updateUser(String id, String username, List<String> roles, String status) {

@@ -32,11 +32,16 @@ public class WechatService {
             "https://api.weixin.qq.com/sns/jscode2session";
     private static final String GET_PHONE_URL =
             "https://api.weixin.qq.com/cgi-bin/phonenumber/getuserphonenumber";
+    /** 开放平台网站应用：oauth2 code 换 openid */
+    private static final String OPEN_OAUTH2_TOKEN_URL =
+            "https://api.weixin.qq.com/sns/oauth2/access_token";
+    private static final String QRCONNECT_URL = "https://open.weixin.qq.com/connect/qrconnect";
 
     private final AuthProperties properties;
     private final AuthService authService;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final java.security.SecureRandom secureRandom = new java.security.SecureRandom();
 
     @Autowired
     public WechatService(AuthProperties properties, AuthService authService, RestTemplate restTemplate) {
@@ -146,6 +151,86 @@ public class WechatService {
                 || wechat.getAppSecret() == null || wechat.getAppSecret().trim().isEmpty()) {
             throw AppException.badRequest("wechat appId/appSecret not configured");
         }
+    }
+
+    // ===== 开放平台网站应用（web 扫码登录 / 网关绑定 H5 授权） =====
+
+    private void requireOpenConfig() {
+        AuthProperties.Wechat wechat = properties.getWechat();
+        if (wechat == null || wechat.getOpenAppId() == null || wechat.getOpenAppId().trim().isEmpty()
+                || wechat.getOpenAppSecret() == null || wechat.getOpenAppSecret().trim().isEmpty()
+                || wechat.getOpenRedirectUri() == null || wechat.getOpenRedirectUri().trim().isEmpty()) {
+            throw AppException.badRequest("wechat open platform config not configured "
+                    + "(WECHAT_OPEN_APP_ID / WECHAT_OPEN_APP_SECRET / WECHAT_OPEN_REDIRECT_URI)");
+        }
+    }
+
+    /** 生成扫码授权页 URL（connect/qrconnect）与一次性 state；gatewayCode 非空时回调到 H5 绑定页。 */
+    public java.util.Map<String, String> qrConnectUrl(String gatewayCode) {
+        requireOpenConfig();
+        AuthProperties.Wechat wechat = properties.getWechat();
+        String redirectUri = wechat.getOpenRedirectUri().trim();
+        if (gatewayCode != null && !gatewayCode.trim().isEmpty()) {
+            // H5 绑定页与 web 登录回调同域（nginx 路由），复用回调地址的 scheme+host
+            java.net.URI base = java.net.URI.create(redirectUri);
+            String h5 = base.getScheme() + "://" + base.getRawAuthority() + "/m/gw.html?g="
+                    + java.net.URLEncoder.encode(gatewayCode.trim(), java.nio.charset.StandardCharsets.UTF_8);
+            redirectUri = h5;
+        }
+        String state = randomState();
+        // redirect_uri 内嵌 query（g=网关编码）必须整体编码，否则外层 query 被截断；
+        // UriComponentsBuilder 不会编码值中的 ':' '/' '?'，这里显式 URLEncoder。
+        String encodedRedirect = java.net.URLEncoder.encode(redirectUri, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        String url = QRCONNECT_URL
+                + "?appid=" + wechat.getOpenAppId()
+                + "&redirect_uri=" + encodedRedirect
+                + "&response_type=code&scope=snsapi_login&state=" + state
+                + "#wechat_redirect";
+        java.util.Map<String, String> result = new java.util.LinkedHashMap<>();
+        result.put("url", url);
+        result.put("state", state);
+        return result;
+    }
+
+    /** 开放平台 oauth2 code 换 openid/unionid（网站应用 snsapi_login）。 */
+    public com.iot.api.auth.WechatOpenIdentity exchangeOpenCode(String code) {
+        requireOpenConfig();
+        AuthProperties.Wechat wechat = properties.getWechat();
+        String url = UriComponentsBuilder.fromHttpUrl(OPEN_OAUTH2_TOKEN_URL)
+                .queryParam("appid", wechat.getOpenAppId())
+                .queryParam("secret", wechat.getOpenAppSecret())
+                .queryParam("code", code)
+                .queryParam("grant_type", "authorization_code")
+                .toUriString();
+        ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
+        JsonNode json;
+        try {
+            json = objectMapper.readTree(response.getBody());
+        } catch (Exception e) {
+            throw AppException.badRequest("invalid wechat oauth2 response");
+        }
+        String openid = text(json, "openid");
+        if (openid == null || openid.isEmpty()) {
+            log.warn("wechat open oauth2 failed: errcode={} errmsg={}",
+                    json.path("errcode").asInt(0), json.path("errmsg").asText());
+            throw AppException.unauthorized("wechat open login failed: " + json.path("errmsg").asText());
+        }
+        return com.iot.api.auth.WechatOpenIdentity.of(openid, text(json, "unionid"));
+    }
+
+    /** web 扫码登录：换 openid 后按已有账号签发；无账号或无机构归属返回 null（由调用方提示，不建号）。 */
+    public User resolveWebLoginUser(String code) {
+        com.iot.api.auth.WechatOpenIdentity identity = exchangeOpenCode(code);
+        return authService.findByOpenid(identity.getOpenid());
+    }
+
+    private String randomState() {
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) {
+            sb.append(Character.toUpperCase(Character.forDigit(secureRandom.nextInt(16), 16)));
+        }
+        return sb.toString();
     }
 
     private String text(JsonNode node, String field) {

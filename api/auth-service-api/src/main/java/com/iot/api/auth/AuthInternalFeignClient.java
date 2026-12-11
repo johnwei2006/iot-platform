@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,10 @@ public interface AuthInternalFeignClient {
 
     @GetMapping("/internal/users")
     ApiResponse<List<UserSummary>> listUsers();
+
+    /** 按 openid 查用户摘要（微信扫码开通编排）；不存在时 data=null。 */
+    @GetMapping("/internal/users/by-openid")
+    ApiResponse<UserSummary> findUserByOpenid(@RequestParam("openid") String openid);
 
     @PostMapping("/internal/users")
     ApiResponse<UserSummary> createUser(@RequestBody Map<String, Object> body);
@@ -44,4 +49,8 @@ public interface AuthInternalFeignClient {
     /** 更新会话最近操作时间。 */
     @PostMapping("/internal/sessions/{jti}/touch")
     ApiResponse<Void> touchSession(@PathVariable("jti") String jti);
+
+    /** 开放平台网站应用授权 code 换 openid/unionid（AppSecret 只在 auth-service 持有）。 */
+    @PostMapping("/internal/wechat/openid-resolve")
+    ApiResponse<WechatOpenIdentity> resolveWechatOpenid(@RequestBody Map<String, Object> body);
 }

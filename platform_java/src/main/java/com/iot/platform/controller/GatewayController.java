@@ -3,9 +3,13 @@ package com.iot.platform.controller;
 import com.iot.platform.common.ApiResponse;
 import com.iot.platform.common.ResultCode;
 import com.iot.platform.model.Gateway;
+import com.iot.platform.model.GatewayBindLog;
 import com.iot.platform.security.RequireRoles;
+import com.iot.platform.service.gateway.GatewayBindService;
 import com.iot.platform.service.gateway.GatewayService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +31,9 @@ public class GatewayController {
 
     @Autowired
     private GatewayService gatewayService;
+
+    @Autowired
+    private GatewayBindService gatewayBindService;
 
     /** 设备列表：返回全量；可选 areaId 按安装区域过滤。 */
     @GetMapping
@@ -103,5 +110,43 @@ public class GatewayController {
     public ApiResponse<?> delete(@PathVariable String id) {
         gatewayService.delete(id);
         return ApiResponse.success(null);
+    }
+
+    /** 网关绑定二维码 PNG（内容为 H5 绑定页 URL），仅 ADMIN。 */
+    @RequireRoles({"ADMIN"})
+    @GetMapping(value = "/{id}/qrcode", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> qrcode(@PathVariable String id) {
+        try {
+            return ResponseEntity.ok()
+                    .contentType(MediaType.IMAGE_PNG)
+                    .body(gatewayService.generateQrCode(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(("{\"code\":400,\"message\":\"" + e.getMessage().replace("\"", "'") + "\"}")
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * 扫码绑定：把未绑定网关绑定到当前登录用户所属机构（JWT org claim），并记录绑定事件。
+     * 并发绑定由条件更新保证：仅首个请求生效，其余返回 409。
+     */
+    @PostMapping("/{code}/bind")
+    public ApiResponse<?> bindByCode(@PathVariable String code, HttpServletRequest request) {
+        ScopeContext ctx = scopeContext(request);
+        if (ctx.orgCode == null || ctx.orgCode.isEmpty()) {
+            return ApiResponse.fail(403, "account has no org binding");
+        }
+        try {
+            Gateway gateway = gatewayBindService.bind(code, ctx.orgCode,
+                    GatewayBindLog.OPERATOR_USER, ctx.subject);
+            maskSecret(gateway);
+            return ApiResponse.success(gateway);
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.fail(400, e.getMessage());
+        } catch (IllegalStateException e) {
+            return ApiResponse.fail(409, e.getMessage());
+        }
     }
 }

@@ -1,14 +1,24 @@
 package com.iot.platform.service.gateway;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
 import com.iot.platform.model.Gateway;
 import com.iot.platform.repository.gateway.GatewayRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -21,6 +31,10 @@ public class GatewayService {
 
     @Autowired
     private GatewayRepository deviceRepository;
+
+    /** H5 绑定页基地址（二维码内容 {h5-base-url}/m/gw.html?g={gateway_code}）；部署时注入 IOT_H5_BASE_URL */
+    @Value("${app.h5.base-url:}")
+    private String h5BaseUrl;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -145,6 +159,32 @@ public class GatewayService {
 
     public void delete(String id) {
         deviceRepository.deleteById(id);
+    }
+
+    /** 绑定页二维码内容（{h5-base-url}/m/gw.html?g={gateway_code}），供前端展示用。 */
+    public String qrContent(Gateway gateway) {
+        if (h5BaseUrl == null || h5BaseUrl.trim().isEmpty()) {
+            throw new RuntimeException("h5 base url not configured (app.h5.base-url / IOT_H5_BASE_URL)");
+        }
+        String base = h5BaseUrl.trim().replaceAll("/+$", "");
+        return base + "/m/gw.html?g="
+                + URLEncoder.encode(gateway.getDeviceId(), StandardCharsets.UTF_8);
+    }
+
+    /** 生成网关绑定二维码 PNG 字节（320x320，白边 2）。 */
+    public byte[] generateQrCode(String id) {
+        Gateway gateway = deviceRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("device not found: " + id));
+        String content = qrContent(gateway);
+        try {
+            BitMatrix matrix = new MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, 320, 320,
+                    Map.of(EncodeHintType.MARGIN, 2));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            MatrixToImageWriter.writeToStream(matrix, "PNG", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("generate qr code failed: " + e.getMessage(), e);
+        }
     }
 
     public void markOnline(String deviceId) {

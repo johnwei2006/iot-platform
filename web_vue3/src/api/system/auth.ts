@@ -77,4 +77,18 @@ export function exchangeSsoTicket(ticket: string, redirectUri: string): Promise<
     .then((r) => r.data.data);
 }
 
+/** 微信扫码登录：获取开放平台 connect/qrconnect 授权页 URL 与一次性 state。 */
+export function qrConnectUrl(): Promise<{ url: string; state: string }> {
+  return authHttp
+    .get<ApiResponse<{ url: string; state: string }>>('/api/auth/wechat/qrconnect-url')
+    .then((r) => r.data.data);
+}
+
+/** 微信扫码登录：开放平台授权 code 换令牌（仅已归属机构的既有微信用户）。 */
+export function wechatQrLogin(code: string): Promise<TokenResponse> {
+  return authHttp
+    .post<ApiResponse<TokenResponse>>('/api/auth/wechat/qrlogin', { code, clientId: CLIENT_ID })
+    .then((r) => r.data.data);
+}
+
 export { authHttp };

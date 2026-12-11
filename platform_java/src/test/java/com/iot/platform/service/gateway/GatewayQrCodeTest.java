@@ -1,0 +1,63 @@
+package com.iot.platform.service.gateway;
+
+import com.iot.platform.model.Gateway;
+import com.iot.platform.repository.gateway.GatewayRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.io.ByteArrayInputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** 网关二维码生成单测：内容拼接与 PNG 输出。 */
+public class GatewayQrCodeTest {
+
+    private GatewayService service;
+
+    @BeforeEach
+    public void setUp() {
+        service = new GatewayService();
+        ReflectionTestUtils.setField(service, "h5BaseUrl", "https://iot.example.com/");
+    }
+
+    @Test
+    public void qrContentBuildsH5UrlWithGatewayCode() {
+        Gateway gateway = new Gateway();
+        gateway.setDeviceId("GW0001");
+
+        assertEquals("https://iot.example.com/m/gw.html?g=GW0001", service.qrContent(gateway));
+    }
+
+    @Test
+    public void qrContentRejectsMissingBaseUrl() {
+        ReflectionTestUtils.setField(service, "h5BaseUrl", "");
+        Gateway gateway = new Gateway();
+        gateway.setDeviceId("GW0001");
+
+        assertThrows(RuntimeException.class, () -> service.qrContent(gateway));
+    }
+
+    @Test
+    public void generateQrCodeReturnsPngBytes() throws Exception {
+        Gateway gateway = new Gateway();
+        gateway.setId("gw-id-1");
+        gateway.setDeviceId("GW0001");
+        GatewayRepository repository = org.mockito.Mockito.mock(GatewayRepository.class);
+        org.mockito.Mockito.when(repository.findById("gw-id-1")).thenReturn(java.util.Optional.of(gateway));
+        ReflectionTestUtils.setField(service, "deviceRepository", repository);
+
+        byte[] png = service.generateQrCode("gw-id-1");
+
+        assertTrue(png.length > 0);
+        // PNG 魔数校验
+        byte[] magic = new byte[8];
+        assertEquals(8, new ByteArrayInputStream(png).read(magic));
+        assertEquals((byte) 0x89, magic[0]);
+        assertEquals('P', magic[1]);
+        assertEquals('N', magic[2]);
+        assertEquals('G', magic[3]);
+    }
+}

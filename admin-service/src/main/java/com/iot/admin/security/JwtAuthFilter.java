@@ -43,7 +43,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return path == null || !path.startsWith("/api/");
+        // /api/gateway-bind/**：微信扫码绑定公开端点（H5 匿名调用，code 一次性 + 网关条件更新兜底）
+        return path == null || !path.startsWith("/api/")
+                || path.startsWith("/api/gateway-bind/");
     }
 
     @Override

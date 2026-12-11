@@ -1,4 +1,4 @@
-import request from '../request';
+import request, { service } from '../request';
 import type { ApiResponse, DataRecord, Device, DownlinkPayload } from '@/types';
 import type { MetricThreshold, RealtimeStatus } from '@/types/kb';
 
@@ -30,6 +30,12 @@ export function sendDownlink(id: string, data: DownlinkPayload): Promise<ApiResp
 /** 更新网关认证预共享密钥；secret 为空时由后台自动生成随机密钥（返回掩码） */
 export function updateDeviceSecret(id: string, secret?: string): Promise<ApiResponse<Device>> {
   return request<Device>({ url: `/api/gateway/${id}/secret`, method: 'PUT', data: { authSecret: secret ?? '' } });
+}
+
+/** 获取网关绑定二维码 PNG（内容为 H5 绑定页 URL） */
+export async function fetchQrCodeBlob(id: string): Promise<Blob> {
+  const res = await service.get<Blob>(`/api/gateway/${id}/qrcode`, { responseType: 'blob' });
+  return res as unknown as Blob;
 }
 
 /* ---------- 历史数据（deviceId 为网关编码） ---------- */

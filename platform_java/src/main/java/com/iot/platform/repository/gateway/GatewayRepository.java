@@ -28,5 +28,11 @@ public interface GatewayRepository {
 
     Gateway save(Gateway device);
 
+    /**
+     * 绑定归属：仅当网关尚未绑定（org_code 为空）时更新成功，返回影响行数。
+     * 条件更新保证并发扫码绑定时只有一个请求生效。
+     */
+    int bindOrg(String gatewayCode, String orgCode, String ownerUserId);
+
     void deleteById(String id);
 }

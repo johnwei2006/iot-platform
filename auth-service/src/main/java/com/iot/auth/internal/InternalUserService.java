@@ -53,8 +53,16 @@ public class InternalUserService {
 
     /** 创建用户（分配凭证），角色与机构信息随后由 identity 接口同步。 */
     public UserSummary create(String username, String password, List<String> roles) {
+        return create(username, password, roles, null, null);
+    }
+
+    /** 创建用户（可携带微信身份：openid/unionid，供扫码开通自动建号）。 */
+    public UserSummary create(String username, String password, List<String> roles, String openid, String unionid) {
         if (userRepository.findByUsername(username).isPresent()) {
             throw AppException.conflict("username already exists: " + username);
+        }
+        if (openid != null && !openid.isEmpty() && userRepository.findByOpenid(openid).isPresent()) {
+            throw AppException.conflict("openid already exists");
         }
         User user = new User();
         user.setUsername(username);
@@ -63,9 +71,21 @@ public class InternalUserService {
         user.setStatus("ENABLED");
         user.setTokenVersion(0L);
         user.setCreatedAt(new java.util.Date());
+        if (openid != null && !openid.isEmpty()) {
+            user.setOpenid(openid);
+            user.setUnionid(unionid);
+        }
         User saved = userRepository.save(user);
         log.info("Internal user created: {} ({})", username, saved.getId());
         return toSummary(saved);
+    }
+
+    /** 按 openid 查用户摘要；不存在返回 null（由调用方区分新用户）。 */
+    public UserSummary findByOpenid(String openid) {
+        if (openid == null || openid.isEmpty()) {
+            return null;
+        }
+        return userRepository.findByOpenid(openid).map(this::toSummary).orElse(null);
     }
 
     /** 更新用户名/角色/状态。 */

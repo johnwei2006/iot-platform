@@ -3,6 +3,7 @@ package com.iot.platform.controller;
 import com.iot.platform.model.GatewayRealtimeStatus;
 import com.iot.platform.realtime.RedisGatewayStatusStore;
 import com.iot.platform.security.JwtFilter;
+import com.iot.platform.service.gateway.GatewayBindService;
 import com.iot.platform.service.gateway.GatewayService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,8 @@ public class GatewayRealtimeControllerTest {
     private RedisGatewayStatusStore store;
     @MockBean
     private GatewayService deviceService;
+    @MockBean
+    private GatewayBindService gatewayBindService;
 
     @Test
     public void listPathWinsOverDevicePathVariable() throws Exception {

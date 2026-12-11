@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网关绑定</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #eef2f7 0%, #dce8fb 100%);
+  }
+  .card {
+    width: 400px; max-width: 92vw;
+    background: #fff; border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(31, 45, 61, 0.12);
+    padding: 32px 28px;
+  }
+  .title { font-size: 20px; font-weight: 600; color: #303133; text-align: center; }
+  .subtitle { font-size: 13px; color: #909399; text-align: center; margin-top: 6px; word-break: break-all; }
+  .field { margin-top: 18px; }
+  .field label { display: block; font-size: 13px; color: #606266; margin-bottom: 6px; }
+  .field input {
+    width: 100%; height: 40px; padding: 0 12px;
+    border: 1px solid #dcdfe6; border-radius: 6px; font-size: 14px;
+    outline: none; transition: border-color .2s;
+  }
+  .field input:focus { border-color: #409eff; }
+  .btn {
+    width: 100%; height: 42px; margin-top: 20px;
+    background: #409eff; color: #fff; border: none; border-radius: 6px;
+    font-size: 15px; letter-spacing: 2px; cursor: pointer;
+  }
+  .btn.plain { background: #fff; color: #409eff; border: 1px solid #409eff; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .msg { margin-top: 14px; font-size: 13px; text-align: center; min-height: 18px; }
+  .msg.error { color: #f56c6c; }
+  .divider { margin: 18px 0 4px; text-align: center; font-size: 12px; color: #c0c4cc; }
+  .status { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 0; color: #606266; font-size: 14px; text-align: center; }
+  .result { text-align: center; padding: 12px 0; font-size: 15px; color: #303133; line-height: 1.7; }
+  .result .icon { font-size: 42px; }
+  .result.ok .icon { color: #67c23a; }
+  .result.fail .icon { color: #f56c6c; }
+  .spinner {
+    width: 30px; height: 30px; border: 3px solid #dce8fb;
+    border-top-color: #409eff; border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">网关绑定</div>
+    <div id="gwLine" class="subtitle"></div>
+
+    <!-- 状态：加载中 -->
+    <div id="status" class="status">
+      <div class="spinner"></div>
+      <div id="statusText">正在加载...</div>
+    </div>
+
+    <!-- 登录方式选择 + 机构用户账密登录 -->
+    <div id="main" class="hidden">
+      <div class="field">
+        <label for="username">机构用户登录</label>
+        <input id="username" type="text" autocomplete="username" placeholder="用户名">
+      </div>
+      <div class="field">
+        <input id="password" type="password" autocomplete="current-password" placeholder="密码">
+      </div>
+      <button id="btn" class="btn" type="button" onclick="handleLogin()">登录并绑定</button>
+      <div class="divider">— 或 —</div>
+      <button id="wxBtn" class="btn plain" type="button" onclick="handleWechat()">我是微信用户，扫码开通</button>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <!-- 绑定结果 -->
+    <div id="result" class="result hidden"></div>
+  </div>
+
+<script>
+  var params = new URLSearchParams(window.location.search);
+  var gatewayCode = (params.get('g') || '').trim();
+  var wxCode = params.get('code') || '';
+  var wxState = params.get('state') || '';
+
+  function show(el) { document.getElementById(el).classList.remove('hidden'); }
+  function hide(el) { document.getElementById(el).classList.add('hidden'); }
+  function setStatus(text) { document.getElementById('statusText').textContent = text; }
+  function showMsg(text, isError) {
+    var msg = document.getElementById('msg');
+    msg.textContent = text;
+    msg.className = isError ? 'msg error' : 'msg';
+  }
+  function showResult(ok, text) {
+    hide('status'); hide('main');
+    var box = document.getElementById('result');
+    box.className = 'result ' + (ok ? 'ok' : 'fail');
+    box.innerHTML = '<div class="icon">' + (ok ? '\u2705' : '\u26A0') + '</div><div>' + text + '</div>';
+  }
+  function apiError(json, res) {
+    return (json && json.message) || (res && res.statusText) || '请求失败';
+  }
+  function postJson(url, body, headers) {
+    return fetch(url, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers || {}),
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (json) {
+        return { ok: res.ok, json: json };
+      });
+    });
+  }
+
+  // 微信授权回调：code + state → 编排确认
+  function handleWechatCallback() {
+    if (!gatewayCode) {
+      showResult(false, '缺少网关编码（URL 参数 g）');
+      return;
+    }
+    var saved = sessionStorage.getItem('gw_state');
+    if (!saved || saved !== wxState) {
+      showResult(false, '授权状态校验失败，请返回重新扫码');
+      return;
+    }
+    setStatus('正在确认绑定...');
+    postJson('/api/gateway-bind/confirm', { code: wxCode, gatewayCode: gatewayCode, state: wxState })
+      .then(function (r) {
+        var json = r.json;
+        if (!r.ok || !json || (json.code !== 200 && json.code !== 0)) {
+          showResult(false, apiError(json, { statusText: '绑定确认失败' }));
+          return;
+        }
+        showResult(true, '绑定成功' + (json.data && json.data.orgCode ? '（机构 ' + json.data.orgCode + '）' : '') +
+          '，网关已归属您的机构');
+      });
+  }
+
+  // 机构用户：账密登录 → 带 JWT 绑定
+  function handleLogin() {
+    var username = document.getElementById('username').value.trim();
+    var password = document.getElementById('password').value;
+    if (!username || !password) { showMsg('请输入用户名与密码', true); return; }
+    if (!gatewayCode) { showMsg('缺少网关编码（URL 参数 g）', true); return; }
+    var btn = document.getElementById('btn');
+    btn.disabled = true;
+    showMsg('');
+    postJson('/api/auth/login', { username: username, password: password, clientId: 'h5' })
+      .then(function (r) {
+        var json = r.json;
+        if (!r.ok || !json || (json.code !== 200 && json.code !== 0)) {
+          showMsg('登录失败：' + apiError(json, { statusText: '登录失败' }), true);
+          btn.disabled = false;
+          return;
+        }
+        showMsg('登录成功，正在绑定...');
+        return postJson('/api/gateway/' + encodeURIComponent(gatewayCode) + '/bind', null,
+          { 'Authorization': 'Bearer ' + json.data.accessToken });
+      })
+      .then(function (r) {
+        if (!r) return;
+        var json = r.json;
+        btn.disabled = false;
+        if (!r.ok || !json || (json.code !== 200 && json.code !== 0)) {
+          showMsg('绑定失败：' + apiError(json, { statusText: '绑定失败' }), true);
+          return;
+        }
+        showResult(true, '绑定成功：网关已归属您所在的机构');
+      });
+  }
+
+  // 微信用户：跳开放平台扫码授权（微信内长按页面二维码识别）
+  function handleWechat() {
+    if (!gatewayCode) { showMsg('缺少网关编码（URL 参数 g）', true); return; }
+    var btn = document.getElementById('wxBtn');
+    btn.disabled = true;
+    fetch('/api/auth/wechat/qrconnect-url?gatewayCode=' + encodeURIComponent(gatewayCode))
+      .then(function (res) { return res.json(); })
+      .then(function (json) {
+        if (!json || (json.code !== 200 && json.code !== 0)) {
+          showMsg('获取微信授权链接失败：' + apiError(json, null), true);
+          btn.disabled = false;
+          return;
+        }
+        sessionStorage.setItem('gw_state', json.data.state);
+        window.location.href = json.data.url;
+      })
+      .catch(function () { showMsg('网络异常', true); btn.disabled = false; });
+  }
+
+  // 入口分发
+  if (wxCode && wxState) {
+    hide('main');
+    handleWechatCallback();
+  } else if (!gatewayCode) {
+    hide('main');
+    showResult(false, '缺少网关编码，请扫描网关机身上的二维码');
+  } else {
+    document.getElementById('gwLine').textContent = '网关编码：' + gatewayCode;
+    hide('status');
+    show('main');
+  }
+</script>
+</body>
+</html>

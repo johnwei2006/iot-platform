@@ -6,6 +6,7 @@ import com.iot.platform.mapper.GatewayMapper;
 import com.iot.platform.model.Gateway;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,6 +74,18 @@ public class GatewayRepositoryImpl implements GatewayRepository {
             mapper.updateById(device);
         }
         return device;
+    }
+
+    @Override
+    public int bindOrg(String gatewayCode, String orgCode, String ownerUserId) {
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Gateway> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        wrapper.set("org_code", orgCode)
+                .set("owner_user_id", ownerUserId)
+                .set("updated_at", new Date())
+                .eq("gateway_code", gatewayCode)
+                .and(w -> w.isNull("org_code").or().eq("org_code", ""));
+        return mapper.update(null, wrapper);
     }
 
     @Override

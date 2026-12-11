@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
-import { listDevices } from '@/api/iot/gateway';
+import { listDevices, fetchQrCodeBlob } from '@/api/iot/gateway';
 import { listAreas } from '@/api/iot/area';
 import AreaSelect from '@/components/AreaSelect.vue';
 import GatewayRecords from './records.vue';
@@ -22,6 +22,38 @@ const areaFilter = ref('');
 const areaNameMap = ref(new Map<string, string>());
 const recordsVisible = ref(false);
 const recordsGateway = ref<Device | null>(null);
+const qrVisible = ref(false);
+const qrUrl = ref('');
+const qrGateway = ref<Device | null>(null);
+
+async function openQrCode(row: Device) {
+  if (!row.id) return;
+  qrGateway.value = row;
+  qrVisible.value = true;
+  qrUrl.value = '';
+  try {
+    const blob = await fetchQrCodeBlob(row.id);
+    qrUrl.value = URL.createObjectURL(blob);
+  } catch {
+    ElMessage.error(t('gateway.qrCodeFailed'));
+    qrVisible.value = false;
+  }
+}
+
+function downloadQrCode() {
+  if (!qrUrl.value || !qrGateway.value) return;
+  const link = document.createElement('a');
+  link.href = qrUrl.value;
+  link.download = `gateway-qr-${qrGateway.value.deviceId || qrGateway.value.id}.png`;
+  link.click();
+}
+
+function cleanupQr() {
+  if (qrUrl.value) {
+    URL.revokeObjectURL(qrUrl.value);
+    qrUrl.value = '';
+  }
+}
 
 function areaName(id?: string) {
   return (id && areaNameMap.value.get(id)) || '--';
@@ -134,10 +166,11 @@ onMounted(load);
         <el-table-column :label="$t('gateway.lastSeen')" width="180" align="center">
           <template #default="{ row }">{{ formatTime(row.lastSeen) }}</template>
         </el-table-column>
-        <el-table-column :label="$t('common.actions')" width="170" align="center" fixed="right">
+        <el-table-column :label="$t('common.actions')" width="230" align="center" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">{{ $t('gateway.viewDetail') }}</el-button>
             <el-button link type="primary" @click="openRecords(row)">{{ $t('gateway.records') }}</el-button>
+            <el-button link type="primary" @click="openQrCode(row)">{{ $t('gateway.qrCode') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -151,6 +184,22 @@ onMounted(load);
     >
       <GatewayRecords v-if="recordsGateway?.deviceId" :device-id="recordsGateway.deviceId" />
     </el-dialog>
+
+    <el-dialog
+      v-model="qrVisible"
+      :title="`${$t('gateway.qrCode')} - ${qrGateway?.name || qrGateway?.deviceId || ''}`"
+      width="380px"
+      destroy-on-close
+      @closed="cleanupQr"
+    >
+      <div class="qr-dialog-body">
+        <img v-if="qrUrl" class="qr-image" :src="qrUrl" alt="QR Code" />
+        <div class="qr-tip">{{ qrGateway?.deviceId }}</div>
+        <el-button type="primary" :disabled="!qrUrl" @click="downloadQrCode">
+          {{ $t('gateway.qrCodeDownload') }}
+        </el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -163,6 +212,9 @@ onMounted(load);
 .status-select { width: 130px; }
 .type-select { width: 160px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.qr-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.qr-image { width: 280px; height: 280px; }
+.qr-tip { font-size: 13px; color: #909399; word-break: break-all; }
 :deep(.el-table th.el-table__cell) { background: #f5f7fa; color: #606266; font-weight: 600; }
 :deep(.el-table .cell) { font-size: 13px; }
 </style>

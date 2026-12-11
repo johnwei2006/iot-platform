@@ -4,6 +4,7 @@ import {
   logout as logoutApi,
   ssoCentralLogout,
   exchangeSsoTicket as exchangeSsoTicketApi,
+  wechatQrLogin as wechatQrLoginApi,
 } from '@/api/system/auth';
 import { fetchMe } from '@/api/system/me';
 import { fetchEffectiveParameters } from '@/api/system/parameter';
@@ -53,6 +54,10 @@ export const useUserStore = defineStore('user', {
     },
     async exchangeSsoTicket(ticket: string, redirectUri: string): Promise<void> {
       this.applyTokens(await exchangeSsoTicketApi(ticket, redirectUri));
+    },
+    /** 微信扫码登录：授权 code 换令牌并落地会话。 */
+    async wechatQrLogin(code: string): Promise<void> {
+      this.applyTokens(await wechatQrLoginApi(code));
     },
     applyTokens(data: TokenResponse): void {
       tokens.set(data.accessToken, data.refreshToken);
