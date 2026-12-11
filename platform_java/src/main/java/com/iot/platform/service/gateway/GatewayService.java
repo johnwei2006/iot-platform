@@ -1,10 +1,8 @@
 package com.iot.platform.service.gateway;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.model.Gateway;
 import com.iot.platform.repository.gateway.GatewayRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -31,37 +29,14 @@ public class GatewayService {
         return deviceRepository.findAll();
     }
 
-    /** 按数据权限条件过滤列表；scope 为 null 表示不过滤（ALL）。 */
-    public List<Gateway> listByCriteria(DataScopeQuery scope) {
-        return listByCriteria(scope, null);
-    }
-
-    /** 按数据权限与安装区域过滤列表；areaId 为空时不限制区域。 */
-    public List<Gateway> listByCriteria(DataScopeQuery scope, String areaId) {
+    /** 按安装区域过滤列表；areaId 为空时返回全量。 */
+    public List<Gateway> listByArea(String areaId) {
         boolean hasArea = areaId != null && !areaId.trim().isEmpty();
-        if (scope == null || scope.getType() == DataScopeQuery.Type.ALL) {
-            if (!hasArea) {
-                return deviceRepository.findAll();
-            }
-            return deviceRepository.findAll(Wrappers.<Gateway>lambdaQuery()
-                    .eq(Gateway::getAreaId, areaId.trim()));
+        if (!hasArea) {
+            return deviceRepository.findAll();
         }
-        if (scope.getType() == DataScopeQuery.Type.DENY_ALL) {
-            return List.of();
-        }
-        LambdaQueryWrapper<Gateway> wrapper = Wrappers.<Gateway>lambdaQuery();
-        switch (scope.getType()) {
-            case ORG_AND_CHILDREN -> wrapper.likeRight(Gateway::getOrgCode, scope.getValue());
-            case ORG_ONLY -> wrapper.eq(Gateway::getOrgCode, scope.getValue());
-            case SELF -> wrapper.eq(Gateway::getOwnerUserId, scope.getValue());
-            default -> {
-                return List.of();
-            }
-        }
-        if (hasArea) {
-            wrapper.eq(Gateway::getAreaId, areaId.trim());
-        }
-        return deviceRepository.findAll(wrapper);
+        return deviceRepository.findAll(Wrappers.<Gateway>lambdaQuery()
+                .eq(Gateway::getAreaId, areaId.trim()));
     }
 
     public Optional<Gateway> get(String id) {

@@ -3,24 +3,16 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import { createRole, deleteRole, fetchRoles, fetchScopeEntities, updateRole } from '@/api/system/role';
+import { createRole, deleteRole, fetchRoles, updateRole } from '@/api/system/role';
 import { fetchMenuTree } from '@/api/system/menu';
 import { useUserStore } from '@/stores/modules/user';
-import type { MenuNode, RoleView, ScopeEntity } from '@/types';
+import type { MenuNode, RoleView } from '@/types';
 
 const { t } = useI18n();
 const userStore = useUserStore();
 
-const SCOPE_KEYS = [
-  { value: 'ALL', key: 'role.scopeAll' },
-  { value: 'ORG_AND_CHILDREN', key: 'role.scopeOrgChildren' },
-  { value: 'ORG_ONLY', key: 'role.scopeOrgOnly' },
-  { value: 'SELF', key: 'role.scopeSelf' },
-];
-
 const roles = ref<RoleView[]>([]);
 const menuTree = ref<MenuNode[]>([]);
-const entities = ref<ScopeEntity[]>([]);
 const loading = ref(false);
 
 /** 机构管理员只能在 /me 返回的菜单（产品上限内）继续勾选角色菜单。 */
@@ -46,16 +38,14 @@ const form = reactive({
   code: '',
   name: '',
   menuIds: [] as string[],
-  dataScopes: {} as Record<string, string>,
 });
 
 async function refresh() {
   loading.value = true;
   try {
-    const [r, m, e] = await Promise.all([fetchRoles(), fetchMenuTree(), fetchScopeEntities()]);
+    const [r, m] = await Promise.all([fetchRoles(), fetchMenuTree()]);
     roles.value = r;
     menuTree.value = m;
-    entities.value = e;
   } catch (error) {
     ElMessage.error((error as Error).message || t('role.loadFailed'));
   } finally {
@@ -70,7 +60,6 @@ function openCreate() {
   form.code = '';
   form.name = '';
   form.menuIds = [];
-  form.dataScopes = {};
   drawer.visible = true;
 }
 
@@ -81,7 +70,6 @@ function openEdit(role: RoleView) {
   form.code = role.code;
   form.name = role.name;
   form.menuIds = [...(role.menuIds ?? [])];
-  form.dataScopes = { ...(role.dataScopes ?? {}) };
   drawer.visible = true;
 }
 
@@ -100,13 +88,11 @@ async function submit() {
         code: form.code.trim(),
         name: form.name,
         menuIds: form.menuIds,
-        dataScopes: form.dataScopes,
       });
     } else {
       await updateRole(drawer.id, {
         name: form.name,
         menuIds: drawer.builtIn ? undefined : form.menuIds,
-        dataScopes: drawer.builtIn ? undefined : form.dataScopes,
       });
     }
     ElMessage.success(t('gateway.saved'));
@@ -160,19 +146,6 @@ onMounted(refresh);
           </template>
         </el-table-column>
         <el-table-column prop="name" :label="$t('common.name')" min-width="140" />
-        <el-table-column :label="$t('user.dataScope')" min-width="220">
-          <template #default="{ row }">
-            <el-tag
-              v-for="(scope, entity) in row.dataScopes"
-              :key="entity"
-              size="small"
-              class="scope-tag"
-              :type="scope === 'ALL' ? 'danger' : scope === 'SELF' ? 'info' : 'warning'"
-            >
-              {{ entity }}: {{ scope }}
-            </el-tag>
-          </template>
-        </el-table-column>
         <el-table-column :label="$t('common.type')" width="110">
           <template #default="{ row }">
             <el-tag v-if="row.builtIn" size="small" type="success">{{ $t('role.builtIn') }}</el-tag>
@@ -226,11 +199,6 @@ onMounted(refresh);
             @check="(_data: any, check: any) => (form.menuIds = check.checkedKeys as string[])"
           />
         </el-form-item>
-        <el-form-item v-for="entity in entities" :key="entity.code" :label="`${entity.name}${$t('role.dataSuffix')}`">
-          <el-select v-model="form.dataScopes[entity.code]" style="width: 100%" :disabled="drawer.builtIn || !userStore.superAdmin">
-            <el-option v-for="opt in SCOPE_KEYS" :key="opt.value" :value="opt.value" :label="t(opt.key)" />
-          </el-select>
-        </el-form-item>
         <div v-if="drawer.builtIn" class="built-in-tip">{{ $t('role.builtInTip') }}</div>
       </el-form>
       <template #footer>
@@ -252,10 +220,6 @@ onMounted(refresh);
 }
 .mono {
   font-family: monospace;
-}
-.scope-tag {
-  margin-right: 4px;
-  margin-bottom: 2px;
 }
 .built-in-tip {
   font-size: 12px;

@@ -65,12 +65,12 @@ public class InternalUserController {
         return ApiResponse.success(null);
     }
 
-    /** 同步机构与合并后的数据权限。 */
+    /** 同步机构归属（角色分配后由 admin-service 调用）。 */
     @PostMapping("/{id}/identity")
     public ApiResponse<InternalUserService.UserSummary> syncIdentity(@PathVariable String id,
                                                                      @RequestBody IdentityRequest request) {
         return ApiResponse.success(userService.syncIdentity(id, request.getOrgId(),
-                request.getOrgCode(), request.getDataScopes()));
+                request.getOrgCode()));
     }
 
     public static class CreateUserRequest {
@@ -100,12 +100,9 @@ public class InternalUserController {
     public static class IdentityRequest {
         private String orgId;
         private String orgCode;
-        private Map<String, String> dataScopes;
         public String getOrgId() { return orgId; }
         public void setOrgId(String orgId) { this.orgId = orgId; }
         public String getOrgCode() { return orgCode; }
         public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
-        public Map<String, String> getDataScopes() { return dataScopes; }
-        public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
     }
 }

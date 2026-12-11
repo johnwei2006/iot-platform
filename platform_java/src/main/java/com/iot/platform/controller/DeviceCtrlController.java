@@ -4,7 +4,6 @@ import com.iot.platform.common.ApiResponse;
 import com.iot.platform.common.ResultCode;
 import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.security.RequireRoles;
-import com.iot.platform.security.datascope.DataScopeRegistry;
 import com.iot.platform.service.device.DeviceCtrlService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /** 控制设备管理接口：第三层受控实体，挂在节点下。 */
@@ -30,17 +28,11 @@ public class DeviceCtrlController {
     @Autowired
     private DeviceCtrlService deviceCtrlService;
 
-    @Autowired
-    private DataScopeRegistry dataScopeRegistry;
-
-    /** 控制设备列表：按 JWT 数据权限（ds.device_ctrl）过滤；可选 nodeCode、areaId 过滤。 */
+    /** 控制设备列表：返回全量；可选 nodeCode、areaId 过滤。 */
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String nodeCode,
-                               @RequestParam(required = false) String areaId,
-                               HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
-        List<DeviceCtrl> devices = deviceCtrlService.listByCriteria(
-                dataScopeRegistry.criteriaFor("device_ctrl", ctx.subject, ctx.orgCode, ctx.dataScopes), areaId);
+                               @RequestParam(required = false) String areaId) {
+        List<DeviceCtrl> devices = deviceCtrlService.listByArea(areaId);
         if (nodeCode != null && !nodeCode.isEmpty()) {
             devices = devices.stream().filter(d -> nodeCode.equals(d.getNodeCode())).toList();
         }
@@ -48,13 +40,9 @@ public class DeviceCtrlController {
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<?> get(@PathVariable String id) {
         Optional<DeviceCtrl> d = deviceCtrlService.get(id);
         if (d.isPresent()) {
-            ScopeContext ctx = scopeContext(request);
-            if (!dataScopeRegistry.canRead("device_ctrl", d.get(), ctx.subject, ctx.orgCode, ctx.dataScopes)) {
-                return ApiResponse.fail(ResultCode.NOT_FOUND);
-            }
             return ApiResponse.success(d.get());
         }
         return ApiResponse.fail(ResultCode.NOT_FOUND);
@@ -99,18 +87,16 @@ public class DeviceCtrlController {
         }
     }
 
-    @SuppressWarnings("unchecked")
+    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
     private ScopeContext scopeContext(HttpServletRequest request) {
         ScopeContext ctx = new ScopeContext();
         ctx.subject = (String) request.getAttribute("subject");
         ctx.orgCode = (String) request.getAttribute("org");
-        ctx.dataScopes = (Map<String, String>) request.getAttribute("dataScopes");
         return ctx;
     }
 
     private static class ScopeContext {
         private String subject;
         private String orgCode;
-        private Map<String, String> dataScopes;
     }
 }

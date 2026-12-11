@@ -28,7 +28,7 @@ export interface UserInfo {
   roles: string[];
   username?: string;
   role?: string;
-  /** 机构编码（数据权限展示用） */
+  /** 机构编码（顶栏"用户 | 机构"展示） */
   orgCode?: string;
   /** 机构名称（顶栏"用户 | 机构"展示） */
   orgName?: string;
@@ -88,7 +88,6 @@ export interface RoleView {
   code: string;
   name: string;
   menuIds?: string[];
-  dataScopes?: Record<string, string>;
   builtIn?: boolean;
   status?: string;
 }
@@ -102,13 +101,6 @@ export interface AdminUser {
   tokenVersion?: number;
   orgId?: string;
   orgCode?: string;
-  dataScopes?: Record<string, string>;
-}
-
-/** 数据权限可配置实体 */
-export interface ScopeEntity {
-  code: string;
-  name: string;
 }
 
 /** 产品主数据（sys_product） */
@@ -128,7 +120,6 @@ export interface MeResponse {
   menus: MenuNode[];
   perms: string[];
   products: ProductRecord[];
-  dataScopes: Record<string, string>;
   /** 品牌等个性化参数；旧后端可能不返回，调用方需回退到 /parameters/effective。 */
   parameters?: Record<string, string>;
 }

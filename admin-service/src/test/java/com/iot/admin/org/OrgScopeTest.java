@@ -2,6 +2,8 @@ package com.iot.admin.org;
 
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
+import com.iot.admin.product.ProductService;
+import com.iot.admin.role.RoleService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ class OrgScopeTest {
     @Mock private OrgService orgService;
     @Mock private OrgRepository orgRepository;
     @Mock private AuthInternalClient authClient;
+    @Mock private ProductService productService;
+    @Mock private RoleService roleService;
 
     private OrgController controller;
 
@@ -38,7 +42,7 @@ class OrgScopeTest {
 
     @BeforeEach
     void setUp() {
-        controller = new OrgController(orgService, orgRepository, authClient);
+        controller = new OrgController(orgService, orgRepository, authClient, productService, roleService);
     }
 
     private HttpServletRequest orgAdmin() {

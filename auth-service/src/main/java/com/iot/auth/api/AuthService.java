@@ -113,7 +113,7 @@ public class AuthService {
         String jti = UUID.randomUUID().toString();
         TokenClaims claims = new TokenClaims(user.getId(), clientId,
                 new ArrayList<String>(user.getRoles()), jti, user.getTokenVersion(), deviceId,
-                user.getOrgCode(), user.getDataScopes());
+                user.getOrgCode());
         String access = tokenService.issueAccessToken(claims);
         String refresh = tokenService.issueRefreshToken(user.getId(), clientId,
                 deviceId, user.getTokenVersion());
@@ -208,7 +208,7 @@ public class AuthService {
         AuthDtos.TokenResponse response = new AuthDtos.TokenResponse();
         response.setAccessToken(tokenService.issueAccessFromRefresh(
                 data, new ArrayList<String>(user.getRoles()),
-                user.getOrgCode(), user.getDataScopes(), jti));
+                user.getOrgCode(), jti));
         sessionRegistry.register(jti, user.getId(), user.getUsername(), user.getOrgCode(),
                 data.getClientId(), data.getDeviceId(), user.getTokenVersion(), ip, now,
                 new Date(now.getTime() + properties.getAccessTtlMs()));
@@ -281,7 +281,6 @@ public class AuthService {
         response.setTokenVersion(claims.getTokenVersion());
         response.setJti(claims.getJti());
         response.setOrg(claims.getOrgCode());
-        response.setDataScopes(claims.getDataScopes());
         return response;
     }
 

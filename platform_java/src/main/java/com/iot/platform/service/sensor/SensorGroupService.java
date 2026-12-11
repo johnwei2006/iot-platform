@@ -1,10 +1,7 @@
 package com.iot.platform.service.sensor;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.model.SensorGroup;
 import com.iot.platform.repository.sensor.SensorGroupRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -12,29 +9,16 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-/** 传感器组合服务：按数据权限过滤，写操作保留归属信息。 */
+/** 传感器组合服务：写操作保留归属信息。 */
 @Service
 public class SensorGroupService {
 
     @Autowired
     private SensorGroupRepository repository;
 
-    public List<SensorGroup> listByCriteria(DataScopeQuery scope) {
-        if (scope == null || scope.getType() == DataScopeQuery.Type.ALL) {
-            return repository.findAll();
-        }
-        if (scope.getType() == DataScopeQuery.Type.DENY_ALL) {
-            return List.of();
-        }
-        LambdaQueryWrapper<SensorGroup> wrapper = Wrappers.<SensorGroup>lambdaQuery()
-                .eq(SensorGroup::getIsDeleted, 0);
-        switch (scope.getType()) {
-            case ORG_AND_CHILDREN -> wrapper.likeRight(SensorGroup::getOrgCode, scope.getValue());
-            case ORG_ONLY -> wrapper.eq(SensorGroup::getOrgCode, scope.getValue());
-            case SELF -> wrapper.eq(SensorGroup::getOwnerUserId, scope.getValue());
-            default -> { return List.of(); }
-        }
-        return repository.findAll(wrapper);
+    /** 全量列表。 */
+    public List<SensorGroup> list() {
+        return repository.findAll();
     }
 
     public Optional<SensorGroup> get(String id) {

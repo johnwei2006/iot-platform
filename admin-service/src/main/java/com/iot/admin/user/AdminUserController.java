@@ -60,13 +60,23 @@ public class AdminUserController {
         }
     }
 
+    /** 机构管理员不能授予 SUPER_ADMIN 或平台级角色，也不能授予本机构范围之外的角色。 */
     private void ensureRolesAllowed(List<String> roles, String scope) {
         if (scope == null || roles == null) {
             return;
         }
+        Map<String, Role> roleByCode = new java.util.HashMap<String, Role>();
+        for (Role role : roleService.findByCodes(roles)) {
+            roleByCode.put(role.getCode(), role);
+        }
         for (String role : roles) {
             if ("SUPER_ADMIN".equalsIgnoreCase(role)) {
                 throw AppException.forbidden("机构管理员不能授予平台超级管理员角色");
+            }
+            Role resolved = roleByCode.get(role);
+            if (resolved == null || resolved.getOrgCode() == null
+                    || !resolved.getOrgCode().startsWith(scope)) {
+                throw AppException.forbidden("机构管理员不能授予本机构范围之外的角色: " + role);
             }
         }
     }
@@ -94,8 +104,7 @@ public class AdminUserController {
         if (scope != null) {
             Org org = orgRepository.findByCode(scope)
                     .orElseThrow(() -> AppException.badRequest("org not found: " + scope));
-            user = authClient.syncIdentity(user.getId(), org.getId(), org.getCode(),
-                    roleService.mergeDataScopes(roleService.findByCodes(roles)));
+            user = authClient.syncIdentity(user.getId(), org.getId(), org.getCode());
         }
         AdminAuditLogger.success(http, "user.create",
                 user == null ? request.getUsername() : user.getId(),
@@ -132,7 +141,7 @@ public class AdminUserController {
     }
 
     /**
-     * 分配机构与/或角色：合并 dataScopes（每实体取最宽）并同步到 auth-service。
+     * 分配机构与/或角色并同步到 auth-service。
      * roles 与 orgId 至少提供一个。
      */
     @PostMapping("/{id}/assign")
@@ -158,19 +167,9 @@ public class AdminUserController {
             }
             orgCode = org.getCode();
         }
-        // 先更新角色，再按最终角色合并数据权限并同步机构信息
+        // 先更新角色，再同步机构信息
         authClient.updateUser(id, null, roles, null);
-        Map<String, String> merged = roleService.mergeDataScopes(
-                roleService.findByCodes(roles));
-        if (scope != null) {
-            // 机构管理员不能通过角色携带的全域数据权限越权
-            for (Map.Entry<String, String> entry : merged.entrySet()) {
-                if (RoleService.SCOPE_ALL.equals(entry.getValue())) {
-                    entry.setValue(RoleService.SCOPE_ORG_AND_CHILDREN);
-                }
-            }
-        }
-        UserSummary updated = authClient.syncIdentity(id, orgId, orgCode, merged);
+        UserSummary updated = authClient.syncIdentity(id, orgId, orgCode);
         AdminAuditLogger.success(http, "user.assign", id, "roles=" + roles + ", orgId=" + orgId);
         return ApiResponse.success(updated);
     }

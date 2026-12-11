@@ -80,7 +80,7 @@ public class AuthServiceTest {
         TokenService.RefreshData data = new TokenService.RefreshData("u1", "web", "d1", 2L);
         when(tokenService.rotateRefresh("old")).thenReturn(data);
         when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", 2L)));
-        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any(), anyString()))
+        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), anyString()))
                 .thenReturn("new-access");
         when(tokenService.issueRefreshToken("u1", "web", "d1", 2L)).thenReturn("new-refresh");
 
@@ -97,7 +97,7 @@ public class AuthServiceTest {
         TokenService.RefreshData data = new TokenService.RefreshData("u1", "web", "d1", 2L);
         when(tokenService.rotateRefresh("cookie-token")).thenReturn(data);
         when(userRepository.findById("u1")).thenReturn(Optional.of(user("u1", 2L)));
-        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), any(), anyString()))
+        when(tokenService.issueAccessFromRefresh(eq(data), anyList(), any(), anyString()))
                 .thenReturn("new-access");
         when(tokenService.issueRefreshToken(anyString(), anyString(), anyString(), anyLong()))
                 .thenReturn("new-refresh");

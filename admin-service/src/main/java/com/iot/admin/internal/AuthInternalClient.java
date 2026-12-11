@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +39,6 @@ public class AuthInternalClient {
         private long tokenVersion;
         private String orgId;
         private String orgCode;
-        private Map<String, String> dataScopes = new HashMap<String, String>();
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -56,8 +54,6 @@ public class AuthInternalClient {
         public void setOrgId(String orgId) { this.orgId = orgId; }
         public String getOrgCode() { return orgCode; }
         public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
-        public Map<String, String> getDataScopes() { return dataScopes; }
-        public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
     }
 
     public List<UserSummary> listUsers() {
@@ -90,12 +86,10 @@ public class AuthInternalClient {
         return toLegacy(unwrap(feignClient.resetPassword(id, body), "reset password"));
     }
 
-    public UserSummary syncIdentity(String id, String orgId, String orgCode,
-                                    Map<String, String> dataScopes) {
+    public UserSummary syncIdentity(String id, String orgId, String orgCode) {
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("orgId", orgId);
         body.put("orgCode", orgCode);
-        body.put("dataScopes", dataScopes == null ? new HashMap<String, String>() : dataScopes);
         return toLegacy(unwrap(feignClient.syncIdentity(id, body), "sync identity"));
     }
 
@@ -144,7 +138,6 @@ public class AuthInternalClient {
         u.setTokenVersion(shared.getTokenVersion());
         u.setOrgId(shared.getOrgId());
         u.setOrgCode(shared.getOrgCode());
-        if (shared.getDataScopes() != null) u.setDataScopes(shared.getDataScopes());
         return u;
     }
 }

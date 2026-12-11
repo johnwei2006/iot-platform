@@ -1,13 +1,11 @@
 package com.iot.platform.service.sensor;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.config.TdEngineConfig;
 import com.iot.platform.config.TdEngineProperties;
 import com.iot.platform.model.Sensor;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.repository.sensor.SensorRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import com.iot.platform.timeseries.TdEngineRestReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,36 +43,14 @@ public class SensorService {
         return sensorRepository.findAll();
     }
 
-    public List<Sensor> listByCriteria(DataScopeQuery scope) {
-        return listByCriteria(scope, null);
-    }
-
-    /** 按数据权限与关联区域过滤列表；areaId 为空时不限制区域。 */
-    public List<Sensor> listByCriteria(DataScopeQuery scope, String areaId) {
+    /** 按关联区域过滤列表；areaId 为空时返回全量。 */
+    public List<Sensor> listByArea(String areaId) {
         boolean hasArea = areaId != null && !areaId.trim().isEmpty();
-        if (scope == null || scope.getType() == DataScopeQuery.Type.ALL) {
-            if (!hasArea) {
-                return sensorRepository.findAll();
-            }
-            return sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
-                    .eq(Sensor::getIsDeleted, 0).eq(Sensor::getAreaId, areaId.trim()));
+        if (!hasArea) {
+            return sensorRepository.findAll();
         }
-        if (scope.getType() == DataScopeQuery.Type.DENY_ALL) {
-            return List.of();
-        }
-        LambdaQueryWrapper<Sensor> wrapper = Wrappers.<Sensor>lambdaQuery().eq(Sensor::getIsDeleted, 0);
-        switch (scope.getType()) {
-            case ORG_AND_CHILDREN -> wrapper.likeRight(Sensor::getOrgCode, scope.getValue());
-            case ORG_ONLY -> wrapper.eq(Sensor::getOrgCode, scope.getValue());
-            case SELF -> wrapper.eq(Sensor::getOwnerUserId, scope.getValue());
-            default -> {
-                return List.of();
-            }
-        }
-        if (hasArea) {
-            wrapper.eq(Sensor::getAreaId, areaId.trim());
-        }
-        return sensorRepository.findAll(wrapper);
+        return sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
+                .eq(Sensor::getIsDeleted, 0).eq(Sensor::getAreaId, areaId.trim()));
     }
 
     public List<Sensor> listByNodeCode(String nodeCode) {

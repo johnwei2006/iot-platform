@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 当前管理员上下文（动态菜单/按钮权限/数据权限）：
+ * 当前管理员上下文（动态菜单/按钮权限）：
  * JwtAuthFilter 已验签并写入身份属性；SUPER_ADMIN 拥有全部菜单与权限点。
  */
 @RestController
@@ -56,8 +56,6 @@ public class MeController {
         @SuppressWarnings("unchecked")
         List<String> roles = (List<String>) request.getAttribute("roles");
         String orgCode = (String) request.getAttribute("org");
-        @SuppressWarnings("unchecked")
-        Map<String, String> dataScopes = (Map<String, String>) request.getAttribute("dataScopes");
         boolean superAdmin = Boolean.TRUE.equals(request.getAttribute("superAdmin"));
 
         List<String> roleMenuIds = new ArrayList<String>();
@@ -76,8 +74,6 @@ public class MeController {
         result.put("menus", superAdmin ? menuService.tree() : menuService.treeOf(menuIds));
         result.put("perms", resolved.getPerms());
         result.put("products", resolved.getProducts());
-        result.put("dataScopes", dataScopes == null
-                ? new LinkedHashMap<String, String>() : dataScopes);
         result.put("parameters", resolveParameters(orgCode));
         return ApiResponse.success(result);
     }

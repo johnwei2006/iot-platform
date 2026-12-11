@@ -1,12 +1,10 @@
 package com.iot.platform.service.device;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.model.Node;
 import com.iot.platform.repository.device.DeviceCtrlRepository;
 import com.iot.platform.repository.node.NodeRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import com.iot.platform.service.control.GatewayEntry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -29,36 +27,14 @@ public class DeviceCtrlService {
         return deviceCtrlRepository.findAll();
     }
 
-    public List<DeviceCtrl> listByCriteria(DataScopeQuery scope) {
-        return listByCriteria(scope, null);
-    }
-
-    /** 按数据权限与关联区域过滤列表；areaId 为空时不限制区域。 */
-    public List<DeviceCtrl> listByCriteria(DataScopeQuery scope, String areaId) {
+    /** 按关联区域过滤列表；areaId 为空时返回全量。 */
+    public List<DeviceCtrl> listByArea(String areaId) {
         boolean hasArea = areaId != null && !areaId.trim().isEmpty();
-        if (scope == null || scope.getType() == DataScopeQuery.Type.ALL) {
-            if (!hasArea) {
-                return deviceCtrlRepository.findAll();
-            }
-            return deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
-                    .eq(DeviceCtrl::getIsDeleted, 0).eq(DeviceCtrl::getAreaId, areaId.trim()));
+        if (!hasArea) {
+            return deviceCtrlRepository.findAll();
         }
-        if (scope.getType() == DataScopeQuery.Type.DENY_ALL) {
-            return List.of();
-        }
-        LambdaQueryWrapper<DeviceCtrl> wrapper = Wrappers.<DeviceCtrl>lambdaQuery().eq(DeviceCtrl::getIsDeleted, 0);
-        switch (scope.getType()) {
-            case ORG_AND_CHILDREN -> wrapper.likeRight(DeviceCtrl::getOrgCode, scope.getValue());
-            case ORG_ONLY -> wrapper.eq(DeviceCtrl::getOrgCode, scope.getValue());
-            case SELF -> wrapper.eq(DeviceCtrl::getOwnerUserId, scope.getValue());
-            default -> {
-                return List.of();
-            }
-        }
-        if (hasArea) {
-            wrapper.eq(DeviceCtrl::getAreaId, areaId.trim());
-        }
-        return deviceCtrlRepository.findAll(wrapper);
+        return deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
+                .eq(DeviceCtrl::getIsDeleted, 0).eq(DeviceCtrl::getAreaId, areaId.trim()));
     }
 
     public List<DeviceCtrl> listByNodeCode(String nodeCode) {

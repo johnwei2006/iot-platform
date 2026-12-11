@@ -1,25 +1,24 @@
 package com.iot.admin.role;
 
 import com.iot.admin.common.AppException;
-import com.iot.admin.config.AdminProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,93 +28,91 @@ public class RoleServiceTest {
     @Mock
     private RoleRepository roleRepository;
 
-    private AdminProperties properties;
     private RoleService roleService;
 
     @BeforeEach
     public void setUp() {
-        properties = new AdminProperties();
-        AdminProperties.Entity device = new AdminProperties.Entity();
-        device.setCode("device");
-        device.setName("设备");
-        properties.setEntities(Arrays.asList(device));
-        roleService = new RoleService(roleRepository, properties);
+        roleService = new RoleService(roleRepository);
     }
 
-    private Role role(String code, Map<String, String> ds) {
+    private Role role(String code) {
         Role role = new Role();
         role.setCode(code);
         role.setName(code);
-        role.setDataScopes(ds);
         return role;
     }
 
     @Test
-    public void mergeTakesWidestScopePerEntity() {
-        Map<String, String> orgAdminDs = new HashMap<String, String>();
-        orgAdminDs.put("device", RoleService.SCOPE_ORG_AND_CHILDREN);
-        Map<String, String> viewerDs = new HashMap<String, String>();
-        viewerDs.put("device", RoleService.SCOPE_SELF);
+    public void createWritesOrgCode() {
+        when(roleRepository.findByCode("ORG_ROLE")).thenReturn(Optional.empty());
 
-        Map<String, String> merged = roleService.mergeDataScopes(Arrays.asList(
-                role("ORG_ADMIN", orgAdminDs), role("VIEWER", viewerDs)));
+        roleService.create("ORG_ROLE", "机构角色", Arrays.asList("m1"), "000002");
 
-        assertEquals(RoleService.SCOPE_ORG_AND_CHILDREN, merged.get("device"));
+        ArgumentCaptor<Role> captor = ArgumentCaptor.forClass(Role.class);
+        verify(roleRepository).save(captor.capture());
+        assertEquals("000002", captor.getValue().getOrgCode());
+        assertEquals("ORG_ROLE", captor.getValue().getCode());
     }
 
     @Test
-    public void unknownEntityDefaultsToSelf() {
-        Map<String, String> ds = new HashMap<String, String>();
-        ds.put("device", RoleService.SCOPE_ALL);
-
-        Map<String, String> merged = roleService.mergeDataScopes(
-                Collections.singletonList(role("R1", ds)));
-
-        // 已注册实体取角色配置；注册表中的另一实体（无）默认 SELF
-        assertEquals(RoleService.SCOPE_ALL, merged.get("device"));
-        assertEquals(1, merged.size());
-    }
-
-    @Test
-    public void createValidatesEntityRegistered() {
-        when(roleRepository.findByCode("R1")).thenReturn(Optional.empty());
-        Map<String, String> ds = new HashMap<String, String>();
-        ds.put("ghost_entity", RoleService.SCOPE_ALL);
+    public void createRejectsDuplicateCode() {
+        when(roleRepository.findByCode("R1")).thenReturn(Optional.of(role("R1")));
 
         try {
-            roleService.create("R1", "测试角色", null, ds);
-            fail("unknown entity should be rejected");
+            roleService.create("R1", "测试角色", null, null);
+            fail("duplicate code should be rejected");
         } catch (AppException e) {
-            assertEquals(400, e.getResultCode().getCode());
-        }
-    }
-
-    @Test
-    public void createValidatesScopeValue() {
-        when(roleRepository.findByCode("R1")).thenReturn(Optional.empty());
-        Map<String, String> ds = new HashMap<String, String>();
-        ds.put("device", "EVERYTHING");
-
-        try {
-            roleService.create("R1", "测试角色", null, ds);
-            fail("invalid scope value should be rejected");
-        } catch (AppException e) {
-            assertEquals(400, e.getResultCode().getCode());
+            assertEquals(409, e.getResultCode().getCode());
         }
     }
 
     @Test
     public void updateLocksBuiltInRole() {
-        Role builtIn = role("SUPER_ADMIN", new HashMap<String, String>());
+        Role builtIn = role("SUPER_ADMIN");
         builtIn.setBuiltIn(true);
         builtIn.setId("r-super");
         when(roleRepository.findById("r-super")).thenReturn(Optional.of(builtIn));
 
         try {
-            roleService.update("r-super", "改名", Arrays.asList("m1"), null, null);
+            roleService.update("r-super", "改名", Arrays.asList("m1"), null);
             fail("built-in role menu change should be rejected");
         } catch (AppException e) {
             assertEquals(403, e.getResultCode().getCode());
         }
+    }
+
+    @Test
+    public void deleteRejectsBuiltInRole() {
+        Role builtIn = role("SUPER_ADMIN");
+        builtIn.setBuiltIn(true);
+        builtIn.setId("r-super");
+        when(roleRepository.findById("r-super")).thenReturn(Optional.of(builtIn));
+
+        try {
+            roleService.delete("r-super");
+            fail("built-in role delete should be rejected");
+        } catch (AppException e) {
+            assertEquals(403, e.getResultCode().getCode());
+        }
+    }
+
+    @Test
+    public void syncOrgAdminRoleWritesOrgCodeAndUpserts() {
+        when(roleRepository.findByCode("ORG_ADMIN_000003")).thenReturn(Optional.empty());
+        when(roleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Role saved = roleService.syncOrgAdminRole("000003", "测试机构", Set.of("m-1"));
+
+        assertNotNull(saved);
+        assertEquals("ORG_ADMIN_000003", saved.getCode());
+        assertEquals("000003", saved.getOrgCode());
+        assertEquals("测试机构管理员", saved.getName());
+        verify(roleRepository).save(saved);
+    }
+
+    @Test
+    public void findOrgAdminRoleUsesPrefixCode() {
+        roleService.findOrgAdminRole("000003");
+        verify(roleRepository).findByCode("ORG_ADMIN_000003");
     }
 }

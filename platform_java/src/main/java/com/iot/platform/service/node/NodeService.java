@@ -1,10 +1,8 @@
 package com.iot.platform.service.node;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.model.Node;
 import com.iot.platform.repository.node.NodeRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -24,37 +22,14 @@ public class NodeService {
         return nodeRepository.findAll();
     }
 
-    /** 按数据权限条件过滤列表；scope 为 null 表示不过滤（ALL）。 */
-    public List<Node> listByCriteria(DataScopeQuery scope) {
-        return listByCriteria(scope, null);
-    }
-
-    /** 按数据权限与安装区域过滤列表；areaId 为空时不限制区域。 */
-    public List<Node> listByCriteria(DataScopeQuery scope, String areaId) {
+    /** 按安装区域过滤列表；areaId 为空时返回全量。 */
+    public List<Node> listByArea(String areaId) {
         boolean hasArea = areaId != null && !areaId.trim().isEmpty();
-        if (scope == null || scope.getType() == DataScopeQuery.Type.ALL) {
-            if (!hasArea) {
-                return nodeRepository.findAll();
-            }
-            return nodeRepository.findAll(Wrappers.<Node>lambdaQuery()
-                    .eq(Node::getIsDeleted, 0).eq(Node::getAreaId, areaId.trim()));
+        if (!hasArea) {
+            return nodeRepository.findAll();
         }
-        if (scope.getType() == DataScopeQuery.Type.DENY_ALL) {
-            return List.of();
-        }
-        LambdaQueryWrapper<Node> wrapper = Wrappers.<Node>lambdaQuery().eq(Node::getIsDeleted, 0);
-        switch (scope.getType()) {
-            case ORG_AND_CHILDREN -> wrapper.likeRight(Node::getOrgCode, scope.getValue());
-            case ORG_ONLY -> wrapper.eq(Node::getOrgCode, scope.getValue());
-            case SELF -> wrapper.eq(Node::getOwnerUserId, scope.getValue());
-            default -> {
-                return List.of();
-            }
-        }
-        if (hasArea) {
-            wrapper.eq(Node::getAreaId, areaId.trim());
-        }
-        return nodeRepository.findAll(wrapper);
+        return nodeRepository.findAll(Wrappers.<Node>lambdaQuery()
+                .eq(Node::getIsDeleted, 0).eq(Node::getAreaId, areaId.trim()));
     }
 
     /** 按网关编码查节点列表。 */

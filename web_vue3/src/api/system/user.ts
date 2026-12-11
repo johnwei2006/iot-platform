@@ -24,7 +24,7 @@ export function resetAdminUserPassword(id: string, password: string): Promise<Ad
   return unwrap<AdminUser>(adminHttp.post(`/api/admin/users/${id}/password`, { password }));
 }
 
-/** 分配机构与/或角色（合并数据权限后同步 auth-service） */
+/** 分配机构与/或角色（同步 auth-service） */
 export function assignAdminUser(
   id: string,
   payload: { roles?: string[]; orgId?: string },

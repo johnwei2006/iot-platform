@@ -12,9 +12,7 @@ import org.springframework.stereotype.Component;
 import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 本地 JWT 验签（RS256，公钥来自 JWKS/静态公钥）：
@@ -29,7 +27,6 @@ public class AdminAuthVerifier {
     private static final String CLAIM_ROLES = "roles";
     private static final String CLAIM_VER = "ver";
     private static final String CLAIM_ORG = "org";
-    private static final String CLAIM_DS = "ds";
     private static final String CLAIM_TYPE = "type";
     private static final String TYPE_ACCESS = "access";
 
@@ -86,8 +83,7 @@ public class AdminAuthVerifier {
                 claims.get(CLAIM_VER, Number.class) == null
                         ? 0L : claims.get(CLAIM_VER, Number.class).longValue(),
                 claims.getId(),
-                claims.get(CLAIM_ORG, String.class),
-                extractDataScopes(claims));
+                claims.get(CLAIM_ORG, String.class));
     }
 
     @SuppressWarnings("unchecked")
@@ -102,20 +98,6 @@ public class AdminAuthVerifier {
             }
         }
         return roles;
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, String> extractDataScopes(Claims claims) {
-        Map<String, String> ds = new LinkedHashMap<String, String>();
-        Object raw = claims.get(CLAIM_DS);
-        if (raw instanceof Map) {
-            for (Map.Entry<Object, Object> entry : ((Map<Object, Object>) raw).entrySet()) {
-                if (entry.getKey() != null && entry.getValue() != null) {
-                    ds.put(entry.getKey().toString(), entry.getValue().toString());
-                }
-            }
-        }
-        return ds;
     }
 
     private String extractKid(String token) {

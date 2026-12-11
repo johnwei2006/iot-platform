@@ -5,8 +5,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * admin-service 配置。启动时 fail-fast 校验：
@@ -17,8 +15,6 @@ import java.util.List;
 public class AdminProperties {
 
     private Auth auth = new Auth();
-    /** 数据权限业务实体注册表：新增实体即新增配置行 */
-    private List<Entity> entities = new ArrayList<Entity>();
     private Bootstrap bootstrap = new Bootstrap();
 
     @PostConstruct
@@ -31,22 +27,8 @@ public class AdminProperties {
         }
     }
 
-    public Entity findEntity(String code) {
-        if (code == null) {
-            return null;
-        }
-        for (Entity entity : entities) {
-            if (code.equals(entity.getCode())) {
-                return entity;
-            }
-        }
-        return null;
-    }
-
     public Auth getAuth() { return auth; }
     public void setAuth(Auth auth) { this.auth = auth == null ? new Auth() : auth; }
-    public List<Entity> getEntities() { return entities; }
-    public void setEntities(List<Entity> entities) { this.entities = entities; }
     public Bootstrap getBootstrap() { return bootstrap; }
     public void setBootstrap(Bootstrap bootstrap) { this.bootstrap = bootstrap == null ? new Bootstrap() : bootstrap; }
 
@@ -89,17 +71,6 @@ public class AdminProperties {
         public void setCacheTtlMs(long cacheTtlMs) { this.cacheTtlMs = cacheTtlMs; }
         public boolean isFailOpen() { return failOpen; }
         public void setFailOpen(boolean failOpen) { this.failOpen = failOpen; }
-    }
-
-    /** 数据权限业务实体（code 与业务服务 DataScopeRegistry 约定一致）。 */
-    public static class Entity {
-        private String code;
-        private String name;
-
-        public String getCode() { return code; }
-        public void setCode(String code) { this.code = code; }
-        public String getName() { return name; }
-        public void setName(String name) { this.name = name; }
     }
 
     public static class Bootstrap {

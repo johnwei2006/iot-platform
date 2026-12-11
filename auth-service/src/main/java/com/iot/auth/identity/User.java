@@ -8,9 +8,7 @@ import com.iot.auth.common.JsonTypeHandlers;
 
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 统一身份用户；口令只存 BCrypt 哈希，角色使用大写枚举值。
@@ -43,10 +41,6 @@ public class User {
     @TableField("org_code")
     private String orgCode;
 
-    /** 数据权限映射：业务实体编码 -> ALL|ORG_AND_CHILDREN|ORG_ONLY|SELF */
-    @TableField(value = "data_scopes", typeHandler = JsonTypeHandlers.MapStringTypeHandler.class)
-    private Map<String, String> dataScopes = new HashMap<String, String>();
-
     @TableField("token_version")
     private long tokenVersion = 0L;
 
@@ -76,10 +70,6 @@ public class User {
     public void setOrgId(String orgId) { this.orgId = orgId; }
     public String getOrgCode() { return orgCode; }
     public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
-    public Map<String, String> getDataScopes() { return dataScopes; }
-    public void setDataScopes(Map<String, String> dataScopes) {
-        this.dataScopes = dataScopes == null ? new HashMap<String, String>() : dataScopes;
-    }
     public long getTokenVersion() { return tokenVersion; }
     public void setTokenVersion(long tokenVersion) { this.tokenVersion = tokenVersion; }
     public String getStatus() { return status; }

@@ -1,8 +1,6 @@
 package com.iot.api.auth;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Internal user summary, JSON-compatible with auth-service InternalUserService.UserSummary. */
 public class UserSummary {
@@ -13,7 +11,6 @@ public class UserSummary {
     private long tokenVersion;
     private String orgId;
     private String orgCode;
-    private Map<String, String> dataScopes = new HashMap<String, String>();
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -29,6 +26,4 @@ public class UserSummary {
     public void setOrgId(String orgId) { this.orgId = orgId; }
     public String getOrgCode() { return orgCode; }
     public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
-    public Map<String, String> getDataScopes() { return dataScopes; }
-    public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
 }

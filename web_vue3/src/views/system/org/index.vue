@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import { createOrg, createOrgWithAdmin, deleteOrg, fetchOrgList, fetchOrgTree, updateOrg } from '@/api/system/org';
-import type { OrgNode, OrgRecord } from '@/types';
+import { fetchProducts } from '@/api/system/product';
+import type { OrgNode, OrgRecord, ProductRecord } from '@/types';
 import { isTopLevelOrg, isValidOrgCode } from '@/utils/org';
 import ProductAssignDialog from './ProductAssignDialog.vue';
 
@@ -25,6 +26,15 @@ const form = reactive({
 });
 const assign = reactive({ visible: false, orgId: '', orgName: '' });
 
+/** 顶级机构创建向导：机构信息 → 分配产品（必选）→ 创建管理员 */
+const wizard = reactive({
+  step: 1,
+  products: [] as ProductRecord[],
+  productsLoading: false,
+});
+const selectedProducts = ref<string[]>([]);
+const isWizard = computed(() => dialog.mode === 'create' && !dialog.parentCode);
+
 function isTopLevel(org: { code?: string | null; level?: number }): boolean {
   return isTopLevelOrg(org);
 }
@@ -41,7 +51,7 @@ async function refresh() {
   }
 }
 
-/** 新增：传父机构编码用于提示编码前缀；编码由用户按层级规则填写（6/8/10 位） */
+/** 新增：传父机构编码用于提示编码前缀；编码由用户按层级规则填写（6/8/10 位）。顶级机构走三步向导 */
 function openCreate(parent?: OrgRecord) {
   dialog.mode = 'create';
   dialog.id = '';
@@ -52,9 +62,49 @@ function openCreate(parent?: OrgRecord) {
   form.sort = '0';
   form.status = 'ENABLED';
   form.adminUsername = '';
-  form.adminPassword = '';
+  form.adminPassword = '12345687';
   dialog.parentCode = parent?.code ?? '';
+  wizard.step = 1;
+  selectedProducts.value = [];
   dialog.visible = true;
+  if (isWizard.value) {
+    void loadWizardProducts();
+  }
+}
+
+/** 加载可选产品（仅启用的），供向导第 2 步勾选 */
+async function loadWizardProducts() {
+  wizard.productsLoading = true;
+  try {
+    const all = await fetchProducts();
+    wizard.products = all.filter((p) => !p.status || p.status === 'ENABLED');
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('common.loadFailed'));
+  } finally {
+    wizard.productsLoading = false;
+  }
+}
+
+/** 向导逐步校验：第 1 步机构信息，第 2 步产品（必选） */
+function nextStep() {
+  if (wizard.step === 1) {
+    const code = form.code.trim();
+    if (!isValidOrgCode(code)) {
+      ElMessage.warning(t('org.codeInvalid'));
+      return;
+    }
+    if (!form.name.trim()) {
+      ElMessage.warning(t('org.nameRequired'));
+      return;
+    }
+    wizard.step = 2;
+  } else if (wizard.step === 2) {
+    if (!selectedProducts.value.length) {
+      ElMessage.warning(t('org.productRequired'));
+      return;
+    }
+    wizard.step = 3;
+  }
 }
 
 function openEdit(record: OrgRecord) {
@@ -82,15 +132,20 @@ async function submit() {
         return;
       }
       if (!dialog.parentCode) {
+        if (!selectedProducts.value.length) {
+          ElMessage.warning(t('org.productRequired'));
+          return;
+        }
         if (!form.adminUsername.trim() || form.adminPassword.length < 8) {
           ElMessage.warning(t('org.adminRequired'));
           return;
         }
         await createOrgWithAdmin({
           code, name: form.name, leader: form.leader, phone: form.phone, sort: form.sort,
+          productIds: selectedProducts.value,
           adminUsername: form.adminUsername.trim(), adminPassword: form.adminPassword,
         });
-        ElMessage.success(t('org.createdWithAdmin'));
+        ElMessage.success(t('org.createdWithRole'));
       } else {
         await createOrg({ code, name: form.name, leader: form.leader, phone: form.phone, sort: form.sort });
       }
@@ -210,37 +265,62 @@ onMounted(refresh);
     <el-dialog
       v-model="dialog.visible"
       :title="dialog.mode === 'create' ? $t('org.addOrg') : $t('org.editOrg')"
-      width="460px"
+      :width="isWizard ? '640px' : '460px'"
     >
+      <el-steps v-if="isWizard" :active="wizard.step - 1" align-center finish-status="success" class="steps">
+        <el-step :title="$t('org.stepOrgInfo')" />
+        <el-step :title="$t('org.stepAssignProducts')" />
+        <el-step :title="$t('org.stepAdmin')" />
+      </el-steps>
       <el-form label-width="90px">
-        <el-form-item v-if="dialog.mode === 'create'" :label="$t('org.code')">
-          <el-input v-model="form.code" :placeholder="$t('org.codePlaceholder')" />
-          <div class="form-tip" v-if="dialog.parentCode">
-            {{ $t('org.parentCodeTip', { code: dialog.parentCode }) }}
+        <!-- 向导第 1 步 / 非向导模式：机构基础信息 -->
+        <template v-if="!isWizard || wizard.step === 1">
+          <el-form-item v-if="dialog.mode === 'create'" :label="$t('org.code')">
+            <el-input v-model="form.code" :placeholder="$t('org.codePlaceholder')" />
+            <div class="form-tip" v-if="dialog.parentCode">
+              {{ $t('org.parentCodeTip', { code: dialog.parentCode }) }}
+            </div>
+          </el-form-item>
+          <el-form-item v-else :label="$t('org.code')">
+            <el-input :model-value="form.code" disabled />
+          </el-form-item>
+          <el-form-item :label="$t('org.name')">
+            <el-input v-model="form.name" :placeholder="$t('org.namePlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="$t('org.leader')">
+            <el-input v-model="form.leader" :placeholder="$t('org.optional')" />
+          </el-form-item>
+          <el-form-item :label="$t('org.phone')">
+            <el-input v-model="form.phone" :placeholder="$t('org.optional')" />
+          </el-form-item>
+          <el-form-item :label="$t('org.sort')">
+            <el-input v-model="form.sort" :placeholder="$t('org.sortPlaceholder')" />
+          </el-form-item>
+        </template>
+        <!-- 向导第 2 步：分配产品（必选，至少一个） -->
+        <template v-if="isWizard && wizard.step === 2">
+          <div v-loading="wizard.productsLoading" class="product-block">
+            <p class="tip">{{ $t('org.assignProductTip') }}</p>
+            <el-checkbox-group v-model="selectedProducts" class="options">
+              <el-checkbox v-for="p in wizard.products" :key="p.id" :value="p.id" border class="option">
+                <strong>{{ p.name }}</strong>
+                <span class="product-code">{{ p.code }}</span>
+              </el-checkbox>
+            </el-checkbox-group>
+            <div v-if="!wizard.products.length && !wizard.productsLoading" class="empty">
+              {{ $t('org.noProducts') }}
+            </div>
           </div>
-        </el-form-item>
-        <el-form-item v-else :label="$t('org.code')">
-          <el-input :model-value="form.code" disabled />
-        </el-form-item>
-        <el-form-item :label="$t('org.name')">
-          <el-input v-model="form.name" :placeholder="$t('org.namePlaceholder')" />
-        </el-form-item>
-        <el-form-item :label="$t('org.leader')">
-          <el-input v-model="form.leader" :placeholder="$t('org.optional')" />
-        </el-form-item>
-        <el-form-item :label="$t('org.phone')">
-          <el-input v-model="form.phone" :placeholder="$t('org.optional')" />
-        </el-form-item>
-        <el-form-item :label="$t('org.sort')">
-          <el-input v-model="form.sort" :placeholder="$t('org.sortPlaceholder')" />
-        </el-form-item>
-        <template v-if="dialog.mode === 'create' && !dialog.parentCode">
+        </template>
+        <!-- 向导第 3 步：管理员账号（密码默认 12345687） -->
+        <template v-if="isWizard && wizard.step === 3">
           <div class="section-title">{{ $t('org.adminSection') }}</div>
           <el-form-item :label="$t('org.adminUsername')">
             <el-input v-model="form.adminUsername" :placeholder="$t('org.adminUsernamePlaceholder')" />
           </el-form-item>
           <el-form-item :label="$t('org.adminPassword')">
             <el-input v-model="form.adminPassword" type="password" show-password :placeholder="$t('org.adminPasswordPlaceholder')" />
+            <div class="form-tip">{{ $t('org.adminPasswordTip') }}</div>
           </el-form-item>
         </template>
         <el-form-item v-if="dialog.mode === 'edit'" :label="$t('common.status')">
@@ -251,8 +331,16 @@ onMounted(refresh);
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog.visible = false">{{ $t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="submit">{{ $t('common.save') }}</el-button>
+        <template v-if="isWizard">
+          <el-button @click="dialog.visible = false">{{ $t('common.cancel') }}</el-button>
+          <el-button v-if="wizard.step > 1" @click="wizard.step -= 1">{{ $t('common.prev') }}</el-button>
+          <el-button v-if="wizard.step < 3" type="primary" @click="nextStep">{{ $t('common.next') }}</el-button>
+          <el-button v-else type="primary" @click="submit">{{ $t('common.save') }}</el-button>
+        </template>
+        <template v-else>
+          <el-button @click="dialog.visible = false">{{ $t('common.cancel') }}</el-button>
+          <el-button type="primary" @click="submit">{{ $t('common.save') }}</el-button>
+        </template>
       </template>
     </el-dialog>
 
@@ -295,6 +383,38 @@ onMounted(refresh);
   font-weight: 600;
   color: var(--kb-text);
   margin: 12px 0 4px 90px;
+}
+.steps {
+  margin-bottom: 18px;
+}
+.product-block {
+  min-height: 160px;
+}
+.tip {
+  color: var(--kb-text-muted);
+  font-size: var(--kb-fs-caption);
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.option {
+  width: 100%;
+  margin: 0;
+  border-radius: var(--kb-radius-btn);
+}
+.product-code {
+  color: var(--kb-text-muted);
+  font-size: 12px;
+  margin-left: 8px;
+}
+.empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--kb-text-muted);
 }
 .form-tip {
   font-size: 12px;

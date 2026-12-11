@@ -32,6 +32,7 @@ export function createOrgWithAdmin(payload: {
   leader?: string;
   phone?: string;
   sort?: string;
+  productIds: string[];
   adminUsername: string;
   adminPassword: string;
 }): Promise<OrgRecord> {

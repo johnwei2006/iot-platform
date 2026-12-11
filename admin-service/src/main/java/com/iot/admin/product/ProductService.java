@@ -6,6 +6,7 @@ import com.iot.admin.menu.MenuRepository;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgCode;
 import com.iot.admin.org.OrgRepository;
+import com.iot.admin.role.RoleService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,17 +30,20 @@ public class ProductService {
     private final ProductOrgRepository productOrgRepository;
     private final MenuRepository menuRepository;
     private final OrgRepository orgRepository;
+    private final RoleService roleService;
 
     public ProductService(ProductRepository productRepository,
                           ProductMenuRepository productMenuRepository,
                           ProductOrgRepository productOrgRepository,
                           MenuRepository menuRepository,
-                          OrgRepository orgRepository) {
+                          OrgRepository orgRepository,
+                          RoleService roleService) {
         this.productRepository = productRepository;
         this.productMenuRepository = productMenuRepository;
         this.productOrgRepository = productOrgRepository;
         this.menuRepository = menuRepository;
         this.orgRepository = orgRepository;
+        this.roleService = roleService;
     }
 
     public List<Product> listAll() {
@@ -161,6 +165,10 @@ public class ProductService {
             relation.setStatus("正式");
             productOrgRepository.save(relation);
         }
+        // 机构产品变更后同步机构专属管理员角色（菜单权限=机构产品菜单并集）。
+        // 行级接口（/api/admin/org-products 的编辑/删除）不在此同步：/me 按角色∩产品上限裁剪，
+        // 角色菜单短暂滞后不会越权，仅可能少授（可在分配页重新保存触发同步）。
+        roleService.syncOrgAdminRole(org.getCode(), org.getName(), allowedMenuIdsForOrg(org.getCode()));
         return target;
     }
 

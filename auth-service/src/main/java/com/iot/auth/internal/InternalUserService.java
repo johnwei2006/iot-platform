@@ -106,13 +106,11 @@ public class InternalUserService {
         return toSummary(saved);
     }
 
-    /** 同步机构与数据权限（角色分配后由 admin-service 计算合并结果）。 */
-    public UserSummary syncIdentity(String id, String orgId, String orgCode,
-                                    Map<String, String> dataScopes) {
+    /** 同步机构归属（角色分配后由 admin-service 调用）。 */
+    public UserSummary syncIdentity(String id, String orgId, String orgCode) {
         User user = requireUser(id);
         user.setOrgId(orgId);
         user.setOrgCode(orgCode);
-        user.setDataScopes(dataScopes == null ? new HashMap<String, String>() : dataScopes);
         // 机构/权限变更需重新签发 token 才生效
         bumpTokenVersion(user);
         User saved = userRepository.save(user);
@@ -141,7 +139,6 @@ public class InternalUserService {
         summary.setTokenVersion(user.getTokenVersion());
         summary.setOrgId(user.getOrgId());
         summary.setOrgCode(user.getOrgCode());
-        summary.setDataScopes(user.getDataScopes());
         return summary;
     }
 
@@ -153,7 +150,6 @@ public class InternalUserService {
         private long tokenVersion;
         private String orgId;
         private String orgCode;
-        private Map<String, String> dataScopes;
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -169,7 +165,5 @@ public class InternalUserService {
         public void setOrgId(String orgId) { this.orgId = orgId; }
         public String getOrgCode() { return orgCode; }
         public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
-        public Map<String, String> getDataScopes() { return dataScopes; }
-        public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
     }
 }

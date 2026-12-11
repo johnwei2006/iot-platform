@@ -64,10 +64,6 @@ admin:
       cache-ttl-ms: ${ADMIN_REVOCATION_CACHE_TTL_MS:15000}
       fail-open: ${ADMIN_REVOCATION_FAIL_OPEN:true}
       require-session: ${ADMIN_AUTH_REVOCATION_REQUIRE_SESSION:false}
-  # 可配置的数据权限业务实体注册表：新增实体即新增一行（编码与业务服务约定）
-  entities:
-    - code: device
-      name: 设备
   bootstrap:
     admin-username: ${ADMIN_BOOTSTRAP_USERNAME:sysadmin}
     legacy-admin-username: ${ADMIN_LEGACY_USERNAME:admin}

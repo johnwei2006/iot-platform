@@ -21,9 +21,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * 幂等初始化：根机构、SUPER_ADMIN 内置角色、系统管理菜单树、初始管理员账号
@@ -34,7 +31,8 @@ public class DataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
     private static final String ROLE_SUPER_ADMIN = "SUPER_ADMIN";
-    private static final String ROLE_ORG_ADMIN = "ORG_ADMIN";
+    /** 历史内置机构管理员角色编码；已废除，启动时幂等清理（存量机构管理员需重新分配 ORG_ADMIN_<机构> 角色）。 */
+    private static final String LEGACY_ROLE_ORG_ADMIN = "ORG_ADMIN";
 
     private final AdminProperties properties;
     private final OrgRepository orgRepository;
@@ -88,7 +86,7 @@ public class DataInitializer implements ApplicationRunner {
             initProductCatalog();
             ensureMenuIcons();
             initSuperAdminRole();
-            initOrgAdminRole();
+            removeLegacyOrgAdminRole();
             initAdminUser();
         } catch (Exception e) {
             log.warn("Bootstrap incomplete (will retry on next startup): {}", e.getMessage());
@@ -886,47 +884,24 @@ public class DataInitializer implements ApplicationRunner {
         Role role = roleRepository.findByCode(ROLE_SUPER_ADMIN).orElseGet(Role::new);
         role.setCode(ROLE_SUPER_ADMIN);
         role.setName("平台超级管理员");
+        role.setOrgCode(null);
         role.setBuiltIn(true);
         ArrayList<String> allMenuIds = new ArrayList<String>();
         for (Menu m : menuRepository.findAll()) {
             allMenuIds.add(m.getId());
         }
         role.setMenuIds(allMenuIds);
-        role.setDataScopes(allBusinessScopes());
         roleRepository.save(role);
     }
 
-    /**
-     * 一级机构管理员：角色基线包含全部菜单，最终可见范围由机构产品上限裁剪；
-     * 机构管理员可另建细分角色（不可修改内置角色）。
-     */
-    private void initOrgAdminRole() {
-        Role role = roleRepository.findByCode(ROLE_ORG_ADMIN).orElseGet(Role::new);
-        role.setCode(ROLE_ORG_ADMIN);
-        role.setName("机构管理员");
-        role.setBuiltIn(true);
-        ArrayList<String> allMenuIds = new ArrayList<String>();
-        for (Menu m : menuRepository.findAll()) {
-            allMenuIds.add(m.getId());
-        }
-        role.setMenuIds(allMenuIds);
-        Map<String, String> scopes = new HashMap<String, String>();
-        for (String entity : new String[] {
-                "device", "control_rule", "control_log", "message", "metric_threshold", "alarm"}) {
-            scopes.put(entity, com.iot.admin.role.RoleService.SCOPE_ORG_AND_CHILDREN);
-        }
-        role.setDataScopes(scopes);
-        roleRepository.save(role);
-    }
-
-    /** 内置超管对全部业务实体开放数据权限（与 platform_java DataScopeRule 实体编码一致）。 */
-    private Map<String, String> allBusinessScopes() {
-        Map<String, String> ds = new HashMap<String, String>();
-        for (String entity : new String[] {
-                "device", "control_rule", "control_log", "message", "metric_threshold", "alarm"}) {
-            ds.put(entity, com.iot.admin.role.RoleService.SCOPE_ALL);
-        }
-        return ds;
+    /** 幂等清理历史内置 ORG_ADMIN 角色（机构归属现已由 org_code 列表达，每机构一个 ORG_ADMIN_<机构> 角色）。 */
+    private void removeLegacyOrgAdminRole() {
+        roleRepository.findByCode(LEGACY_ROLE_ORG_ADMIN)
+                .filter(Role::isBuiltIn)
+                .ifPresent((role) -> {
+                    roleRepository.delete(role);
+                    log.info("Bootstrap removed legacy built-in ORG_ADMIN role (reassign org admins to ORG_ADMIN_<org> roles)");
+                });
     }
 
     private void initAdminUser() {
@@ -959,7 +934,7 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    /** 幂等确保初始管理员具备 SUPER_ADMIN 角色、根机构归属与全域数据权限。 */
+    /** 幂等确保初始管理员具备 SUPER_ADMIN 角色与根机构归属。 */
     private void grantAdminIdentity(AuthInternalClient.UserSummary user) {
         if (user.getRoles().contains(ROLE_SUPER_ADMIN) && user.getOrgId() != null) {
             return;
@@ -975,10 +950,8 @@ public class DataInitializer implements ApplicationRunner {
             roles.add(ROLE_SUPER_ADMIN);
         }
         authClient.updateUser(user.getId(), null, roles, null);
-        Map<String, String> merged = new LinkedHashMap<String, String>();
-        merged.put("device", com.iot.admin.role.RoleService.SCOPE_ALL);
         authClient.syncIdentity(user.getId(), rootOrgId,
-                properties.getBootstrap().getRootOrgCode(), merged);
+                properties.getBootstrap().getRootOrgCode());
         log.info("Bootstrap admin user synced: {}", user.getUsername());
     }
 }

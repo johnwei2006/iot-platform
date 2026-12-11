@@ -4,7 +4,6 @@ import com.iot.platform.common.ApiResponse;
 import com.iot.platform.common.ResultCode;
 import com.iot.platform.model.Area;
 import com.iot.platform.security.RequireRoles;
-import com.iot.platform.security.datascope.DataScopeRegistry;
 import com.iot.platform.service.AreaReferenceService;
 import com.iot.platform.service.AreaService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 import java.util.Optional;
 
-/** 区域管理接口：数据权限复用 sensor 配置。 */
+/** 区域管理接口。 */
 @RestController
 @RequestMapping("/api/areas")
 public class AreaController {
@@ -30,26 +29,17 @@ public class AreaController {
     private AreaService service;
 
     @Autowired
-    private DataScopeRegistry dataScopeRegistry;
-
-    @Autowired
     private AreaReferenceService referenceService;
 
     @GetMapping
-    public ApiResponse<?> list(HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
-        return ApiResponse.success(service.listByCriteria(
-                dataScopeRegistry.criteriaFor("area", ctx.subject, ctx.orgCode, ctx.dataScopes)));
+    public ApiResponse<?> list() {
+        return ApiResponse.success(service.list());
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<?> get(@PathVariable String id) {
         Optional<Area> area = service.get(id);
         if (!area.isPresent()) {
-            return ApiResponse.fail(ResultCode.NOT_FOUND);
-        }
-        ScopeContext ctx = scopeContext(request);
-        if (!dataScopeRegistry.canRead("area", area.get(), ctx.subject, ctx.orgCode, ctx.dataScopes)) {
             return ApiResponse.fail(ResultCode.NOT_FOUND);
         }
         return ApiResponse.success(area.get());
@@ -94,18 +84,16 @@ public class AreaController {
         return ApiResponse.success(null);
     }
 
-    @SuppressWarnings("unchecked")
+    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
     private ScopeContext scopeContext(HttpServletRequest request) {
         ScopeContext ctx = new ScopeContext();
         ctx.subject = (String) request.getAttribute("subject");
         ctx.orgCode = (String) request.getAttribute("org");
-        ctx.dataScopes = (Map<String, String>) request.getAttribute("dataScopes");
         return ctx;
     }
 
     private static class ScopeContext {
         private String subject;
         private String orgCode;
-        private Map<String, String> dataScopes;
     }
 }

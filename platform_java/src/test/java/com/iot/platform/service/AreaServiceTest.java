@@ -1,12 +1,9 @@
 package com.iot.platform.service;
 
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.iot.platform.model.Area;
 import com.iot.platform.repository.AreaRepository;
-import com.iot.platform.security.datascope.DataScopeQuery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -77,14 +74,12 @@ public class AreaServiceTest {
     }
 
     @Test
-    public void selfScopeQueriesByOwner() {
-        DataScopeQuery scope = DataScopeQuery.self("user-2");
-        when(repository.findAll(any(Wrapper.class))).thenReturn(List.of());
+    public void listReturnsAll() {
+        when(repository.findAll()).thenReturn(List.of());
 
-        service.listByCriteria(scope);
+        List<Area> result = service.list();
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Wrapper<Area>> captor = ArgumentCaptor.forClass(Wrapper.class);
-        verify(repository).findAll(captor.capture());
+        verify(repository).findAll();
+        assertEquals(0, result.size());
     }
 }

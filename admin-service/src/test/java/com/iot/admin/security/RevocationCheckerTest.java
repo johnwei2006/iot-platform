@@ -36,7 +36,7 @@ class RevocationCheckerTest {
 
     private AdminAuthentication auth(String jti, long version) {
         return new AdminAuthentication("u1", "web", Arrays.asList("SUPER_ADMIN"),
-                version, jti, "000001", java.util.Collections.emptyMap());
+                version, jti, "000001");
     }
 
     @Test

@@ -4,6 +4,9 @@ import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
+import com.iot.admin.product.ProductService;
+import com.iot.admin.role.Role;
+import com.iot.admin.role.RoleService;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,12 +34,17 @@ public class OrgController {
     private final OrgService orgService;
     private final OrgRepository orgRepository;
     private final AuthInternalClient authClient;
+    private final ProductService productService;
+    private final RoleService roleService;
 
     @Autowired
-    public OrgController(OrgService orgService, OrgRepository orgRepository, AuthInternalClient authClient) {
+    public OrgController(OrgService orgService, OrgRepository orgRepository, AuthInternalClient authClient,
+                         ProductService productService, RoleService roleService) {
         this.orgService = orgService;
         this.orgRepository = orgRepository;
         this.authClient = authClient;
+        this.productService = productService;
+        this.roleService = roleService;
     }
 
     /** 平台超管返回 null（全部机构）；机构管理员返回所属机构编码。 */
@@ -105,26 +113,37 @@ public class OrgController {
     }
 
     /**
-     * 一级机构 + 机构管理员：通过 auth-service 内部 API 用指定账号名和初始密码创建用户，
-     * 绑定机构并授予 ORG_ADMIN 角色；机构产品权限随后由 sysadmin 分配。
+     * 一级机构创建全流程：建机构 → 分配产品（必选）→ 自动创建机构专属管理员角色
+     * （code = ORG_ADMIN_<机构编码>、org_code = 机构编码，菜单权限 = 机构产品菜单并集）
+     * → 创建管理员账号并绑定该角色与机构。
+     * 校验全部前置，任一失败不落任何数据；auth-service 为跨服务调用、无分布式事务，
+     * 依赖角色按编码 upsert 幂等与机构编码唯一约束，失败可直接重试。
      */
     @PostMapping("/create-with-admin")
     @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<Org> createWithAdmin(@RequestBody CreateOrgWithAdminRequest request,
                                             HttpServletRequest http) {
+        String adminUsername = request.getAdminUsername() == null ? "" : request.getAdminUsername().trim();
+        boolean invalid = request.getCode() == null || request.getCode().trim().isEmpty()
+                || request.getName() == null || request.getName().trim().isEmpty()
+                || adminUsername.isEmpty()
+                || request.getAdminPassword() == null || request.getAdminPassword().length() < 8
+                || request.getProductIds() == null || request.getProductIds().isEmpty();
+        if (invalid) {
+            throw AppException.badRequest(
+                    "org code/name, at least one product, admin username and a password of at least 8 characters are required");
+        }
         Org org = orgService.create(request.getCode(), request.getName(), request.getLeader(),
                 request.getPhone(), request.getSort());
-        if (request.getAdminUsername() == null || request.getAdminUsername().trim().isEmpty()
-                || request.getAdminPassword() == null || request.getAdminPassword().length() < 8) {
-            throw com.iot.admin.common.AppException.badRequest("admin username required and password must be at least 8 characters");
-        }
-        List<String> roles = new ArrayList<String>();
-        roles.add("ORG_ADMIN");
-        AuthInternalClient.UserSummary admin = authClient.createUser(
-                request.getAdminUsername().trim(), request.getAdminPassword(), roles);
-        authClient.syncIdentity(admin.getId(), org.getId(), org.getCode(), new HashMap<String, String>());
+        productService.assignOrgProducts(org.getId(), request.getProductIds());
+        Role role = roleService.syncOrgAdminRole(org.getCode(), org.getName(),
+                productService.allowedMenuIdsForOrg(org.getCode()));
+        AuthInternalClient.UserSummary admin = authClient.createUser(adminUsername, request.getAdminPassword(),
+                List.of(role.getCode()));
+        authClient.syncIdentity(admin.getId(), org.getId(), org.getCode());
         AdminAuditLogger.success(http, "org.createWithAdmin", org.getId(),
-                "code=" + request.getCode() + ", adminUsername=" + request.getAdminUsername());
+                "code=" + request.getCode() + ", adminUsername=" + adminUsername
+                        + ", products=" + request.getProductIds().size() + ", role=" + role.getCode());
         return ApiResponse.success(org);
     }
 
@@ -146,7 +165,13 @@ public class OrgController {
     @DeleteMapping("/{id}")
     @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
+        Org org = orgRepository.findById(id).orElse(null);
         orgService.delete(id, authClient::hasUsersUnderOrg);
+        if (org != null) {
+            // 机构删除后清理其专属管理员角色（org_code 归属该机构），避免孤儿角色
+            roleService.findOrgAdminRole(org.getCode())
+                    .ifPresent(role -> roleService.delete(role.getId()));
+        }
         AdminAuditLogger.success(http, "org.delete", id, "");
         return ApiResponse.success(null);
     }
@@ -172,8 +197,12 @@ public class OrgController {
     }
 
     public static class CreateOrgWithAdminRequest extends CreateOrgRequest {
+        /** 分配给本机构的产品（必选，至少一个）；创建时同时生成机构专属管理员角色。 */
+        private List<String> productIds;
         private String adminUsername;
         private String adminPassword;
+        public List<String> getProductIds() { return productIds; }
+        public void setProductIds(List<String> productIds) { this.productIds = productIds; }
         public String getAdminUsername() { return adminUsername; }
         public void setAdminUsername(String adminUsername) { this.adminUsername = adminUsername; }
         public String getAdminPassword() { return adminPassword; }

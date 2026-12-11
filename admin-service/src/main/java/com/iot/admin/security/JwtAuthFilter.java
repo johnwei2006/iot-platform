@@ -16,14 +16,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 管理端鉴权过滤器（仅 /api/**）：Bearer 令牌本地验签（JWKS 公钥）+ 撤销检查；
  * 公钥未就绪时回退远程 /api/auth/verify（fail-closed，保持与既有体系一致）。
- * 身份写入 request 属性：subject/clientId/roles/tokenVersion/org/dataScopes/superAdmin。
+ * 身份写入 request 属性：subject/clientId/roles/tokenVersion/org/superAdmin。
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -73,7 +71,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             request.setAttribute("roles", auth.getRoles());
             request.setAttribute("tokenVersion", auth.getTokenVersion());
             request.setAttribute("org", auth.getOrgCode());
-            request.setAttribute("dataScopes", auth.getDataScopes());
             request.setAttribute("superAdmin", auth.isSuperAdmin());
         } catch (com.iot.admin.common.AppException e) {
             log.warn("Admin auth rejected: method={} path={} status={} message={}",
@@ -99,9 +96,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
             AuthDtos.VerifyResponse data = response.getData();
             List<String> roles = data.getRoles() == null ? new ArrayList<String>() : data.getRoles();
-            Map<String, String> ds = data.getDataScopes() == null ? new HashMap<String, String>() : data.getDataScopes();
             return new AdminAuthentication(data.getSubject(), data.getClientId(), roles,
-                    data.getTokenVersion(), data.getJti(), data.getOrg(), ds);
+                    data.getTokenVersion(), data.getJti(), data.getOrg());
         } catch (com.iot.admin.common.AppException e) {
             throw e;
         } catch (Exception e) {

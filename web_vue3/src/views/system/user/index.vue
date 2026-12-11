@@ -169,11 +169,6 @@ onMounted(refresh);
             <span class="mono">{{ row.orgCode || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('user.dataScope')" min-width="120">
-          <template #default="{ row }">
-            <span class="mono">{{ row.dataScopes?.device || '—' }}</span>
-          </template>
-        </el-table-column>
         <el-table-column :label="$t('common.status')" width="90">
           <template #default="{ row }">
             <el-tag :type="row.status === 'DISABLED' ? 'danger' : 'success'" size="small">
@@ -227,7 +222,6 @@ onMounted(refresh);
           <el-select v-model="assignForm.roles" multiple :placeholder="$t('user.multiSelect')" style="width: 100%">
             <el-option v-for="role in roles" :key="role.id" :value="role.code" :label="`${role.name}（${role.code}）`" />
           </el-select>
-          <div class="form-tip">{{ $t('user.multiRoleTip') }}</div>
         </el-form-item>
         <el-form-item :label="$t('user.org')">
           <el-tree-select

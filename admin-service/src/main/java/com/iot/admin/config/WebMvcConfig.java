@@ -9,7 +9,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    private final AdminRoleInterceptor roleInterceptor = new AdminRoleInterceptor();
+    private final AdminRoleInterceptor roleInterceptor;
+
+    public WebMvcConfig(AdminRoleInterceptor roleInterceptor) {
+        this.roleInterceptor = roleInterceptor;
+    }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {

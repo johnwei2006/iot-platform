@@ -2,7 +2,6 @@ package com.iot.api.auth;
 
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
-import java.util.Map;
 
 /** Shared auth API request/response DTOs. Must stay JSON-compatible with auth-service endpoints. */
 public final class AuthDtos {
@@ -83,7 +82,6 @@ public final class AuthDtos {
         private long tokenVersion;
         private String jti;
         private String org;
-        private Map<String, String> dataScopes;
 
         public String getSubject() { return subject; }
         public void setSubject(String subject) { this.subject = subject; }
@@ -97,7 +95,5 @@ public final class AuthDtos {
         public void setJti(String jti) { this.jti = jti; }
         public String getOrg() { return org; }
         public void setOrg(String org) { this.org = org; }
-        public Map<String, String> getDataScopes() { return dataScopes; }
-        public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
     }
 }

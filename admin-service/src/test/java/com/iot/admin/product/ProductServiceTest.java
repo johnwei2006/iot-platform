@@ -5,9 +5,11 @@ import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
+import com.iot.admin.role.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -18,6 +20,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,13 +34,14 @@ class ProductServiceTest {
     @Mock private ProductOrgRepository productOrgRepository;
     @Mock private MenuRepository menuRepository;
     @Mock private OrgRepository orgRepository;
+    @Mock private RoleService roleService;
 
     private ProductService service;
 
     @BeforeEach
     void setUp() {
         service = new ProductService(productRepository, productMenuRepository,
-                productOrgRepository, menuRepository, orgRepository);
+                productOrgRepository, menuRepository, orgRepository, roleService);
     }
 
     @Test
@@ -103,6 +107,35 @@ class ProductServiceTest {
 
         assertThrows(AppException.class, () -> service.assignOrgProducts("o2", List.of("p-iot")));
         verify(productOrgRepository, never()).save(any());
+    }
+
+    @Test
+    void assignOrgProductsSyncsOrgAdminRoleMenuIds() {
+        Org org = org("o1", "000003", "测试机构");
+        Product product = new Product();
+        product.setId("p-iot");
+        ProductOrg saved = new ProductOrg();
+        saved.setOrgId("o1");
+        saved.setProductId("p-iot");
+        ProductMenu menuRelation = new ProductMenu();
+        menuRelation.setProductId("p-iot");
+        menuRelation.setMenuId("m-1");
+
+        when(orgRepository.findById("o1")).thenReturn(Optional.of(org));
+        when(productRepository.findByIdIn(List.of("p-iot"))).thenReturn(List.of(product));
+        when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of());
+        // allowedMenuIdsForOrg("000003")：本机构（含子机构前缀）+ 祖先机构的分配 → 产品 → 菜单
+        when(orgRepository.findByCodeStartingWith("000003")).thenReturn(List.of(org));
+        when(orgRepository.findByCodeIn(any())).thenReturn(List.of());
+        when(productOrgRepository.findByOrgIds(any())).thenReturn(List.of(saved));
+        when(productMenuRepository.findByProductIds(any())).thenReturn(List.of(menuRelation));
+
+        assertEquals(List.of("p-iot"), service.assignOrgProducts("o1", List.of("p-iot")));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Set<String>> menuIds = ArgumentCaptor.forClass(Set.class);
+        verify(roleService).syncOrgAdminRole(eq("000003"), eq("测试机构"), menuIds.capture());
+        assertEquals(Set.of("m-1"), menuIds.getValue());
     }
 
     @Test

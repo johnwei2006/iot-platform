@@ -1,7 +1,6 @@
 package com.iot.platform.controller;
 
 import com.iot.platform.security.JwtFilter;
-import com.iot.platform.security.datascope.DataScopeRegistry;
 import com.iot.platform.service.gateway.GatewayService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,17 +32,10 @@ public class GatewayControllerTest {
 
     @MockBean
     private GatewayService deviceService;
-    @MockBean
-    private DataScopeRegistry dataScopeRegistry;
 
     @Test
     public void listReturnsOk() throws Exception {
-        org.mockito.Mockito.when(dataScopeRegistry.criteriaFor(
-                org.mockito.ArgumentMatchers.eq("device"),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any())).thenReturn(null);
-        when(deviceService.listByCriteria(null)).thenReturn(Collections.emptyList());
+        when(deviceService.listByArea(null)).thenReturn(Collections.emptyList());
         mvc.perform(get("/api/gateway")).andExpect(status().isOk());
     }
 

@@ -68,7 +68,6 @@ class MeControllerTest {
         when(request.getAttribute("subject")).thenReturn("u1");
         when(request.getAttribute("roles")).thenReturn(List.of("ORG_ADMIN"));
         when(request.getAttribute("org")).thenReturn("000002");
-        when(request.getAttribute("dataScopes")).thenReturn(Map.of("device", "ORG_AND_CHILDREN"));
         when(request.getAttribute("superAdmin")).thenReturn(false);
         return request;
     }

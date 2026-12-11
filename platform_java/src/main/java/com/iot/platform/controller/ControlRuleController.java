@@ -5,7 +5,6 @@ import com.iot.platform.common.ApiResponse;
 import com.iot.platform.model.ControlRule;
 import com.iot.platform.repository.ControlRuleRepository;
 import com.iot.platform.security.RequireRoles;
-import com.iot.platform.security.datascope.DataScopeRegistry;
 import com.iot.platform.service.control.ControlExecutionService;
 import com.iot.platform.service.control.ControlRuleService;
 import com.iot.platform.service.control.ControlRuleService.SaveOutcome;
@@ -21,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.Map;
 
 /** 控制规则 CRUD + 冲突校验 + 启停 + 整组执行。intent=CHECK/DRAFT/ENABLE 三态。 */
@@ -33,35 +31,23 @@ public class ControlRuleController {
     private ControlRuleService ruleService;
     @Autowired
     private ControlRuleRepository ruleRepository;
-    @Autowired
-    private DataScopeRegistry dataScopeRegistry;
 
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String kind,
                                @RequestParam(required = false) String trigger,
-                               @RequestParam(required = false) Boolean enabled,
-                               HttpServletRequest request) {
-        ScopeContexts ctx = ScopeContexts.of(request);
+                               @RequestParam(required = false) Boolean enabled) {
         var wrapper = Wrappers.<ControlRule>lambdaQuery();
         if (kind != null && !kind.isEmpty()) wrapper.eq(ControlRule::getKind, kind);
         if (trigger != null && !trigger.isEmpty()) wrapper.eq(ControlRule::getTrigger, trigger);
         if (enabled != null) wrapper.eq(ControlRule::getEnabled, enabled);
         wrapper.orderByDesc(ControlRule::getCreatedAt);
-        List<ControlRule> visible = ruleRepository.findAll(wrapper).stream()
-                .filter(r -> dataScopeRegistry.canRead("control_rule", r, ctx.subject, ctx.orgCode, ctx.dataScopes))
-                .toList();
-        return ApiResponse.success(visible);
+        return ApiResponse.success(ruleRepository.findAll(wrapper));
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<?> get(@PathVariable String id) {
         try {
-            ControlRule rule = ruleService.get(id);
-            ScopeContexts ctx = ScopeContexts.of(request);
-            if (!dataScopeRegistry.canRead("control_rule", rule, ctx.subject, ctx.orgCode, ctx.dataScopes)) {
-                return ApiResponse.fail(404, "规则不存在");
-            }
-            return ApiResponse.success(rule);
+            return ApiResponse.success(ruleService.get(id));
         } catch (RuntimeException e) {
             return ApiResponse.fail(404, e.getMessage());
         }

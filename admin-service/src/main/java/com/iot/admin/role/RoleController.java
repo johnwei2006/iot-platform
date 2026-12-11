@@ -2,7 +2,7 @@ package com.iot.admin.role;
 
 import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
-import com.iot.admin.config.AdminProperties;
+import com.iot.admin.common.AppException;
 import com.iot.admin.product.ProductService;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,26 +23,39 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** 角色管理：平台超管全局授权；机构管理员只能在本机构产品范围内勾选菜单。 */
+/**
+ * 角色管理：角色归属机构（sys_role.org_code，NULL = 平台级）。
+ * 平台超管全局管理；机构管理员只能查看/管理本机构（含下级）的角色，
+ * 且只能在本机构产品范围内勾选菜单。
+ */
 @RestController
 @RequestMapping("/api/admin/roles")
 @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
 public class RoleController {
 
     private final RoleService roleService;
-    private final AdminProperties properties;
     private final ProductService productService;
 
     @Autowired
-    public RoleController(RoleService roleService, AdminProperties properties, ProductService productService) {
+    public RoleController(RoleService roleService, ProductService productService) {
         this.roleService = roleService;
-        this.properties = properties;
         this.productService = productService;
     }
 
+    /** 平台超管返回 null；机构管理员返回所属机构编码。 */
+    private String orgScope(HttpServletRequest http) {
+        if (Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
+            return null;
+        }
+        return (String) http.getAttribute("org");
+    }
+
     @GetMapping
-    public ApiResponse<List<Map<String, Object>>> list() {
+    public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest http) {
+        String scope = orgScope(http);
         List<Map<String, Object>> result = roleService.listAll().stream()
+                .filter((role) -> scope == null
+                        || (role.getOrgCode() != null && role.getOrgCode().startsWith(scope)))
                 .map(this::toView)
                 .collect(Collectors.toList());
         return ApiResponse.success(result);
@@ -51,68 +64,73 @@ public class RoleController {
     @PostMapping
     public ApiResponse<Role> create(@RequestBody SaveRoleRequest request, HttpServletRequest http) {
         if (request.getCode() == null || request.getCode().trim().isEmpty()) {
-            throw com.iot.admin.common.AppException.badRequest("role code is required");
+            throw AppException.badRequest("role code is required");
         }
-        enforceProductCap(request, http);
+        String scope = orgScope(http);
+        enforceProductCap(request, scope);
+        // 机构管理员创建的角色强制归属本机构；超管可按 orgCode 指定归属（缺省为平台级）
+        String orgCode = scope != null ? scope : request.getOrgCode();
         Role role = roleService.create(request.getCode(), request.getName(),
-                request.getMenuIds(), request.getDataScopes());
-        AdminAuditLogger.success(http, "role.create", role.getId(), "code=" + request.getCode());
+                request.getMenuIds(), orgCode);
+        AdminAuditLogger.success(http, "role.create", role.getId(),
+                "code=" + request.getCode() + ", orgCode=" + orgCode);
         return ApiResponse.success(role);
     }
 
     @PutMapping("/{id}")
     public ApiResponse<Role> update(@PathVariable String id, @RequestBody SaveRoleRequest request,
                                     HttpServletRequest http) {
-        enforceProductCap(request, http);
-        Role role = roleService.update(id, request.getName(),
-                request.getMenuIds(), request.getDataScopes(), request.getStatus());
+        String scope = orgScope(http);
+        ensureInScope(id, scope);
+        enforceProductCap(request, scope);
+        Role role = roleService.update(id, request.getName(), request.getMenuIds(), request.getStatus());
         AdminAuditLogger.success(http, "role.update", id,
                 "name=" + request.getName() + ", status=" + request.getStatus());
         return ApiResponse.success(role);
     }
 
-    /** 机构管理员不能勾选机构产品范围外的菜单，也不能配置全域数据权限。 */
-    private void enforceProductCap(SaveRoleRequest request, HttpServletRequest http) {
-        if (Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
-            return;
-        }
-        String orgCode = (String) http.getAttribute("org");
-        Set<String> cap = productService.allowedMenuIdsForOrg(orgCode);
-        if (request.getMenuIds() != null) {
-            List<String> illegal = request.getMenuIds().stream()
-                    .filter(id -> !cap.contains(id)).collect(Collectors.toList());
-            if (!illegal.isEmpty()) {
-                throw com.iot.admin.common.AppException.forbidden("菜单超出机构产品范围: " + illegal);
-            }
-        }
-        // 机构管理员不具备配置全域数据权限的能力，统一收敛到本机构及子机构
-        Map<String, String> scopes = new HashMap<String, String>();
-        for (AdminProperties.Entity entity : properties.getEntities()) {
-            scopes.put(entity.getCode(), RoleService.SCOPE_ORG_AND_CHILDREN);
-        }
-        request.setDataScopes(scopes);
-    }
-
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
+        ensureInScope(id, orgScope(http));
         roleService.delete(id);
         AdminAuditLogger.success(http, "role.delete", id, "");
         return ApiResponse.success(null);
     }
 
-    /** 数据权限可配置的业务实体注册表（前端下拉数据源）。 */
-    @GetMapping("/entities")
-    public ApiResponse<List<AdminProperties.Entity>> entities() {
-        return ApiResponse.success(properties.getEntities());
+    /** 机构管理员只能操作本机构（含下级）的角色；平台级角色（org_code 为空）仅超管可操作。 */
+    private void ensureInScope(String id, String scope) {
+        if (scope == null) {
+            return;
+        }
+        Role role = roleService.findById(id)
+                .orElseThrow(() -> AppException.notFound("role not found: " + id));
+        if (role.getOrgCode() == null || !role.getOrgCode().startsWith(scope)) {
+            throw AppException.forbidden("角色超出当前机构管理范围");
+        }
+    }
+
+    /** 机构管理员不能勾选机构产品范围外的菜单。 */
+    private void enforceProductCap(SaveRoleRequest request, String scope) {
+        if (scope == null) {
+            return;
+        }
+        Set<String> cap = productService.allowedMenuIdsForOrg(scope);
+        if (request.getMenuIds() != null) {
+            List<String> illegal = request.getMenuIds().stream()
+                    .filter(id -> !cap.contains(id)).collect(Collectors.toList());
+            if (!illegal.isEmpty()) {
+                throw AppException.forbidden("菜单超出机构产品范围: " + illegal);
+            }
+        }
     }
 
     private Map<String, Object> toView(Role role) {
         Map<String, Object> view = new java.util.LinkedHashMap<String, Object>();
         view.put("id", role.getId());
         view.put("code", role.getCode());
+        view.put("orgCode", role.getOrgCode());
         view.put("name", role.getName());
         view.put("menuIds", role.getMenuIds());
-        view.put("dataScopes", role.getDataScopes());
         view.put("builtIn", role.isBuiltIn());
         view.put("status", role.getStatus());
         return view;
@@ -121,18 +139,19 @@ public class RoleController {
     public static class SaveRoleRequest {
         /** 创建必填；更新时忽略（角色编码不可变） */
         private String code;
+        /** 归属机构编码（仅平台超管创建时可指定；缺省为平台级角色） */
+        private String orgCode;
         private String name;
         private List<String> menuIds;
-        private Map<String, String> dataScopes;
         private String status;
         public String getCode() { return code; }
         public void setCode(String code) { this.code = code; }
+        public String getOrgCode() { return orgCode; }
+        public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
         public List<String> getMenuIds() { return menuIds; }
         public void setMenuIds(List<String> menuIds) { this.menuIds = menuIds; }
-        public Map<String, String> getDataScopes() { return dataScopes; }
-        public void setDataScopes(Map<String, String> dataScopes) { this.dataScopes = dataScopes; }
         public String getStatus() { return status; }
         public void setStatus(String status) { this.status = status; }
     }

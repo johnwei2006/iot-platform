@@ -20,8 +20,6 @@ interface UserState {
   perms: string[];
   /** 服务端授权产品（上限由机构分配决定） */
   products: ProductRecord[];
-  /** 数据权限映射（实体 -> 范围） */
-  dataScopes: Record<string, string>;
   /** 当前机构生效的参数值（参数编码 -> 值） */
   parameters: Record<string, string>;
   /** /me 是否已加载（含动态路由是否已注册） */
@@ -39,7 +37,6 @@ export const useUserStore = defineStore('user', {
     menus: [],
     perms: [],
     products: [],
-    dataScopes: {},
     parameters: {},
     meLoaded: false,
   }),
@@ -73,7 +70,7 @@ export const useUserStore = defineStore('user', {
       this.resetMe();
     },
     /**
-     * 拉取当前管理员上下文（动态菜单/按钮权限/数据权限）。
+     * 拉取当前管理员上下文（动态菜单/按钮权限）。
      * 已加载或未登录时跳过；失败静默（无系统管理权限的账号 menus 为空）。
      */
     async loadMe(): Promise<void> {
@@ -85,7 +82,6 @@ export const useUserStore = defineStore('user', {
         this.menus = me.menus || [];
         this.perms = me.perms || [];
         this.products = me.products || [];
-        this.dataScopes = me.dataScopes || {};
         if (me.user) {
           // /me 的 username 在某些版本等于用户 id，保留登录响应中的可读用户名
           const readableName = me.user.username !== me.user.id
@@ -121,7 +117,6 @@ export const useUserStore = defineStore('user', {
       this.menus = [];
       this.perms = [];
       this.products = [];
-      this.dataScopes = {};
       this.parameters = {};
       this.meLoaded = false;
     },

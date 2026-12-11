@@ -64,19 +64,13 @@ public class TokenServiceTest {
     }
 
     @Test
-    public void accessTokenCarriesOrgAndDataScopes() {
-        java.util.Map<String, String> ds = new java.util.LinkedHashMap<String, String>();
-        ds.put("device", "ORG_AND_CHILDREN");
-        ds.put("alarm", "SELF");
+    public void accessTokenCarriesOrg() {
         TokenClaims claims = new TokenClaims("u1", "web", Arrays.asList("ADMIN"),
-                "jti-org", 1L, "", "100102", ds);
+                "jti-org", 1L, "", "100102");
 
         TokenClaims parsed = tokenService.verifyAccessToken(tokenService.issueAccessToken(claims));
 
         assertEquals("100102", parsed.getOrgCode());
-        assertEquals("ORG_AND_CHILDREN", parsed.getDataScopes().get("device"));
-        assertEquals("SELF", parsed.getDataScopes().get("alarm"));
-        assertEquals(2, parsed.getDataScopes().size());
     }
 
     @Test
@@ -163,7 +157,7 @@ public class TokenServiceTest {
         TokenService.RefreshData data = new TokenService.RefreshData("u3", "app", "d3", 9L);
 
         String token = tokenService.issueAccessFromRefresh(data, Arrays.asList("OPERATOR"),
-                "100101", java.util.Collections.<String, String>emptyMap());
+                "100101");
         TokenClaims parsed = tokenService.verifyAccessToken(token);
 
         assertEquals("u3", parsed.getSubject());
