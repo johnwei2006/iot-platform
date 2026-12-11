@@ -36,7 +36,7 @@ class AccessControllerTest {
     void reportUsesJwtIdentityNotRequestBody() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("subject")).thenReturn("user-1");
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         when(request.getAttribute("jti")).thenReturn("jti-1");
         when(request.getHeader("X-Forwarded-For")).thenReturn("222.128.81.18, 10.0.0.1");
 
@@ -46,7 +46,7 @@ class AccessControllerTest {
         controller.report(body, request);
 
         ArgumentCaptor<String> ip = ArgumentCaptor.forClass(String.class);
-        verify(accessService).record(eq("user-1"), eq("0002"), eq("menu-1"),
+        verify(accessService).record(eq("user-1"), eq("000002"), eq("menu-1"),
                 eq("/iot/gateways"), ip.capture(), eq("jti-1"));
         assertEquals("222.128.81.18", ip.getValue());
     }
@@ -55,7 +55,7 @@ class AccessControllerTest {
     void queryScopesOrgAdminToOwnOrg() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         when(accessService.query(any(), any(), any(), any(), anyString(), anyInt(), anyInt()))
                 .thenReturn(new AccessService.PageResult(java.util.List.of(), 0));
 
@@ -63,7 +63,7 @@ class AccessControllerTest {
                 controller.list(null, null, null, null, 1, 20, request);
 
         assertEquals(200, response.getCode());
-        verify(accessService).query(isNull(), isNull(), isNull(), isNull(), eq("0002"), eq(1), eq(20));
+        verify(accessService).query(isNull(), isNull(), isNull(), isNull(), eq("000002"), eq(1), eq(20));
     }
 
     @Test
@@ -82,14 +82,14 @@ class AccessControllerTest {
     void sessionsUseOrgScopeAndDefaultPageSize() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         when(accessService.querySessions(any(), anyString(), org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(new AccessService.SessionsResult(java.util.List.of(), 0));
 
         controller.sessions("yngk", 2, 0, request);
 
-        verify(accessService).querySessions("yngk", "0002", 2, 1);
+        verify(accessService).querySessions("yngk", "000002", 2, 1);
     }
 
     @Test

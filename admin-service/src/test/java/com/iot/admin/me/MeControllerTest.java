@@ -53,21 +53,21 @@ class MeControllerTest {
 
         Menu menu = new Menu();
         menu.setId("m1");
-        when(permissionResolver.resolve("0002", false, List.of("m1")))
+        when(permissionResolver.resolve("000002", false, List.of("m1")))
                 .thenReturn(new ProductPermissionResolver.Resolved(List.of(), List.of(menu), List.of()));
         when(menuService.treeOf(List.of("m1"))).thenReturn(List.of());
 
         Org org = new Org();
-        org.setCode("0002");
+        org.setCode("000002");
         org.setName("测试一级机构");
-        when(orgRepository.findByCode("0002")).thenReturn(Optional.of(org));
+        when(orgRepository.findByCode("000002")).thenReturn(Optional.of(org));
     }
 
     private HttpServletRequest request() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("subject")).thenReturn("u1");
         when(request.getAttribute("roles")).thenReturn(List.of("ORG_ADMIN"));
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         when(request.getAttribute("dataScopes")).thenReturn(Map.of("device", "ORG_AND_CHILDREN"));
         when(request.getAttribute("superAdmin")).thenReturn(false);
         return request;
@@ -80,24 +80,24 @@ class MeControllerTest {
                 "010006", "新平台名称",
                 "010007", "https://cdn.example.com/logo.png",
                 "020001", "16");
-        when(parameterService.resolveEffective(eq("0002"), eq(BRAND_CODES))).thenReturn(params);
+        when(parameterService.resolveEffective(eq("000002"), eq(BRAND_CODES))).thenReturn(params);
 
         Map<String, Object> data = controller.me(request()).getData();
 
         assertEquals(params, data.get("parameters"));
-        assertEquals("0002", ((Map<String, Object>) data.get("user")).get("orgCode"));
+        assertEquals("000002", ((Map<String, Object>) data.get("user")).get("orgCode"));
     }
 
     @Test
     @SuppressWarnings("unchecked")
     void meFailsSoftWhenBrandParameterLookupFails() {
-        when(parameterService.resolveEffective(eq("0002"), eq(BRAND_CODES)))
+        when(parameterService.resolveEffective(eq("000002"), eq(BRAND_CODES)))
                 .thenThrow(new IllegalStateException("db schema drift"));
 
         Map<String, Object> data = controller.me(request()).getData();
 
         assertTrue(((Map<String, String>) data.get("parameters")).isEmpty());
         assertTrue(data.containsKey("menus"));
-        assertEquals("0002", ((Map<String, Object>) data.get("user")).get("orgCode"));
+        assertEquals("000002", ((Map<String, Object>) data.get("user")).get("orgCode"));
     }
 }

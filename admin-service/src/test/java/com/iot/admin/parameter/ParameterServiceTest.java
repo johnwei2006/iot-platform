@@ -68,7 +68,7 @@ class ParameterServiceTest {
 
     @Test
     void lockedParameterCannotBeChanged() {
-        Org org = org("org-1", "0001");
+        Org org = org("org-1", "000001");
         when(orgRepository.findById("org-1")).thenReturn(java.util.Optional.of(org));
         when(parameterMapper.selectOne(any())).thenReturn(template("010001", "1"));
 
@@ -78,11 +78,11 @@ class ParameterServiceTest {
 
     @Test
     void orgAdminCannotChangeOtherOrg() {
-        Org org = org("org-2", "0002");
+        Org org = org("org-2", "000002");
         when(orgRepository.findById("org-2")).thenReturn(java.util.Optional.of(org));
 
         assertThrows(AppException.class,
-                () -> service.updateOrgValue("org-2", "010006", "x", "actor", "0001"));
+                () -> service.updateOrgValue("org-2", "010006", "x", "actor", "000001"));
         verify(orgParameterMapper, never()).updateById(any(OrgParameter.class));
     }
 
@@ -91,12 +91,12 @@ class ParameterServiceTest {
         Parameter parameter = template("010006", "0");
         when(parameterMapper.selectOne(any())).thenReturn(parameter);
         when(orgRepository.findByCodeIn(any())).thenReturn(Arrays.asList(
-                org("org-1", "0001"), org("org-2", "000101")));
+                org("org-1", "000001"), org("org-2", "00000101")));
         OrgParameter root = row("org-1", "010006", "root-name");
         OrgParameter child = row("org-2", "010006", "child-name");
         when(orgParameterMapper.selectList(any())).thenReturn(Arrays.asList(root, child));
 
-        Map<String, String> values = service.resolveEffective("000101", Collections.singletonList("010006"));
+        Map<String, String> values = service.resolveEffective("00000101", Collections.singletonList("010006"));
 
         assertEquals("child-name", values.get("010006"));
     }
@@ -106,7 +106,7 @@ class ParameterServiceTest {
         Parameter locked = template("010001", "1");
         when(parameterMapper.selectOne(any())).thenReturn(locked);
 
-        Map<String, String> values = service.resolveEffective("0001", Collections.singletonList("010001"));
+        Map<String, String> values = service.resolveEffective("000001", Collections.singletonList("010001"));
 
         assertEquals("是", values.get("010001"));
     }
@@ -115,9 +115,29 @@ class ParameterServiceTest {
     void missingParameterIsIgnored() {
         when(parameterMapper.selectOne(any())).thenReturn(null);
 
-        Map<String, String> values = service.resolveEffective("0001", Collections.singletonList("missing"));
+        Map<String, String> values = service.resolveEffective("000001", Collections.singletonList("missing"));
 
         assertTrue(values.isEmpty());
+    }
+
+    @Test
+    void effectiveValueWalksThreeLevelPrefixChain() {
+        Parameter parameter = template("010006", "0");
+        when(parameterMapper.selectOne(any())).thenReturn(parameter);
+        when(orgRepository.findByCodeIn(List.of("000001", "00000101", "0000010101")))
+                .thenReturn(Arrays.asList(
+                        org("org-1", "000001"),
+                        org("org-2", "00000101"),
+                        org("org-3", "0000010101")));
+        when(orgParameterMapper.selectList(any())).thenReturn(Arrays.asList(
+                row("org-1", "010006", "root-name"),
+                row("org-2", "010006", "child-name")));
+
+        Map<String, String> values = service.resolveEffective("0000010101",
+                Collections.singletonList("010006"));
+
+        assertEquals("child-name", values.get("010006"));
+        verify(orgRepository).findByCodeIn(List.of("000001", "00000101", "0000010101"));
     }
 
     private Parameter template(String code, String isSystem) {

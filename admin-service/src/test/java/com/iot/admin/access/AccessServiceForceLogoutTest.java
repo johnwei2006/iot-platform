@@ -60,10 +60,10 @@ class AccessServiceForceLogoutTest {
     void orgAdminCanOnlyRevokeUsersInOwnOrg() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         AuthInternalClient.UserSummary user = new AuthInternalClient.UserSummary();
         user.setId("user-2");
-        user.setOrgCode("000201");
+        user.setOrgCode("00000201");
         when(authClient.listUsers()).thenReturn(new ArrayList<>(List.of(user)));
 
         service.forceLogout("user-2", request);
@@ -74,10 +74,10 @@ class AccessServiceForceLogoutTest {
     void orgAdminCannotRevokeUserOutsideOwnOrg() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         AuthInternalClient.UserSummary user = new AuthInternalClient.UserSummary();
         user.setId("user-3");
-        user.setOrgCode("0001");
+        user.setOrgCode("000001");
         when(authClient.listUsers()).thenReturn(new ArrayList<>(List.of(user)));
 
         assertThrows(AppException.class, () -> service.forceLogout("user-3", request));
@@ -91,7 +91,7 @@ class AccessServiceForceLogoutTest {
         UserTokenSession session = new UserTokenSession();
         session.setId("jti-1");
         session.setUserId("user-2");
-        session.setOrgCode("0001");
+        session.setOrgCode("000001");
         when(sessionMapper.selectById("jti-1")).thenReturn(session);
 
         service.forceLogoutSession("jti-1", request);
@@ -103,11 +103,11 @@ class AccessServiceForceLogoutTest {
     void orgAdminCannotRevokeSessionOutsideOwnOrg() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         UserTokenSession session = new UserTokenSession();
         session.setId("jti-2");
         session.setUserId("user-3");
-        session.setOrgCode("0001");
+        session.setOrgCode("000001");
         when(sessionMapper.selectById("jti-2")).thenReturn(session);
 
         assertThrows(AppException.class, () -> service.forceLogoutSession("jti-2", request));

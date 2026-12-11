@@ -8,7 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import java.util.Date;
 
 /**
- * 机构：编码由 4-2-2-2 数字构成，编码前缀天然表达层级。
+ * 机构：编码由 6-2-2 数字构成，编码前缀天然表达层级。
  * 主键为字符串，迁移历史数据时保留原始 id。
  */
 @TableName("sys_org")
@@ -17,7 +17,7 @@ public class Org {
     @TableId(value = "id", type = IdType.NONE)
     private String id;
 
-    /** 机构编码（4/6/8/10 位数字），层级前缀 */
+    /** 机构编码（6/8/10 位数字），层级前缀 */
     @TableField("code")
     private String code;
 

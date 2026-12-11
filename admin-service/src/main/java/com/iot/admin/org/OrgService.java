@@ -11,22 +11,19 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
- * 机构服务：4-2-2-2 编码规则与层级树。
- * 编码规则：一级 4 位（^\d{4}$），逐级 +2 位（6/8/10 位），最深 4 级；
+ * 机构服务：6-2-2 编码规则与层级树。
+ * 编码规则：一级 6 位，逐级 +2 位（8/10 位），最深 3 级；
  * 子编码必须以父编码为前缀。层级查询用编码前缀匹配，免递归。
  */
 @Service
 public class OrgService {
 
-    /** 一级编码长度；每降一级 +2；最深 4 级 */
-    public static final int ROOT_CODE_LENGTH = 4;
-    public static final int MAX_LEVEL = 4;
-    public static final int MAX_CODE_LENGTH = ROOT_CODE_LENGTH + 2 * (MAX_LEVEL - 1);
-
-    private static final Pattern CODE_PATTERN = Pattern.compile("^\\d{4}([0-9]{2}){0,3}$");
+    /** 兼容历史引用；规则权威定义在 OrgCode。 */
+    public static final int ROOT_CODE_LENGTH = OrgCode.ROOT_CODE_LENGTH;
+    public static final int MAX_LEVEL = OrgCode.MAX_LEVEL;
+    public static final int MAX_CODE_LENGTH = OrgCode.MAX_CODE_LENGTH;
 
     private final OrgRepository orgRepository;
     private final ParameterService parameterService;
@@ -44,26 +41,17 @@ public class OrgService {
 
     /** 校验编码格式与层级；不校验唯一性/父级存在性（由创建/更新流程负责）。 */
     public void validateCode(String code) {
-        if (code == null || !CODE_PATTERN.matcher(code).matches()) {
-            throw AppException.badRequest("org code must be 4-10 digits in 4-2-2-2 pattern: " + code);
-        }
-        if (code.length() > MAX_CODE_LENGTH) {
-            throw AppException.badRequest("org code exceeds max depth " + MAX_LEVEL + ": " + code);
-        }
+        OrgCode.validate(code);
     }
 
-    /** 由编码推导层级（1-4）。 */
+    /** 由编码推导层级（1-3）。 */
     public int levelOf(String code) {
-        return (code.length() - ROOT_CODE_LENGTH) / 2 + 1;
+        return OrgCode.levelOf(code);
     }
 
     /** 由编码推导父编码；一级返回 null。 */
     public String parentCodeOf(String code) {
-        validateCode(code);
-        if (code.length() == ROOT_CODE_LENGTH) {
-            return null;
-        }
-        return code.substring(0, code.length() - 2);
+        return OrgCode.parentCodeOf(code);
     }
 
     @Transactional

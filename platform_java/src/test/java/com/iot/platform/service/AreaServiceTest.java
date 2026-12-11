@@ -41,10 +41,10 @@ public class AreaServiceTest {
         area.setLabelAreaMu(new BigDecimal("1.24"));
         when(repository.save(any(Area.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Area saved = service.create(area, "user-1", "0001");
+        Area saved = service.create(area, "user-1", "000001");
 
         assertEquals("user-1", saved.getOwnerUserId());
-        assertEquals("0001", saved.getOrgCode());
+        assertEquals("000001", saved.getOrgCode());
         assertEquals("user-1", saved.getCreateBy());
         assertEquals(new BigDecimal("0.54"), saved.getDrawAreaMu());
     }
@@ -58,7 +58,7 @@ public class AreaServiceTest {
         existing.setDrawAreaMu(new BigDecimal("19.17"));
         existing.setLabelAreaMu(new BigDecimal("19.17"));
         existing.setOwnerUserId("owner-1");
-        existing.setOrgCode("0001");
+        existing.setOrgCode("000001");
         when(repository.findById("a1")).thenReturn(Optional.of(existing));
         when(repository.save(any(Area.class))).thenAnswer(inv -> inv.getArgument(0));
 

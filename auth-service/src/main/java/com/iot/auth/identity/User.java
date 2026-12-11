@@ -39,7 +39,7 @@ public class User {
     @TableField("org_id")
     private String orgId;
 
-    /** 所属机构编码（4-2-2-2 数字，层级前缀） */
+    /** 所属机构编码（6-2-2 数字，层级前缀） */
     @TableField("org_code")
     private String orgCode;
 

@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -86,7 +87,7 @@ class ProductServiceTest {
         relation.setProductId("p-iot");
         Org org = new Org();
         org.setId("o1");
-        org.setCode("0001");
+        org.setCode("000001");
         when(orgRepository.findById("o1")).thenReturn(Optional.of(org));
         when(orgRepository.findByCodeIn(any())).thenReturn(List.of(org));
         when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of(relation));
@@ -97,7 +98,7 @@ class ProductServiceTest {
 
     @Test
     void assignProductsRejectsChildOrg() {
-        Org child = org("o2", "000101", "下级机构");
+        Org child = org("o2", "00000101", "下级机构");
         when(orgRepository.findById("o2")).thenReturn(Optional.of(child));
 
         assertThrows(AppException.class, () -> service.assignOrgProducts("o2", List.of("p-iot")));
@@ -106,8 +107,8 @@ class ProductServiceTest {
 
     @Test
     void listOrgProductsExpandsInheritedRows() {
-        Org root = org("o1", "0001", "总部");
-        Org child = org("o2", "000101", "下级机构");
+        Org root = org("o1", "000001", "总部");
+        Org child = org("o2", "00000101", "下级机构");
         Product product = new Product();
         product.setId("p-iot");
         product.setCode("IOT");
@@ -133,8 +134,8 @@ class ProductServiceTest {
 
     @Test
     void childOrgInheritsAncestorProducts() {
-        Org root = org("o1", "0001", "总部");
-        Org child = org("o2", "000101", "下级机构");
+        Org root = org("o1", "000001", "总部");
+        Org child = org("o2", "00000101", "下级机构");
         ProductOrg relation = new ProductOrg();
         relation.setOrgId("o1");
         relation.setProductId("p-iot");
@@ -146,6 +147,34 @@ class ProductServiceTest {
         when(productRepository.findByIdInAndStatus(any(), any())).thenReturn(List.of(iot));
 
         assertEquals(List.of(iot), service.productsOfOrg("o2"));
+    }
+
+    @Test
+    void thirdLevelOrgInheritsRootAndSecondLevelProducts() {
+        Org root = org("o1", "000001", "总部");
+        Org child = org("o2", "00000101", "二级机构");
+        Org leaf = org("o3", "0000010101", "三级机构");
+        Product rootProduct = new Product();
+        rootProduct.setId("p-root");
+        Product childProduct = new Product();
+        childProduct.setId("p-child");
+        ProductOrg rootRelation = new ProductOrg();
+        rootRelation.setOrgId("o1");
+        rootRelation.setProductId("p-root");
+        ProductOrg childRelation = new ProductOrg();
+        childRelation.setOrgId("o2");
+        childRelation.setProductId("p-child");
+
+        when(orgRepository.findById("o3")).thenReturn(Optional.of(leaf));
+        when(orgRepository.findByCodeIn(Set.of("00000101", "000001", "0000010101")))
+                .thenReturn(List.of(root, child, leaf));
+        when(productOrgRepository.findByOrgId("o1")).thenReturn(List.of(rootRelation));
+        when(productOrgRepository.findByOrgId("o2")).thenReturn(List.of(childRelation));
+        when(productRepository.findByIdInAndStatus(Set.of("p-root", "p-child"), "ENABLED"))
+                .thenReturn(List.of(rootProduct, childProduct));
+
+        assertEquals(List.of(rootProduct, childProduct), service.productsOfOrg("o3"));
+        verify(orgRepository).findByCodeIn(Set.of("00000101", "000001", "0000010101"));
     }
 
     private Org org(String id, String code, String name) {

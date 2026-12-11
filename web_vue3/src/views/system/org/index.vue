@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import { createOrg, createOrgWithAdmin, deleteOrg, fetchOrgList, fetchOrgTree, updateOrg } from '@/api/system/org';
 import type { OrgNode, OrgRecord } from '@/types';
+import { isTopLevelOrg, isValidOrgCode } from '@/utils/org';
 import ProductAssignDialog from './ProductAssignDialog.vue';
 
 const { t } = useI18n();
@@ -25,7 +26,7 @@ const form = reactive({
 const assign = reactive({ visible: false, orgId: '', orgName: '' });
 
 function isTopLevel(org: { code?: string | null; level?: number }): boolean {
-  return org.level === 1 || (!!org.code && org.code.length === 4);
+  return isTopLevelOrg(org);
 }
 
 async function refresh() {
@@ -40,7 +41,7 @@ async function refresh() {
   }
 }
 
-/** 新增：传父机构编码用于提示编码前缀；编码由用户按层级规则填写（4/6/8/10 位） */
+/** 新增：传父机构编码用于提示编码前缀；编码由用户按层级规则填写（6/8/10 位） */
 function openCreate(parent?: OrgRecord) {
   dialog.mode = 'create';
   dialog.id = '';
@@ -76,7 +77,7 @@ async function submit() {
   try {
     if (dialog.mode === 'create') {
       const code = form.code.trim();
-      if (!/^\d{4}(\d{2}){0,3}$/.test(code)) {
+      if (!isValidOrgCode(code)) {
         ElMessage.warning(t('org.codeInvalid'));
         return;
       }
@@ -112,7 +113,7 @@ async function submit() {
 
 function openAssign(record: OrgRecord) {
   if (!isTopLevel(record)) {
-    ElMessage.warning('产品只需分配给一级机构，下级机构自动继承');
+    ElMessage.warning(t('org.assignTopOnly'));
     return;
   }
   assign.orgId = record.id;

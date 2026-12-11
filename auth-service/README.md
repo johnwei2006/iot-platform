@@ -98,7 +98,7 @@ HMAC-SHA256 签名（serviceId + \n + timestamp(±5min) + \n + method + \n + pat
 | POST | /internal/users/{id}/password | 重置密码（tokenVersion 递增） |
 | POST | /internal/users/{id}/identity | 同步机构/数据权限（orgId/orgCode/dataScopes） |
 
-**JWT org/ds 声明**：User 由 admin-service 维护 `orgId/orgCode/dataScopes`（4-2-2-2 机构编码 + 
+**JWT org/ds 声明**：User 由 admin-service 维护 `orgId/orgCode/dataScopes`（6-2-2 机构编码 +
 实体→数据权限映射），登录/刷新签发 JWT 时写入 `org`/`ds` claims；`/api/auth/verify` 同步返回，
 业务服务（platform_java DataScopeRegistry）据此本地过滤数据。
 

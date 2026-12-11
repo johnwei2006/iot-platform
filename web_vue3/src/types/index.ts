@@ -56,7 +56,7 @@ export interface MenuNode {
   children?: MenuNode[];
 }
 
-/** 机构节点（4-2-2-2 编码层级树） */
+/** 机构节点（6-2-2 编码层级树） */
 export interface OrgNode {
   id: string;
   code: string;

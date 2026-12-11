@@ -44,24 +44,24 @@ class OrgScopeTest {
     private HttpServletRequest orgAdmin() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         return request;
     }
 
     @Test
     void orgAdminListIsScopedToOwnOrgAndChildren() {
         when(orgService.listAll()).thenReturn(new java.util.ArrayList<>(Arrays.asList(
-                org("o1", "0001"), org("o2", "0002"), org("o3", "000201"))));
+                org("o1", "000001"), org("o2", "000002"), org("o3", "00000201"))));
 
         List<Org> result = controller.list(orgAdmin()).getData();
 
-        assertEquals(Arrays.asList("0002", "000201"),
+        assertEquals(Arrays.asList("000002", "00000201"),
                 result.stream().map(Org::getCode).collect(java.util.stream.Collectors.toList()));
     }
 
     @Test
     void orgAdminCannotUpdateOtherOrg() {
-        when(orgRepository.findById("o1")).thenReturn(Optional.of(org("o1", "0001")));
+        when(orgRepository.findById("o1")).thenReturn(Optional.of(org("o1", "000001")));
         OrgController.UpdateOrgRequest body = new OrgController.UpdateOrgRequest();
         body.setName("hacked");
 
@@ -77,32 +77,32 @@ class OrgScopeTest {
 
     @Test
     void orgAdminCanCreateChildWithinOwnScope() {
-        when(orgService.parentCodeOf("000201")).thenReturn("0002");
-        when(orgService.create("000201", "二级机构", null, null, null))
-                .thenReturn(org("o3", "000201"));
+        when(orgService.parentCodeOf("00000201")).thenReturn("000002");
+        when(orgService.create("00000201", "二级机构", null, null, null))
+                .thenReturn(org("o3", "00000201"));
 
-        Org result = controller.create(createBody("000201", "二级机构"), orgAdmin()).getData();
+        Org result = controller.create(createBody("00000201", "二级机构"), orgAdmin()).getData();
 
-        assertEquals("000201", result.getCode());
-        verify(orgService).create("000201", "二级机构", null, null, null);
+        assertEquals("00000201", result.getCode());
+        verify(orgService).create("00000201", "二级机构", null, null, null);
     }
 
     @Test
     void orgAdminCannotCreateChildOutsideOwnScope() {
-        when(orgService.parentCodeOf("000101")).thenReturn("0001");
+        when(orgService.parentCodeOf("00000101")).thenReturn("000001");
 
         assertThrows(AppException.class,
-                () -> controller.create(createBody("000101", "其他机构"), orgAdmin()));
-        verify(orgService, never()).create("000101", "其他机构", null, null, null);
+                () -> controller.create(createBody("00000101", "其他机构"), orgAdmin()));
+        verify(orgService, never()).create("00000101", "其他机构", null, null, null);
     }
 
     @Test
     void orgAdminCannotCreateTopLevelOrg() {
-        when(orgService.parentCodeOf("0003")).thenReturn(null);
+        when(orgService.parentCodeOf("000003")).thenReturn(null);
 
         assertThrows(AppException.class,
-                () -> controller.create(createBody("0003", "一级机构"), orgAdmin()));
-        verify(orgService, never()).create("0003", "一级机构", null, null, null);
+                () -> controller.create(createBody("000003", "一级机构"), orgAdmin()));
+        verify(orgService, never()).create("000003", "一级机构", null, null, null);
     }
 
     @Test
@@ -112,7 +112,7 @@ class OrgScopeTest {
         when(request.getAttribute("org")).thenReturn(null);
 
         assertThrows(AppException.class,
-                () -> controller.create(createBody("000201", "二级机构"), request));
-        verify(orgService, never()).create("000201", "二级机构", null, null, null);
+                () -> controller.create(createBody("00000201", "二级机构"), request));
+        verify(orgService, never()).create("00000201", "二级机构", null, null, null);
     }
 }

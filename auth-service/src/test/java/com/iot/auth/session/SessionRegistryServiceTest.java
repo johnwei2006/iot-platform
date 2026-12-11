@@ -49,7 +49,7 @@ class SessionRegistryServiceTest {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + 60_000L);
 
-        service.register("jti-1", "u1", "alice", "0001", "web", "dev-1",
+        service.register("jti-1", "u1", "alice", "000001", "web", "dev-1",
                 3L, "10.0.0.1", now, expiry);
 
         ArgumentCaptor<UserTokenSession> row = ArgumentCaptor.forClass(UserTokenSession.class);

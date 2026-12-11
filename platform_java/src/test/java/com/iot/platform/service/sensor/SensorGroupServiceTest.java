@@ -38,10 +38,10 @@ public class SensorGroupServiceTest {
         group.setSensorCodes("[\"SNS-1\",\"SNS-2\"]");
         when(repository.save(any(SensorGroup.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        SensorGroup saved = service.create(group, "user-1", "0001");
+        SensorGroup saved = service.create(group, "user-1", "000001");
 
         assertEquals("user-1", saved.getOwnerUserId());
-        assertEquals("0001", saved.getOrgCode());
+        assertEquals("000001", saved.getOrgCode());
         assertEquals("user-1", saved.getCreateBy());
         assertEquals("[\"SNS-1\",\"SNS-2\"]", saved.getSensorCodes());
     }
@@ -52,7 +52,7 @@ public class SensorGroupServiceTest {
         existing.setId("g1");
         existing.setGroupName("原名");
         existing.setOwnerUserId("owner-1");
-        existing.setOrgCode("0001");
+        existing.setOrgCode("000001");
         when(repository.findById("g1")).thenReturn(Optional.of(existing));
         when(repository.save(any(SensorGroup.class))).thenAnswer(inv -> inv.getArgument(0));
 

@@ -7,6 +7,7 @@ import com.iot.admin.common.AppException;
 import com.iot.admin.mapper.OrgParameterMapper;
 import com.iot.admin.mapper.ParameterMapper;
 import com.iot.admin.org.Org;
+import com.iot.admin.org.OrgCode;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.product.Product;
 import com.iot.admin.product.ProductRepository;
@@ -271,17 +272,9 @@ public class ParameterService {
                 .eq(Parameter::getCode, code)));
     }
 
-    /** 4/6/8/10 位机构编码前缀，按继承顺序由短到长。 */
+    /** 6/8/10 位机构编码前缀，按继承顺序由短到长。 */
     private List<String> prefixes(String orgCode) {
-        List<String> result = new ArrayList<String>();
-        if (orgCode == null || orgCode.length() < 4) {
-            return result;
-        }
-        int end = Math.min(orgCode.length(), 10);
-        for (int len = 4; len <= end; len += 2) {
-            result.add(orgCode.substring(0, len));
-        }
-        return result;
+        return OrgCode.prefixes(orgCode);
     }
 
     private List<String> orgIdsByCodes(List<String> codes) {

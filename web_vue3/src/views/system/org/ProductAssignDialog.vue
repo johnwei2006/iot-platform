@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import { assignOrgProducts, fetchOrgList, fetchOrgProducts } from '@/api/system/org';
 import { fetchProducts } from '@/api/system/product';
 import type { OrgRecord, ProductRecord } from '@/types';
+import { isTopLevelOrg } from '@/utils/org';
 
 const { t } = useI18n();
 const props = withDefaults(
@@ -45,8 +46,8 @@ async function load() {
 async function loadOrgs() {
   try {
     const all = await fetchOrgList();
-    // 仅顶级机构（4 位编码）可直接分配产品，下级机构自动继承
-    orgs.value = all.filter((o) => /^\d{4}$/.test(o.code));
+    // 仅一级机构（6 位编码）可直接分配产品，下级机构自动继承
+    orgs.value = all.filter(isTopLevelOrg);
   } catch (error) {
     ElMessage.error((error as Error).message || t('system.assignLoadFailed'));
   }

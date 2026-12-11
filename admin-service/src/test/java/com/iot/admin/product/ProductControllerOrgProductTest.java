@@ -30,12 +30,12 @@ class ProductControllerOrgProductTest {
     void orgAdminCannotWidenOrgProductScope() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
-        when(productService.listOrgProducts("0002", "0002", null, 1, 10))
+        when(request.getAttribute("org")).thenReturn("000002");
+        when(productService.listOrgProducts("000002", "000002", null, 1, 10))
                 .thenReturn(new ProductService.PageResult<OrgProductView>(Collections.emptyList(), 0));
 
-        controller.listOrgProducts("0001", null, 1, 10, request);
+        controller.listOrgProducts("000001", null, 1, 10, request);
 
-        verify(productService).listOrgProducts("0002", "0002", null, 1, 10);
+        verify(productService).listOrgProducts("000002", "000002", null, 1, 10);
     }
 }

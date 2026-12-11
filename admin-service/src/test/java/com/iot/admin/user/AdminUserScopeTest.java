@@ -45,9 +45,9 @@ class AdminUserScopeTest {
     void orgAdminOnlySeesUsersInOwnOrg() {
         HttpServletRequest http = mock(HttpServletRequest.class);
         when(http.getAttribute("superAdmin")).thenReturn(false);
-        when(http.getAttribute("org")).thenReturn("0002");
+        when(http.getAttribute("org")).thenReturn("000002");
         when(authClient.listUsers()).thenReturn(new ArrayList<>(Arrays.asList(
-                user("u1", "0001"), user("u2", "0002"), user("u3", "000201"))));
+                user("u1", "000001"), user("u2", "000002"), user("u3", "00000201"))));
 
         List<UserSummary> result = controller.list(http).getData();
 

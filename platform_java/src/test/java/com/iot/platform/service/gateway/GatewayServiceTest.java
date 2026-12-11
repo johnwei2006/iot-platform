@@ -37,11 +37,11 @@ public class GatewayServiceTest {
         d.setDeviceId("D1");
         when(deviceRepository.save(any(Gateway.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Gateway saved = deviceService.create(d, "admin-1", "0001");
+        Gateway saved = deviceService.create(d, "admin-1", "000001");
 
         assertEquals("OFFLINE", saved.getStatus());
         assertEquals("admin-1", saved.getOwnerUserId());
-        assertEquals("0001", saved.getOrgCode());
+        assertEquals("000001", saved.getOrgCode());
         assertNotNull(saved.getCreatedAt());
         assertNotNull(saved.getUpdatedAt());
     }
@@ -86,7 +86,7 @@ public class GatewayServiceTest {
         patch.setDeviceId("HACKED");
         patch.setAuthSecret(GatewayService.SECRET_MASK);
         patch.setOwnerUserId("other-user");
-        patch.setOrgCode("0001");
+        patch.setOrgCode("000001");
         patch.setAreaId("area-1");
         patch.setAddress("小日光温室配电柜");
         patch.setLongitude("120.15");
@@ -97,7 +97,7 @@ public class GatewayServiceTest {
 
         Gateway updated = deviceService.update("x", patch);
 
-        assertEquals("0001", updated.getOrgCode());
+        assertEquals("000001", updated.getOrgCode());
         assertEquals("area-1", updated.getAreaId());
         assertEquals("小日光温室配电柜", updated.getAddress());
         assertEquals("120.15", updated.getLongitude());

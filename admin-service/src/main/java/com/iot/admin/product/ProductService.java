@@ -4,6 +4,7 @@ import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
 import com.iot.admin.org.Org;
+import com.iot.admin.org.OrgCode;
 import com.iot.admin.org.OrgRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -169,12 +170,7 @@ public class ProductService {
             return Set.of();
         }
         List<Org> candidates = new ArrayList<>(orgRepository.findByCodeStartingWith(orgCode));
-        Set<String> ancestorCodes = new LinkedHashSet<>();
-        String prefix = orgCode;
-        while (prefix != null && prefix.length() > 4) {
-            prefix = prefix.substring(0, prefix.length() - 2);
-            ancestorCodes.add(prefix);
-        }
+        Set<String> ancestorCodes = new LinkedHashSet<>(ancestorCodes(orgCode));
         candidates.addAll(orgRepository.findByCodeIn(ancestorCodes));
         Set<String> orgIds = candidates.stream().map(Org::getId).collect(Collectors.toSet());
         Set<String> productIds = productOrgRepository.findByOrgIds(orgIds).stream()
@@ -295,20 +291,21 @@ public class ProductService {
 
     private void requireTopLevel(Org org) {
         String code = org.getCode();
-        if (code == null || code.length() != com.iot.admin.org.OrgService.ROOT_CODE_LENGTH) {
+        if (code == null || code.length() != OrgCode.ROOT_CODE_LENGTH) {
             throw AppException.badRequest("products can only be assigned to top-level organizations");
         }
     }
 
-    /** 机构编码的祖先前缀，由短到长（4/6/8 位）。 */
+    /** 机构编码的祖先前缀，由短到长（6/8 位）。 */
     private List<String> ancestorCodes(String code) {
         List<String> result = new ArrayList<String>();
-        if (code == null) {
+        if (code == null || code.length() < OrgCode.ROOT_CODE_LENGTH) {
             return result;
         }
-        for (int len = com.iot.admin.org.OrgService.ROOT_CODE_LENGTH;
-             len <= code.length() - 2; len += 2) {
-            result.add(code.substring(0, len));
+        String prefix = OrgCode.parentCodeOf(code);
+        while (prefix != null) {
+            result.add(prefix);
+            prefix = OrgCode.parentCodeOf(prefix);
         }
         return result;
     }

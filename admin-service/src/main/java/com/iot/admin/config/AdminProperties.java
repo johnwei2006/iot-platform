@@ -107,7 +107,7 @@ public class AdminProperties {
         private String adminUsername = "sysadmin";
         private String legacyAdminUsername = "admin";
         private String adminPassword = "Admin@123456";
-        private String rootOrgCode = "0001";
+        private String rootOrgCode = "000001";
         private String rootOrgName = "总部";
 
         public String getAdminUsername() { return adminUsername; }

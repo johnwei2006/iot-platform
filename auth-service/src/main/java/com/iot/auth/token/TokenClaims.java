@@ -16,7 +16,7 @@ public class TokenClaims {
     private final String jti;
     private final long tokenVersion;
     private final String deviceId;
-    /** 用户所属机构编码（4-2-2-2 数字层级前缀） */
+    /** 用户所属机构编码（6-2-2 数字层级前缀） */
     private final String orgCode;
     /** 数据权限映射：实体编码 -> 范围 */
     private final Map<String, String> dataScopes;

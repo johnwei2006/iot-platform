@@ -22,7 +22,7 @@ public class Gateway {
     private String authSecret;
     /** 状态：ONLINE / OFFLINE */
     private String status;
-    /** 所属机构编码（4-2-2-2 层级前缀，数据权限过滤依据） */
+    /** 所属机构编码（6-2-2 层级前缀，数据权限过滤依据） */
     private String orgCode;
     /** 归属用户（SELF 数据权限依据，通常为创建者） */
     @TableField("owner_user_id")

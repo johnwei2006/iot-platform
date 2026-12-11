@@ -49,14 +49,14 @@ class RoleControllerCapTest {
     private HttpServletRequest orgRequest() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("0002");
+        when(request.getAttribute("org")).thenReturn("000002");
         return request;
     }
 
     @Test
     void orgAdminCannotGrantMenuOutsideAssignedProducts() {
         HttpServletRequest request = orgRequest();
-        when(productService.allowedMenuIdsForOrg("0002")).thenReturn(Set.of("m-iot"));
+        when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("ORG_ROLE");
         body.setMenuIds(List.of("m-iot", "m-system"));
@@ -68,7 +68,7 @@ class RoleControllerCapTest {
     @Test
     void orgAdminRoleScopesAreClampedToOwnOrg() {
         HttpServletRequest request = orgRequest();
-        when(productService.allowedMenuIdsForOrg("0002")).thenReturn(Set.of("m-iot"));
+        when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("ORG_ROLE");
         body.setMenuIds(List.of("m-iot"));

@@ -42,12 +42,12 @@ class ProductPermissionResolverTest {
         ProductPermissionResolver resolver = new ProductPermissionResolver(productService, menuService);
         Product iot = product("p-iot", "IOT");
         Menu allowed = menu("m-data");
-        when(productService.visibleProducts("0002", false)).thenReturn(List.of(iot));
-        when(productService.allowedMenuIdsForOrg("0002")).thenReturn(Set.of("m-data", "m-alarm"));
+        when(productService.visibleProducts("000002", false)).thenReturn(List.of(iot));
+        when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-data", "m-alarm"));
         when(menuService.findByIds(List.of("m-data"))).thenReturn(List.of(allowed));
         when(menuService.permsOf(anyList())).thenReturn(List.of("perm:m-data"));
 
-        ProductPermissionResolver.Resolved result = resolver.resolve("0002", false, List.of("m-data", "m-secret"));
+        ProductPermissionResolver.Resolved result = resolver.resolve("000002", false, List.of("m-data", "m-secret"));
 
         assertEquals(List.of("m-data"), result.getMenuIds());
         assertEquals(List.of("perm:m-data"), result.getPerms());
