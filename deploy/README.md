@@ -73,3 +73,12 @@ journalctl -u gatewaymock -n 80 --no-pager   # sent=37 failed=0
 - `secrets.env` 保留安装时生成的 RS256 私钥、HMAC 服务密钥、客户端密钥和网关 token，权限 0600。
 - ProxyTcp H2 文件库位于 `/opt/iot-platform/proxytcp/data/proxy.mv.db`，不要删除。
 - 旧服务已在本次部署前停用；nginx 80/8080 既有站点和 EMQX 18083 未改动。
+
+### 前端发布注意事项
+
+- Vite 以内容哈希命名 chunk，发布时必须**合并**而不是整体替换 `web/dist/assets`：
+  整体替换会让用户已打开的页面请求旧 chunk 全部 404，表现为白屏/点不动。
+  `install.sh` 用 `cp -a web_vue3/dist/. web/dist/` 即为合并语义；手工发布时同样保留旧文件。
+- `npm run build` 末尾会执行 `scripts/check-bundle.mjs`：检测 vue/pinia/element-plus 等运行时
+  是否被打进多份（重复实例会让 Pinia 读不到 active pinia，登录页整页白屏，仅生产构建暴露），
+  命中即构建失败，防止坏产物上线。

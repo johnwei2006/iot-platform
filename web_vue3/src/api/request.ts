@@ -8,6 +8,7 @@ import { ElMessage } from 'element-plus';
 import type { ApiResponse } from '@/types';
 import { tokens } from '@/utils/token';
 import { refresh as refreshTokenApi } from '@/api/system/auth';
+import { expireSession } from '@/utils/session';
 import { i18n } from '@/locales';
 
 const t = i18n.global.t;
@@ -32,7 +33,6 @@ const service: AxiosInstance = axios.create({
 // 单飞刷新：同一时刻只有一个 refresh 请求，其余 401 请求排队等待重放。
 let isRefreshing = false;
 let pendingQueue: PendingRequest[] = [];
-let redirecting = false;
 
 function applyToken(config: InternalAxiosRequestConfig, token: string): void {
   config.headers.set('Authorization', `Bearer ${token}`);
@@ -49,18 +49,6 @@ function flushQueue(error: unknown, token?: string): void {
     if (token) applyToken(config, token);
     resolve(service(config));
   });
-}
-
-function expireSession(): void {
-  tokens.clear();
-  if (redirecting) return;
-  redirecting = true;
-  ElMessage.error(t('common.sessionExpired'));
-  const loginPath = `${import.meta.env.BASE_URL}login`;
-  if (window.location.pathname !== loginPath) {
-    const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    window.location.assign(`${loginPath}?redirect=${encodeURIComponent(redirect)}`);
-  }
 }
 
 // 请求拦截器：统一附加鉴权头（从响应式 token 源读取，不再直接读 localStorage）

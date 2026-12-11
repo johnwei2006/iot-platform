@@ -14,6 +14,16 @@ export default defineConfig({
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
+    // 单一实例约束：vue/pinia 等运行时若被打进两份，store 会读不到 active pinia，
+    // 表现为启动即抛 "Cannot read properties of undefined (reading '_s')" 白屏。
+    dedupe: [
+      'vue',
+      'vue-router',
+      'vue-i18n',
+      'pinia',
+      'element-plus',
+      '@element-plus/icons-vue',
+    ],
   },
   server: {
     port: 5173,
