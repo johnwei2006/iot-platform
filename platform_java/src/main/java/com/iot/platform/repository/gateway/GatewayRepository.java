@@ -18,6 +18,13 @@ public interface GatewayRepository {
     /** 按数据权限条件查询（null 或空 wrapper 表示不过滤）。 */
     List<Gateway> findAll(Wrapper<Gateway> wrapper);
 
+    /**
+     * 按机构编码前缀查询（含下级机构，机构码 6-2-2 层级）。
+     *
+     * @param orgCode 机构码前缀；为空（null/空串）时返回空列表，避免 LIKE ''%' 退化为全量
+     */
+    List<Gateway> findByOrgCodePrefix(String orgCode);
+
     /** 编码是否存在（COUNT 查询，可选排除自身）。 */
     boolean existsByCode(String code, String excludeId);
 

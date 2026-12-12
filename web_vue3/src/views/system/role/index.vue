@@ -140,12 +140,18 @@ onMounted(refresh);
       </template>
 
       <el-table :data="roles" stripe>
-        <el-table-column prop="code" :label="$t('common.code')" min-width="140">
+        <el-table-column prop="code" :label="$t('common.code')" min-width="130">
           <template #default="{ row }">
             <span class="mono">{{ row.code }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="name" :label="$t('common.name')" min-width="140" />
+        <el-table-column prop="name" :label="$t('common.name')" min-width="140" show-overflow-tooltip />
+        <el-table-column :label="$t('role.org')" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.orgCode">{{ row.orgName || row.orgCode }}</span>
+            <span v-else class="muted">{{ $t('role.platformLevel') }}</span>
+          </template>
+        </el-table-column>
         <el-table-column :label="$t('common.type')" width="110">
           <template #default="{ row }">
             <el-tag v-if="row.builtIn" size="small" type="success">{{ $t('role.builtIn') }}</el-tag>
@@ -220,6 +226,9 @@ onMounted(refresh);
 }
 .mono {
   font-family: monospace;
+}
+.muted {
+  color: var(--kb-text-muted);
 }
 .built-in-tip {
   font-size: 12px;

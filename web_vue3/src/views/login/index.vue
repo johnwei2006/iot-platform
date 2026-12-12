@@ -13,6 +13,30 @@ const router = useRouter();
 const route = useRoute();
 const userStore = useUserStore();
 
+/** 只接受站内绝对路径；/login 或异常值回退首页，避免登录后停在登录页。 */
+function safeRedirect(): string {
+  const raw = route.query.redirect;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value === '/login') {
+    return '/home';
+  }
+  return value;
+}
+
+async function navigateAfterLogin(): Promise<void> {
+  try {
+    await router.push(safeRedirect());
+  } catch (error) {
+    console.error('login navigation failed, fallback to /home:', error);
+    try {
+      await router.push('/home');
+    } catch (fallbackError) {
+      console.error('fallback navigation failed, reloading /home:', fallbackError);
+      window.location.assign('/home');
+    }
+  }
+}
+
 // 统一登录页地址；留空则不展示 SSO 入口（后端 web 客户端 redirectUri 需与本页一致）
 const ssoLoginUrl = import.meta.env.VITE_APP_SSO_LOGIN_URL || '';
 const handleSsoLogin = () => {
@@ -50,8 +74,7 @@ const handleSubmit = async () => {
     try {
       await userStore.login(form);
       ElMessage.success(t('login.loginSuccess'));
-      const redirect = (route.query.redirect as string) || '/home';
-      router.push(redirect);
+      await navigateAfterLogin();
     } catch (error) {
       const err = error as { response?: { status?: number; data?: { code?: number } }; message?: string };
       const status = err.response?.status ?? err.response?.data?.code;
@@ -82,11 +105,10 @@ function stopWechatPolling(): void {
   }
 }
 
-function finishWechatLogin(): void {
+async function finishWechatLogin(): Promise<void> {
   stopWechatPolling();
-  const redirect = (route.query.redirect as string) || '/home';
   wechatDialogVisible.value = false;
-  router.push(redirect);
+  await navigateAfterLogin();
 }
 
 async function pollWechatStatus(): Promise<void> {
@@ -96,7 +118,7 @@ async function pollWechatStatus(): Promise<void> {
     if (result.status === 'CONFIRMED' && result.token) {
       userStore.applyTokens(result.token);
       ElMessage.success(t('login.loginSuccess'));
-      finishWechatLogin();
+      await finishWechatLogin();
     } else if (result.status === 'NO_ORG') {
       stopWechatPolling();
       wechatDialogVisible.value = false;

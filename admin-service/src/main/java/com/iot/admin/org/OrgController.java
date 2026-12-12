@@ -4,6 +4,7 @@ import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
+import com.iot.admin.parameter.ParameterService;
 import com.iot.admin.product.ProductService;
 import com.iot.admin.role.Role;
 import com.iot.admin.role.RoleService;
@@ -38,16 +39,19 @@ public class OrgController {
     private final ProductService productService;
     private final RoleService roleService;
     private final OrgCodeAllocator orgCodeAllocator;
+    private final ParameterService parameterService;
 
     @Autowired
     public OrgController(OrgService orgService, OrgRepository orgRepository, AuthInternalClient authClient,
-                         ProductService productService, RoleService roleService, OrgCodeAllocator orgCodeAllocator) {
+                         ProductService productService, RoleService roleService, OrgCodeAllocator orgCodeAllocator,
+                         ParameterService parameterService) {
         this.orgService = orgService;
         this.orgRepository = orgRepository;
         this.authClient = authClient;
         this.productService = productService;
         this.roleService = roleService;
         this.orgCodeAllocator = orgCodeAllocator;
+        this.parameterService = parameterService;
     }
 
     /** 平台超管返回 null（全部机构）；机构管理员返回所属机构编码。 */
@@ -192,17 +196,33 @@ public class OrgController {
         return ApiResponse.success(updated);
     }
 
+    /**
+     * 删除机构：平台超管可删除任意机构；机构管理员仅可删除本机构的下级机构
+     * （不能删除本级机构，也不能操作其它机构）。
+     * 机构关联数据（产品分配行、机构参数副本）随机构一并清理，避免孤儿行。
+     */
     @DeleteMapping("/{id}")
-    @RequireRoles({"SUPER_ADMIN"})
+    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
     public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
-        Org org = orgRepository.findById(id).orElse(null);
-        orgService.delete(id, authClient::hasUsersUnderOrg);
-        if (org != null) {
-            // 机构删除后清理其专属管理员角色（org_code 归属该机构），避免孤儿角色
-            roleService.findOrgAdminRole(org.getCode())
-                    .ifPresent(role -> roleService.delete(role.getId()));
+        String scope = orgScope(http);
+        Org org = orgRepository.findById(id)
+                .orElseThrow(() -> AppException.notFound("org not found: " + id));
+        if (scope != null) {
+            if (scope.equals(org.getCode())) {
+                throw AppException.forbidden("不能删除本机构");
+            }
+            if (!inScope(org.getCode(), scope)) {
+                throw AppException.forbidden("机构超出当前账号管理范围");
+            }
         }
-        AdminAuditLogger.success(http, "org.delete", id, "");
+        orgService.delete(id, authClient::hasUsersUnderOrg);
+        // 机构删除后清理其专属管理员角色（org_code 归属该机构），避免孤儿角色
+        roleService.findOrgAdminRole(org.getCode())
+                .ifPresent(role -> roleService.delete(role.getId()));
+        // 清理机构关联数据：产品分配行与机构参数副本（sys_parameter_org / sys_product_org 无外键约束）
+        productService.clearOrgProducts(org.getId());
+        parameterService.clearOrgParameters(org.getId());
+        AdminAuditLogger.success(http, "org.delete", id, "code=" + org.getCode());
         return ApiResponse.success(null);
     }
 

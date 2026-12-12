@@ -1,5 +1,6 @@
 package com.iot.admin.product;
 
+import com.iot.admin.org.OrgRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,12 +19,14 @@ class ProductControllerOrgProductTest {
 
     @Mock
     private ProductService productService;
+    @Mock
+    private OrgRepository orgRepository;
 
     private ProductController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new ProductController(productService);
+        controller = new ProductController(productService, orgRepository);
     }
 
     @Test

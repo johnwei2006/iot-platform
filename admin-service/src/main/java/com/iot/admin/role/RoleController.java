@@ -3,6 +3,9 @@ package com.iot.admin.role;
 import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
+import com.iot.admin.menu.SuperAdminOnlyMenus;
+import com.iot.admin.org.Org;
+import com.iot.admin.org.OrgRepository;
 import com.iot.admin.product.ProductService;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,11 +38,16 @@ public class RoleController {
 
     private final RoleService roleService;
     private final ProductService productService;
+    private final SuperAdminOnlyMenus superAdminOnlyMenus;
+    private final OrgRepository orgRepository;
 
     @Autowired
-    public RoleController(RoleService roleService, ProductService productService) {
+    public RoleController(RoleService roleService, ProductService productService,
+                          SuperAdminOnlyMenus superAdminOnlyMenus, OrgRepository orgRepository) {
         this.roleService = roleService;
         this.productService = productService;
+        this.superAdminOnlyMenus = superAdminOnlyMenus;
+        this.orgRepository = orgRepository;
     }
 
     /** 平台超管返回 null；机构管理员返回所属机构编码。 */
@@ -109,18 +117,27 @@ public class RoleController {
         }
     }
 
-    /** 机构管理员不能勾选机构产品范围外的菜单。 */
+    /**
+     * 机构管理员只能勾选机构产品范围内的菜单。
+     * 仅平台超管可见的菜单（菜单管理/产品列表/参数列表/用户访问管理）静默剔除：
+     * 它们本就不该出现在机构角色上，存量角色仍残留这些 id 时不该直接判越权。
+     */
     private void enforceProductCap(SaveRoleRequest request, String scope) {
         if (scope == null) {
             return;
         }
+        if (request.getMenuIds() == null) {
+            return;
+        }
+        Set<String> restricted = superAdminOnlyMenus.restrictedMenuIds();
+        List<String> requested = request.getMenuIds().stream()
+                .filter(id -> !restricted.contains(id)).collect(Collectors.toList());
+        request.setMenuIds(requested);
         Set<String> cap = productService.allowedMenuIdsForOrg(scope);
-        if (request.getMenuIds() != null) {
-            List<String> illegal = request.getMenuIds().stream()
-                    .filter(id -> !cap.contains(id)).collect(Collectors.toList());
-            if (!illegal.isEmpty()) {
-                throw AppException.forbidden("菜单超出机构产品范围: " + illegal);
-            }
+        List<String> illegal = requested.stream()
+                .filter(id -> !cap.contains(id)).collect(Collectors.toList());
+        if (!illegal.isEmpty()) {
+            throw AppException.forbidden("菜单超出机构产品范围: " + illegal);
         }
     }
 
@@ -129,11 +146,21 @@ public class RoleController {
         view.put("id", role.getId());
         view.put("code", role.getCode());
         view.put("orgCode", role.getOrgCode());
+        // 机构名：用于列表展示「所属机构」；查不到时回退显示编码，平台级角色保持空
+        view.put("orgName", orgNameOf(role.getOrgCode()));
         view.put("name", role.getName());
         view.put("menuIds", role.getMenuIds());
         view.put("builtIn", role.isBuiltIn());
         view.put("status", role.getStatus());
         return view;
+    }
+
+    /** 机构编码 → 名称；未匹配时回退显示编码本身，无编码（平台级角色）返回空串。 */
+    private String orgNameOf(String orgCode) {
+        if (orgCode == null || orgCode.isEmpty()) {
+            return "";
+        }
+        return orgRepository.findByCode(orgCode).map(Org::getName).orElse(orgCode);
     }
 
     public static class SaveRoleRequest {

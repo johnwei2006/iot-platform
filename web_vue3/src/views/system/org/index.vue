@@ -5,11 +5,19 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
 import { createOrg, createOrgWithAdmin, deleteOrg, fetchNextOrgCode, fetchOrgList, fetchOrgTree, updateOrg } from '@/api/system/org';
 import { fetchProducts } from '@/api/system/product';
+import { useUserStore } from '@/stores/modules/user';
 import type { OrgNode, OrgRecord, ProductRecord } from '@/types';
-import { isTopLevelOrg, isValidOrgCode } from '@/utils/org';
+import { ORG_MAX_LEVEL, isTopLevelOrg, isValidOrgCode, orgLevelOf } from '@/utils/org';
 import ProductAssignDialog from './ProductAssignDialog.vue';
 
 const { t } = useI18n();
+const userStore = useUserStore();
+// 产品分配仅平台超管（SUPER_ADMIN）可见，与后端 @RequireRoles 语义一致
+const isSuperAdmin = computed(
+  () => userStore.superAdmin || userStore.roles.some((r) => String(r).toUpperCase() === 'SUPER_ADMIN'),
+);
+/** 当前登录账号所属机构编码；机构管理员的管理范围为其前缀下的机构。 */
+const currentOrgCode = computed(() => (userStore.userInfo?.orgCode ?? '').trim());
 const tree = ref<OrgNode[]>([]);
 const records = ref<OrgRecord[]>([]);
 const loading = ref(false);
@@ -37,6 +45,35 @@ const isWizard = computed(() => dialog.mode === 'create' && !dialog.parentCode);
 
 function isTopLevel(org: { code?: string | null; level?: number }): boolean {
   return isTopLevelOrg(org);
+}
+
+/** 该节点是否在当前账号可管理范围内（超管恒真；机构管理员为本级及其下级）。 */
+function manageable(org: { code?: string | null }): boolean {
+  if (isSuperAdmin.value) {
+    return true;
+  }
+  if (!currentOrgCode.value || !org.code) {
+    return false;
+  }
+  return org.code.startsWith(currentOrgCode.value);
+}
+
+/** 是否为本账号所属机构本身（机构管理员不可删除本级机构）。 */
+function isSelfOrg(org: { code?: string | null }): boolean {
+  return !!currentOrgCode.value && !!org.code && org.code === currentOrgCode.value;
+}
+
+/** 是否还能新增下级（层级未达上限）。 */
+function canAddChild(org: { code?: string | null; level?: number }): boolean {
+  return orgLevelOf(org) < ORG_MAX_LEVEL;
+}
+
+/** 是否可删除：超管恒真；机构管理员仅可删除本机构的下级机构。 */
+function canDelete(org: { code?: string | null }): boolean {
+  if (isSuperAdmin.value) {
+    return true;
+  }
+  return manageable(org) && !isSelfOrg(org);
 }
 
 async function refresh() {
@@ -220,8 +257,12 @@ onMounted(refresh);
     <el-card shadow="never">
       <template #header>
         <div class="card-header">
-          <span>{{ $t('org.treeHint') }}</span>
+          <span class="header-hints">
+            <span>{{ $t('org.treeHint') }}</span>
+            <span v-if="!isSuperAdmin" class="header-hint">{{ $t('org.productInheritedHint') }}</span>
+          </span>
           <el-button
+            v-if="isSuperAdmin"
             type="primary"
             size="small"
             :icon="Plus"
@@ -247,8 +288,17 @@ onMounted(refresh);
               <el-tag v-if="data.status === 'DISABLED'" size="small" type="danger">{{ $t('common.disable') }}</el-tag>
             </span>
             <span class="tree-actions">
-              <el-button v-if="isTopLevel(data)" link type="primary" size="small" @click="openAssign(data)">{{ $t('org.assignProducts') }}</el-button>
               <el-button
+                v-if="isSuperAdmin && isTopLevel(data)"
+                link
+                type="primary"
+                size="small"
+                @click="openAssign(data)"
+              >
+                {{ $t('org.assignProducts') }}
+              </el-button>
+              <el-button
+                v-if="manageable(data) && canAddChild(data)"
                 link
                 type="primary"
                 size="small"
@@ -258,6 +308,7 @@ onMounted(refresh);
                 {{ $t('org.addChild') }}
               </el-button>
               <el-button
+                v-if="manageable(data)"
                 link
                 type="primary"
                 size="small"
@@ -267,6 +318,7 @@ onMounted(refresh);
                 {{ $t('common.edit') }}
               </el-button>
               <el-button
+                v-if="canDelete(data)"
                 link
                 type="danger"
                 size="small"
@@ -385,6 +437,15 @@ onMounted(refresh);
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.header-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.header-hint {
+  font-size: var(--kb-fs-caption);
+  color: var(--kb-text-muted);
 }
 .tree-node {
   flex: 1;

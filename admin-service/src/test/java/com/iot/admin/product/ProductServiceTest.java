@@ -3,6 +3,7 @@ package com.iot.admin.product;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.role.RoleService;
@@ -35,13 +36,15 @@ class ProductServiceTest {
     @Mock private MenuRepository menuRepository;
     @Mock private OrgRepository orgRepository;
     @Mock private RoleService roleService;
+    @Mock private SuperAdminOnlyMenus superAdminOnlyMenus;
 
     private ProductService service;
 
     @BeforeEach
     void setUp() {
         service = new ProductService(productRepository, productMenuRepository,
-                productOrgRepository, menuRepository, orgRepository, roleService);
+                productOrgRepository, menuRepository, orgRepository, roleService,
+                superAdminOnlyMenus);
     }
 
     @Test
@@ -136,6 +139,30 @@ class ProductServiceTest {
         ArgumentCaptor<Set<String>> menuIds = ArgumentCaptor.forClass(Set.class);
         verify(roleService).syncOrgAdminRole(eq("000003"), eq("测试机构"), menuIds.capture());
         assertEquals(Set.of("m-1"), menuIds.getValue());
+    }
+
+    @Test
+    void allowedMenuIdsExcludeSuperAdminOnlyMenus() {
+        Org org = org("o1", "000002", "测试一级机构");
+        ProductOrg productRelation = new ProductOrg();
+        productRelation.setProductId("p-sys");
+        ProductMenu menuRelation = new ProductMenu();
+        menuRelation.setProductId("p-sys");
+        menuRelation.setMenuId("m-org");
+        ProductMenu restrictedRelation = new ProductMenu();
+        restrictedRelation.setProductId("p-sys");
+        restrictedRelation.setMenuId("m-menu-mgmt");
+
+        when(orgRepository.findByCodeStartingWith("000002")).thenReturn(List.of(org));
+        when(orgRepository.findByCodeIn(any())).thenReturn(List.of());
+        when(productOrgRepository.findByOrgIds(any())).thenReturn(List.of(productRelation));
+        when(productMenuRepository.findByProductIds(any()))
+                .thenReturn(List.of(menuRelation, restrictedRelation));
+        when(superAdminOnlyMenus.restrictedMenuIds()).thenReturn(Set.of("m-menu-mgmt"));
+
+        Set<String> allowed = service.allowedMenuIdsForOrg("000002");
+
+        assertEquals(Set.of("m-org"), allowed);
     }
 
     @Test

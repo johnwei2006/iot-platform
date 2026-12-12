@@ -15,8 +15,12 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -81,5 +85,32 @@ public class AreaServiceTest {
 
         verify(repository).findAll();
         assertEquals(0, result.size());
+    }
+
+    @Test
+    public void listByOrgWithNullPrefixKeepsUnfilteredBehavior() {
+        when(repository.findAll()).thenReturn(List.of());
+
+        service.listByOrg(null);
+
+        verify(repository).findAll();
+        verify(repository, never()).findByOrgCodePrefix(anyString());
+    }
+
+    @Test
+    public void listByOrgWithEmptyPrefixReturnsEmptyWithoutQuery() {
+        assertTrue(service.listByOrg("").isEmpty());
+        assertTrue(service.listByOrg("   ").isEmpty());
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    public void listByOrgQueriesByOrgPrefix() {
+        when(repository.findByOrgCodePrefix("000002")).thenReturn(List.of());
+
+        service.listByOrg("000002");
+
+        verify(repository).findByOrgCodePrefix("000002");
     }
 }

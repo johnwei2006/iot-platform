@@ -37,6 +37,16 @@ public class NodeRepositoryImpl implements NodeRepository {
     }
 
     @Override
+    public List<Node> findByOrgCodePrefix(String orgCode) {
+        if (orgCode == null || orgCode.trim().isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Node>lambdaQuery()
+                .likeRight(Node::getOrgCode, orgCode.trim())
+                .eq(Node::getIsDeleted, 0));
+    }
+
+    @Override
     public boolean existsByCode(String code, String excludeId) {
         boolean excluded = excludeId != null && !excludeId.isBlank();
         return mapper.selectCount(Wrappers.<Node>lambdaQuery()

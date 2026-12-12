@@ -17,7 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.Date;
 
-/** Web 访问记录：上报只需登录，查询限超管/机构管理员并按机构范围过滤。 */
+/**
+ * Web 访问记录：上报只需登录，查询与强制退出仅平台超管可用
+ * （访问记录/强制退出属于「用户访问管理」，机构管理员不可见也不可用）。
+ */
 @RestController
 @RequestMapping("/api/admin/access")
 public class AccessController {
@@ -42,7 +45,7 @@ public class AccessController {
     }
 
     @GetMapping
-    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<AccessService.PageResult> list(
             @RequestParam(required = false) String menuId,
             @RequestParam(required = false) String userId,
@@ -61,7 +64,7 @@ public class AccessController {
 
     /** 强制退出列表：账号/IP 维度的最近访问会话，10 条/页由前端指定。 */
     @GetMapping("/sessions")
-    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<AccessService.SessionsResult> sessions(
             @RequestParam(required = false) String username,
             @RequestParam(required = false, defaultValue = "1") int page,
@@ -75,7 +78,7 @@ public class AccessController {
 
     /** 强制退出：废除目标账号的全部 JWT（递增 tokenVersion）。 */
     @PostMapping("/revoke")
-    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<Void> revoke(@RequestBody RevokeRequest request, HttpServletRequest http) {
         accessService.forceLogout(request == null ? null : request.getUserId(), http);
         return ApiResponse.success(null);
@@ -83,7 +86,7 @@ public class AccessController {
 
     /** 单会话强制退出：只废除指定 jti，同账号其它设备不受影响。 */
     @PostMapping("/sessions/{jti}/revoke")
-    @RequireRoles({"SUPER_ADMIN", "ORG_ADMIN"})
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<Void> revokeSession(@PathVariable String jti, HttpServletRequest http) {
         accessService.forceLogoutSession(jti, http);
         return ApiResponse.success(null);

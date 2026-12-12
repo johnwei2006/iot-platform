@@ -35,18 +35,20 @@ public class GatewayController {
     @Autowired
     private GatewayBindService gatewayBindService;
 
-    /** 设备列表：返回全量；可选 areaId 按安装区域过滤。 */
+    /** 设备列表：超级管理员返回全量，机构用户仅见本机构及下级机构；可选 areaId 按安装区域过滤。 */
     @GetMapping
-    public ApiResponse<?> list(@RequestParam(required = false) String areaId) {
-        List<Gateway> devices = gatewayService.listByArea(areaId);
+    public ApiResponse<?> list(@RequestParam(required = false) String areaId, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        List<Gateway> devices = gatewayService.listByAreaAndOrg(areaId, ctx.orgPrefix());
         devices.forEach(this::maskSecret);
         return ApiResponse.success(devices);
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id) {
+    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<Gateway> d = gatewayService.get(id);
-        if (d.isPresent()) {
+        if (d.isPresent() && ctx.canAccess(d.get().getOrgCode())) {
             maskSecret(d.get());
             return ApiResponse.success(d.get());
         }
@@ -57,7 +59,11 @@ public class GatewayController {
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}/secret")
     public ApiResponse<?> updateSecret(@PathVariable String id,
-                                       @RequestBody(required = false) Map<String, String> body) {
+                                       @RequestBody(required = false) Map<String, String> body,
+                                       HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             String secret = body == null ? null : body.get("authSecret");
             return ApiResponse.success(gatewayService.updateSecret(id, secret));
@@ -72,31 +78,27 @@ public class GatewayController {
         }
     }
 
-    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
-    private ScopeContext scopeContext(HttpServletRequest request) {
-        ScopeContext ctx = new ScopeContext();
-        ctx.subject = (String) request.getAttribute("subject");
-        ctx.orgCode = (String) request.getAttribute("org");
-        return ctx;
-    }
-
-    private static class ScopeContext {
-        private String subject;
-        private String orgCode;
+    /** 归属校验：网关不存在或不属于可见机构范围时按不可见处理。 */
+    private boolean canAccess(String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return gatewayService.get(id).map(g -> ctx.canAccess(g.getOrgCode())).orElse(false);
     }
 
     /** 新建设备，仅 ADMIN；归属绑定创建者与机构。 */
     @RequireRoles({"ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody Gateway d, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         return ApiResponse.success(gatewayService.create(d, ctx.subject, ctx.orgCode));
     }
 
     /** 更新设备，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}")
-    public ApiResponse<?> update(@PathVariable String id, @RequestBody Gateway d) {
+    public ApiResponse<?> update(@PathVariable String id, @RequestBody Gateway d, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             return ApiResponse.success(gatewayService.update(id, d));
         } catch (RuntimeException e) {
@@ -107,7 +109,10 @@ public class GatewayController {
     /** 删除设备，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
-    public ApiResponse<?> delete(@PathVariable String id) {
+    public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         gatewayService.delete(id);
         return ApiResponse.success(null);
     }
@@ -115,7 +120,10 @@ public class GatewayController {
     /** 网关绑定二维码 PNG（内容为 H5 绑定页 URL），仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @GetMapping(value = "/{id}/qrcode", produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> qrcode(@PathVariable String id) {
+    public ResponseEntity<byte[]> qrcode(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ResponseEntity.notFound().build();
+        }
         try {
             return ResponseEntity.ok()
                     .contentType(MediaType.IMAGE_PNG)
@@ -134,7 +142,7 @@ public class GatewayController {
      */
     @PostMapping("/{code}/bind")
     public ApiResponse<?> bindByCode(@PathVariable String code, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         if (ctx.orgCode == null || ctx.orgCode.isEmpty()) {
             return ApiResponse.fail(403, "account has no org binding");
         }

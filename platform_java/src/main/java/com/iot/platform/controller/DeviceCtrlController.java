@@ -28,11 +28,13 @@ public class DeviceCtrlController {
     @Autowired
     private DeviceCtrlService deviceCtrlService;
 
-    /** 控制设备列表：返回全量；可选 nodeCode、areaId 过滤。 */
+    /** 控制设备列表：超级管理员返回全量，机构用户仅见本机构及下级机构；可选 nodeCode、areaId 过滤。 */
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String nodeCode,
-                               @RequestParam(required = false) String areaId) {
-        List<DeviceCtrl> devices = deviceCtrlService.listByArea(areaId);
+                               @RequestParam(required = false) String areaId,
+                               HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        List<DeviceCtrl> devices = deviceCtrlService.listByAreaAndOrg(areaId, ctx.orgPrefix());
         if (nodeCode != null && !nodeCode.isEmpty()) {
             devices = devices.stream().filter(d -> nodeCode.equals(d.getNodeCode())).toList();
         }
@@ -40,9 +42,10 @@ public class DeviceCtrlController {
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id) {
+    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<DeviceCtrl> d = deviceCtrlService.get(id);
-        if (d.isPresent()) {
+        if (d.isPresent() && ctx.canAccess(d.get().getOrgCode())) {
             return ApiResponse.success(d.get());
         }
         return ApiResponse.fail(ResultCode.NOT_FOUND);
@@ -52,14 +55,17 @@ public class DeviceCtrlController {
     @RequireRoles({"ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody DeviceCtrl d, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         return ApiResponse.success(deviceCtrlService.create(d, ctx.subject, ctx.orgCode));
     }
 
     /** 更新控制设备，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}")
-    public ApiResponse<?> update(@PathVariable String id, @RequestBody DeviceCtrl d) {
+    public ApiResponse<?> update(@PathVariable String id, @RequestBody DeviceCtrl d, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             return ApiResponse.success(deviceCtrlService.update(id, d));
         } catch (RuntimeException e) {
@@ -70,33 +76,32 @@ public class DeviceCtrlController {
     /** 删除控制设备（逻辑删除），仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
-    public ApiResponse<?> delete(@PathVariable String id) {
+    public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         deviceCtrlService.delete(id);
         return ApiResponse.success(null);
     }
 
     /** 控制设备 -> 下发三元组（GatewayEntry）：deviceId=网关编码, nodeId=节点编码, channel。 */
     @GetMapping("/{id}/gateway-entry")
-    public ApiResponse<?> gatewayEntry(@PathVariable String id) {
+    public ApiResponse<?> gatewayEntry(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        Optional<DeviceCtrl> found = deviceCtrlService.get(id);
+        if (!found.isPresent() || !ctx.canAccess(found.get().getOrgCode())) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
-            DeviceCtrl d = deviceCtrlService.get(id)
-                    .orElseThrow(() -> new RuntimeException("控制设备不存在: " + id));
-            return ApiResponse.success(deviceCtrlService.toGatewayEntry(d));
+            return ApiResponse.success(deviceCtrlService.toGatewayEntry(found.get()));
         } catch (RuntimeException e) {
             return ApiResponse.fail(400, e.getMessage());
         }
     }
 
-    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
-    private ScopeContext scopeContext(HttpServletRequest request) {
-        ScopeContext ctx = new ScopeContext();
-        ctx.subject = (String) request.getAttribute("subject");
-        ctx.orgCode = (String) request.getAttribute("org");
-        return ctx;
-    }
-
-    private static class ScopeContext {
-        private String subject;
-        private String orgCode;
+    /** 归属校验：控制设备不存在或不属于可见机构范围时按不可见处理。 */
+    private boolean canAccess(String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return deviceCtrlService.get(id).map(d -> ctx.canAccess(d.getOrgCode())).orElse(false);
     }
 }

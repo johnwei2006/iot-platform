@@ -42,6 +42,15 @@ public class GatewayRepositoryImpl implements GatewayRepository {
     }
 
     @Override
+    public List<Gateway> findByOrgCodePrefix(String orgCode) {
+        if (orgCode == null || orgCode.trim().isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Gateway>lambdaQuery()
+                .likeRight(Gateway::getOrgCode, orgCode.trim()));
+    }
+
+    @Override
     public boolean existsByCode(String code, String excludeId) {
         boolean excluded = excludeId != null && !excludeId.isBlank();
         return mapper.selectCount(Wrappers.<Gateway>lambdaQuery()

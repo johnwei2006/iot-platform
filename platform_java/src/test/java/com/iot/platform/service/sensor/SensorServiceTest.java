@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -111,5 +114,31 @@ public class SensorServiceTest {
                 .thenThrow(new RuntimeException("tdengine unavailable"));
 
         assertTrue(sensorService.history("SNS-1", 1000L, 2000L).isEmpty());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithNullPrefixKeepsUnfilteredBehavior() {
+        when(sensorRepository.findAll()).thenReturn(List.of());
+
+        sensorService.listByAreaAndOrg(null, null);
+
+        verify(sensorRepository).findAll();
+        verify(sensorRepository, never()).findByOrgCodePrefix(anyString());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithEmptyPrefixReturnsEmptyWithoutQuery() {
+        assertTrue(sensorService.listByAreaAndOrg(null, "").isEmpty());
+
+        verifyNoInteractions(sensorRepository);
+    }
+
+    @Test
+    public void listByAreaAndOrgQueriesByOrgPrefix() {
+        when(sensorRepository.findByOrgCodePrefix("000002")).thenReturn(List.of());
+
+        sensorService.listByAreaAndOrg(null, "000002");
+
+        verify(sensorRepository).findByOrgCodePrefix("000002");
     }
 }

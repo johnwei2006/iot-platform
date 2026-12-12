@@ -14,7 +14,12 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -69,5 +74,31 @@ public class NodeServiceTest {
         Node updated = nodeService.update("node-2", patch);
 
         assertEquals("editor-9", updated.getUpdateBy());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithNullPrefixKeepsUnfilteredBehavior() {
+        when(nodeRepository.findAll()).thenReturn(java.util.List.of());
+
+        nodeService.listByAreaAndOrg(null, null);
+
+        verify(nodeRepository).findAll();
+        verify(nodeRepository, never()).findByOrgCodePrefix(anyString());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithEmptyPrefixReturnsEmptyWithoutQuery() {
+        assertTrue(nodeService.listByAreaAndOrg(null, "").isEmpty());
+
+        verifyNoInteractions(nodeRepository);
+    }
+
+    @Test
+    public void listByAreaAndOrgQueriesByOrgPrefix() {
+        when(nodeRepository.findByOrgCodePrefix("000002")).thenReturn(java.util.List.of());
+
+        nodeService.listByAreaAndOrg(null, "000002");
+
+        verify(nodeRepository).findByOrgCodePrefix("000002");
     }
 }

@@ -28,11 +28,13 @@ public class NodeController {
     @Autowired
     private NodeService nodeService;
 
-    /** 节点列表：返回全量；可选 gatewayCode、areaId 过滤。 */
+    /** 节点列表：超级管理员返回全量，机构用户仅见本机构及下级机构；可选 gatewayCode、areaId 过滤。 */
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String gatewayCode,
-                               @RequestParam(required = false) String areaId) {
-        List<Node> nodes = nodeService.listByArea(areaId);
+                               @RequestParam(required = false) String areaId,
+                               HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        List<Node> nodes = nodeService.listByAreaAndOrg(areaId, ctx.orgPrefix());
         if (gatewayCode != null && !gatewayCode.isEmpty()) {
             nodes = nodes.stream().filter(n -> gatewayCode.equals(n.getGatewayCode())).toList();
         }
@@ -40,9 +42,10 @@ public class NodeController {
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id) {
+    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<Node> n = nodeService.get(id);
-        if (n.isPresent()) {
+        if (n.isPresent() && ctx.canAccess(n.get().getOrgCode())) {
             return ApiResponse.success(n.get());
         }
         return ApiResponse.fail(ResultCode.NOT_FOUND);
@@ -52,14 +55,17 @@ public class NodeController {
     @RequireRoles({"ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody Node n, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         return ApiResponse.success(nodeService.create(n, ctx.subject, ctx.orgCode));
     }
 
     /** 更新节点，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}")
-    public ApiResponse<?> update(@PathVariable String id, @RequestBody Node n) {
+    public ApiResponse<?> update(@PathVariable String id, @RequestBody Node n, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             return ApiResponse.success(nodeService.update(id, n));
         } catch (RuntimeException e) {
@@ -70,21 +76,17 @@ public class NodeController {
     /** 删除节点（逻辑删除），仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
-    public ApiResponse<?> delete(@PathVariable String id) {
+    public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         nodeService.delete(id);
         return ApiResponse.success(null);
     }
 
-    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
-    private ScopeContext scopeContext(HttpServletRequest request) {
-        ScopeContext ctx = new ScopeContext();
-        ctx.subject = (String) request.getAttribute("subject");
-        ctx.orgCode = (String) request.getAttribute("org");
-        return ctx;
-    }
-
-    private static class ScopeContext {
-        private String subject;
-        private String orgCode;
+    /** 归属校验：节点不存在或不属于可见机构范围时按不可见处理。 */
+    private boolean canAccess(String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return nodeService.get(id).map(n -> ctx.canAccess(n.getOrgCode())).orElse(false);
     }
 }

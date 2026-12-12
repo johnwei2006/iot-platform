@@ -1,5 +1,6 @@
 package com.iot.admin.parameter;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.iot.admin.common.AppException;
 import com.iot.admin.mapper.OrgParameterMapper;
 import com.iot.admin.mapper.ParameterMapper;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -138,6 +140,22 @@ class ParameterServiceTest {
 
         assertEquals("child-name", values.get("010006"));
         verify(orgRepository).findByCodeIn(List.of("000001", "00000101", "0000010101"));
+    }
+
+    @Test
+    void clearOrgParametersDeletesRowsOfThatOrg() {
+        service.clearOrgParameters("org-1");
+
+        verify(orgParameterMapper).delete(any(Wrapper.class));
+        verify(orgParameterMapper, never()).deleteById(anyString());
+    }
+
+    @Test
+    void clearOrgParametersIgnoresBlankOrgId() {
+        service.clearOrgParameters(null);
+        service.clearOrgParameters("");
+
+        verify(orgParameterMapper, never()).delete(any(Wrapper.class));
     }
 
     private Parameter template(String code, String isSystem) {

@@ -90,6 +90,10 @@ export interface RoleView {
   menuIds?: string[];
   builtIn?: boolean;
   status?: string;
+  /** 归属机构编码；平台级角色（如 SUPER_ADMIN）为空 */
+  orgCode?: string | null;
+  /** 归属机构名称；平台级角色为空 */
+  orgName?: string | null;
 }
 
 /** auth 用户摘要 */

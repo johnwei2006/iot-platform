@@ -2,6 +2,7 @@ package com.iot.admin.org;
 
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
+import com.iot.admin.parameter.ParameterService;
 import com.iot.admin.product.ProductService;
 import com.iot.admin.role.Role;
 import com.iot.admin.role.RoleService;
@@ -23,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,18 +39,27 @@ class OrgControllerCreateWithAdminTest {
     @Mock private AuthInternalClient authClient;
     @Mock private ProductService productService;
     @Mock private RoleService roleService;
+    @Mock private ParameterService parameterService;
 
     private OrgController controller;
 
     @BeforeEach
     void setUp() {
         controller = new OrgController(orgService, orgRepository, authClient, productService, roleService,
-                mock(OrgCodeAllocator.class));
+                mock(OrgCodeAllocator.class), parameterService);
     }
 
     private HttpServletRequest superAdmin() {
-        // createWithAdmin / delete 不走 orgScope()，仅 AdminAuditLogger 读取 "subject"（未 stub 时返回 null → "unknown"）
+        // createWithAdmin 不走 scope 判定，仅 AdminAuditLogger 读取 "subject"（未 stub 时返回 null → "unknown"）
         return mock(HttpServletRequest.class);
+    }
+
+    /** 带 superAdmin 标记的请求（delete 走 scope 判定）；AuditLogger 读取 "subject" 同样放行。 */
+    private HttpServletRequest superAdminRequest() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        lenient().when(request.getAttribute("superAdmin")).thenReturn(true);
+        lenient().when(request.getAttribute("subject")).thenReturn("sysadmin");
+        return request;
     }
 
     private OrgController.CreateOrgWithAdminRequest body(String adminUsername, String adminPassword,
@@ -132,7 +143,7 @@ class OrgControllerCreateWithAdminTest {
         when(orgRepository.findById("o3")).thenReturn(Optional.of(org));
         when(roleService.findOrgAdminRole("000003")).thenReturn(Optional.of(role));
 
-        controller.delete("o3", superAdmin());
+        controller.delete("o3", superAdminRequest());
 
         verify(orgService).delete(eq("o3"), any());
         verify(roleService).delete("r-000003");

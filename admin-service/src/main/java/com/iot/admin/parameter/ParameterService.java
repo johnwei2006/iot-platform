@@ -172,6 +172,16 @@ public class ParameterService {
         }
     }
 
+    /** 删除机构时清理其机构参数副本（sys_parameter_org 无外键，需应用层级联删除）。 */
+    @Transactional
+    public void clearOrgParameters(String orgId) {
+        if (orgId == null || orgId.isEmpty()) {
+            return;
+        }
+        orgParameterMapper.delete(new LambdaQueryWrapper<OrgParameter>()
+                .eq(OrgParameter::getOrgId, orgId));
+    }
+
     /** 存量机构补齐参数副本（启动幂等）。 */
     public void ensureAllOrgs() {
         for (Org org : orgRepository.findAll()) {

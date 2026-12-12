@@ -31,7 +31,9 @@ public class MenuController {
         this.menuService = menuService;
     }
 
+    /** 菜单全量列表：仅平台超管可用（菜单维护属超管功能）；树接口仍对机构管理员开放（角色配置用）。 */
     @GetMapping
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<List<Menu>> list() {
         return ApiResponse.success(menuService.listAll());
     }

@@ -43,6 +43,16 @@ public class DeviceCtrlRepositoryImpl implements DeviceCtrlRepository {
     }
 
     @Override
+    public List<DeviceCtrl> findByOrgCodePrefix(String orgCode) {
+        if (orgCode == null || orgCode.trim().isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<DeviceCtrl>lambdaQuery()
+                .likeRight(DeviceCtrl::getOrgCode, orgCode.trim())
+                .eq(DeviceCtrl::getIsDeleted, 0));
+    }
+
+    @Override
     public boolean existsByCode(String code, String excludeId) {
         boolean excluded = excludeId != null && !excludeId.isBlank();
         return mapper.selectCount(Wrappers.<DeviceCtrl>lambdaQuery()

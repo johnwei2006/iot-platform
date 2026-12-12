@@ -22,6 +22,23 @@ public class AreaService {
         return repository.findAll();
     }
 
+    /**
+     * 按机构过滤区域列表（机构维度数据权限）。
+     *
+     * @param orgPrefix 机构码前缀；null 表示不限机构（超级管理员），空串表示账号未绑定机构
+     * @return 可见区域列表；未绑定机构时返回空列表（fail-closed）
+     */
+    public List<Area> listByOrg(String orgPrefix) {
+        if (orgPrefix == null) {
+            return list();
+        }
+        String prefix = orgPrefix.trim();
+        if (prefix.isEmpty()) {
+            return List.of();
+        }
+        return repository.findByOrgCodePrefix(prefix);
+    }
+
     public Optional<Area> get(String id) {
         return repository.findById(id);
     }

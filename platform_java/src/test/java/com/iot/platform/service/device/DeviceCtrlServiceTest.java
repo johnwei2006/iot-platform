@@ -14,7 +14,12 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -66,5 +71,31 @@ public class DeviceCtrlServiceTest {
         patch.setUpdateBy("editor-9");
 
         assertEquals("editor-9", deviceCtrlService.update("d2", patch).getUpdateBy());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithNullPrefixKeepsUnfilteredBehavior() {
+        when(deviceCtrlRepository.findAll()).thenReturn(java.util.List.of());
+
+        deviceCtrlService.listByAreaAndOrg(null, null);
+
+        verify(deviceCtrlRepository).findAll();
+        verify(deviceCtrlRepository, never()).findByOrgCodePrefix(anyString());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithEmptyPrefixReturnsEmptyWithoutQuery() {
+        assertTrue(deviceCtrlService.listByAreaAndOrg(null, "").isEmpty());
+
+        verifyNoInteractions(deviceCtrlRepository);
+    }
+
+    @Test
+    public void listByAreaAndOrgQueriesByOrgPrefix() {
+        when(deviceCtrlRepository.findByOrgCodePrefix("000002")).thenReturn(java.util.List.of());
+
+        deviceCtrlService.listByAreaAndOrg(null, "000002");
+
+        verify(deviceCtrlRepository).findByOrgCodePrefix("000002");
     }
 }

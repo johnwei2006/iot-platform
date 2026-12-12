@@ -28,11 +28,13 @@ public class SensorController {
     @Autowired
     private SensorService sensorService;
 
-    /** 传感器列表：返回全量；可选 nodeCode、areaId 过滤。 */
+    /** 传感器列表：超级管理员返回全量，机构用户仅见本机构及下级机构；可选 nodeCode、areaId 过滤。 */
     @GetMapping
     public ApiResponse<?> list(@RequestParam(required = false) String nodeCode,
-                               @RequestParam(required = false) String areaId) {
-        List<Sensor> sensors = sensorService.listByArea(areaId);
+                               @RequestParam(required = false) String areaId,
+                               HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        List<Sensor> sensors = sensorService.listByAreaAndOrg(areaId, ctx.orgPrefix());
         if (nodeCode != null && !nodeCode.isEmpty()) {
             sensors = sensors.stream().filter(s -> nodeCode.equals(s.getNodeCode())).toList();
         }
@@ -40,9 +42,10 @@ public class SensorController {
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id) {
+    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<Sensor> s = sensorService.get(id);
-        if (s.isPresent()) {
+        if (s.isPresent() && ctx.canAccess(s.get().getOrgCode())) {
             return ApiResponse.success(s.get());
         }
         return ApiResponse.fail(ResultCode.NOT_FOUND);
@@ -52,9 +55,11 @@ public class SensorController {
     @GetMapping("/{id}/history")
     public ApiResponse<?> history(@PathVariable String id,
                                   @RequestParam(required = false) Long from,
-                                  @RequestParam(required = false) Long to) {
+                                  @RequestParam(required = false) Long to,
+                                  HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<Sensor> sensor = sensorService.get(id);
-        if (!sensor.isPresent()) {
+        if (!sensor.isPresent() || !ctx.canAccess(sensor.get().getOrgCode())) {
             return ApiResponse.fail(ResultCode.NOT_FOUND);
         }
         long end = to == null ? System.currentTimeMillis() : to;
@@ -66,14 +71,17 @@ public class SensorController {
     @RequireRoles({"ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody Sensor s, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         return ApiResponse.success(sensorService.create(s, ctx.subject, ctx.orgCode));
     }
 
     /** 更新传感器，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}")
-    public ApiResponse<?> update(@PathVariable String id, @RequestBody Sensor s) {
+    public ApiResponse<?> update(@PathVariable String id, @RequestBody Sensor s, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             return ApiResponse.success(sensorService.update(id, s));
         } catch (RuntimeException e) {
@@ -84,21 +92,17 @@ public class SensorController {
     /** 删除传感器（逻辑删除），仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
-    public ApiResponse<?> delete(@PathVariable String id) {
+    public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         sensorService.delete(id);
         return ApiResponse.success(null);
     }
 
-    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
-    private ScopeContext scopeContext(HttpServletRequest request) {
-        ScopeContext ctx = new ScopeContext();
-        ctx.subject = (String) request.getAttribute("subject");
-        ctx.orgCode = (String) request.getAttribute("org");
-        return ctx;
-    }
-
-    private static class ScopeContext {
-        private String subject;
-        private String orgCode;
+    /** 归属校验：传感器不存在或不属于可见机构范围时按不可见处理。 */
+    private boolean canAccess(String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return sensorService.get(id).map(s -> ctx.canAccess(s.getOrgCode())).orElse(false);
     }
 }

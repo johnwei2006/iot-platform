@@ -31,15 +31,18 @@ public class AreaController {
     @Autowired
     private AreaReferenceService referenceService;
 
+    /** 区域列表：超级管理员返回全量，机构用户仅见本机构及下级机构。 */
     @GetMapping
-    public ApiResponse<?> list() {
-        return ApiResponse.success(service.list());
+    public ApiResponse<?> list(HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return ApiResponse.success(service.listByOrg(ctx.orgPrefix()));
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<?> get(@PathVariable String id) {
+    public ApiResponse<?> get(@PathVariable String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
         Optional<Area> area = service.get(id);
-        if (!area.isPresent()) {
+        if (!area.isPresent() || !ctx.canAccess(area.get().getOrgCode())) {
             return ApiResponse.fail(ResultCode.NOT_FOUND);
         }
         return ApiResponse.success(area.get());
@@ -48,13 +51,16 @@ public class AreaController {
     @RequireRoles({"ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody Area area, HttpServletRequest request) {
-        ScopeContext ctx = scopeContext(request);
+        ScopeContexts ctx = ScopeContexts.of(request);
         return ApiResponse.success(service.create(area, ctx.subject, ctx.orgCode));
     }
 
     @RequireRoles({"ADMIN"})
     @PutMapping("/{id}")
-    public ApiResponse<?> update(@PathVariable String id, @RequestBody Area patch) {
+    public ApiResponse<?> update(@PathVariable String id, @RequestBody Area patch, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         try {
             return ApiResponse.success(service.update(id, patch));
         } catch (RuntimeException e) {
@@ -64,8 +70,8 @@ public class AreaController {
 
     /** 区域引用统计：返回四类实体引用数量，供前端联动面板与删除提示使用。 */
     @GetMapping("/{id}/refs")
-    public ApiResponse<?> refs(@PathVariable String id) {
-        if (!service.get(id).isPresent()) {
+    public ApiResponse<?> refs(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
             return ApiResponse.fail(ResultCode.NOT_FOUND);
         }
         return ApiResponse.success(referenceService.countByArea(id));
@@ -73,7 +79,10 @@ public class AreaController {
 
     @RequireRoles({"ADMIN"})
     @DeleteMapping("/{id}")
-    public ApiResponse<?> delete(@PathVariable String id) {
+    public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
+        if (!canAccess(id, request)) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
         Map<String, Long> counts = referenceService.countByArea(id);
         long total = counts.getOrDefault("total", 0L);
         if (total > 0) {
@@ -84,16 +93,9 @@ public class AreaController {
         return ApiResponse.success(null);
     }
 
-    /** 从 JwtFilter 写入的 request 属性提取身份上下文。 */
-    private ScopeContext scopeContext(HttpServletRequest request) {
-        ScopeContext ctx = new ScopeContext();
-        ctx.subject = (String) request.getAttribute("subject");
-        ctx.orgCode = (String) request.getAttribute("org");
-        return ctx;
-    }
-
-    private static class ScopeContext {
-        private String subject;
-        private String orgCode;
+    /** 归属校验：区域不存在或不属于可见机构范围时按不可见处理。 */
+    private boolean canAccess(String id, HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        return service.get(id).map(a -> ctx.canAccess(a.getOrgCode())).orElse(false);
     }
 }

@@ -3,6 +3,7 @@ package com.iot.admin.product;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgCode;
 import com.iot.admin.org.OrgRepository;
@@ -31,19 +32,22 @@ public class ProductService {
     private final MenuRepository menuRepository;
     private final OrgRepository orgRepository;
     private final RoleService roleService;
+    private final SuperAdminOnlyMenus superAdminOnlyMenus;
 
     public ProductService(ProductRepository productRepository,
                           ProductMenuRepository productMenuRepository,
                           ProductOrgRepository productOrgRepository,
                           MenuRepository menuRepository,
                           OrgRepository orgRepository,
-                          RoleService roleService) {
+                          RoleService roleService,
+                          SuperAdminOnlyMenus superAdminOnlyMenus) {
         this.productRepository = productRepository;
         this.productMenuRepository = productMenuRepository;
         this.productOrgRepository = productOrgRepository;
         this.menuRepository = menuRepository;
         this.orgRepository = orgRepository;
         this.roleService = roleService;
+        this.superAdminOnlyMenus = superAdminOnlyMenus;
     }
 
     public List<Product> listAll() {
@@ -127,7 +131,18 @@ public class ProductService {
         return target;
     }
 
-    /** 机构可见产品：本机构分配 + 祖先机构分配（二级及以下自动继承）。 */
+    /** 删除机构时清理其产品分配行（sys_product_org 无外键，需应用层级联删除）。 */
+    @Transactional
+    public void clearOrgProducts(String orgId) {
+        if (orgId == null || orgId.isEmpty()) {
+            return;
+        }
+        productOrgRepository.deleteByOrgId(orgId);
+    }
+
+    /**
+     * 机构可见产品：本机构分配 + 祖先机构分配（二级及以下自动继承）。
+     */
     public List<Product> productsOfOrg(String orgId) {
         Org org = orgRepository.findById(orgId).orElse(null);
         if (org == null || org.getCode() == null) {
@@ -172,7 +187,11 @@ public class ProductService {
         return target;
     }
 
-    /** 机构被分配产品的菜单上限：含本机构、子机构与祖先机构的分配（继承）。 */
+    /**
+     * 机构被分配产品的菜单上限：含本机构、子机构与祖先机构的分配（继承）。
+     * 剔除仅平台超管可见的菜单（菜单管理/产品列表/参数列表/用户访问管理）——
+     * 这些功能不随机构产品下发给机构管理员。
+     */
     public Set<String> allowedMenuIdsForOrg(String orgCode) {
         if (orgCode == null || orgCode.isEmpty()) {
             return Set.of();
@@ -183,8 +202,10 @@ public class ProductService {
         Set<String> orgIds = candidates.stream().map(Org::getId).collect(Collectors.toSet());
         Set<String> productIds = productOrgRepository.findByOrgIds(orgIds).stream()
                 .map(ProductOrg::getProductId).collect(Collectors.toSet());
-        return productMenuRepository.findByProductIds(productIds).stream()
+        Set<String> menuIds = productMenuRepository.findByProductIds(productIds).stream()
                 .map(ProductMenu::getMenuId).collect(Collectors.toCollection(LinkedHashSet::new));
+        menuIds.removeAll(superAdminOnlyMenus.restrictedMenuIds());
+        return menuIds;
     }
 
     /** 用户可见产品：平台超管看全部启用产品，其他用户只看到机构分配的产品。 */

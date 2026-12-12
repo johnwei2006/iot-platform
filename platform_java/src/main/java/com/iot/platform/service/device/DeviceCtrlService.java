@@ -37,6 +37,31 @@ public class DeviceCtrlService {
                 .eq(DeviceCtrl::getIsDeleted, 0).eq(DeviceCtrl::getAreaId, areaId.trim()));
     }
 
+    /**
+     * 按区域 + 机构过滤列表（机构维度数据权限）。
+     *
+     * @param areaId    关联区域过滤，为空时不限区域
+     * @param orgPrefix 机构码前缀；null 表示不限机构（超级管理员），空串表示账号未绑定机构
+     * @return 可见控制设备列表；未绑定机构时返回空列表（fail-closed）
+     */
+    public List<DeviceCtrl> listByAreaAndOrg(String areaId, String orgPrefix) {
+        if (orgPrefix == null) {
+            return listByArea(areaId);
+        }
+        String prefix = orgPrefix.trim();
+        if (prefix.isEmpty()) {
+            return List.of();
+        }
+        boolean hasArea = areaId != null && !areaId.trim().isEmpty();
+        if (!hasArea) {
+            return deviceCtrlRepository.findByOrgCodePrefix(prefix);
+        }
+        return deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
+                .eq(DeviceCtrl::getIsDeleted, 0)
+                .eq(DeviceCtrl::getAreaId, areaId.trim())
+                .likeRight(DeviceCtrl::getOrgCode, prefix));
+    }
+
     public List<DeviceCtrl> listByNodeCode(String nodeCode) {
         return deviceCtrlRepository.findByNodeCode(nodeCode);
     }

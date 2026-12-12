@@ -31,6 +31,16 @@ public class AreaRepositoryImpl implements AreaRepository {
     }
 
     @Override
+    public List<Area> findByOrgCodePrefix(String orgCode) {
+        if (orgCode == null || orgCode.trim().isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Area>lambdaQuery()
+                .likeRight(Area::getOrgCode, orgCode.trim())
+                .eq(Area::getIsDeleted, 0));
+    }
+
+    @Override
     public Optional<Area> findById(String id) {
         return Optional.ofNullable(mapper.selectById(id));
     }

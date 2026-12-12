@@ -1,6 +1,7 @@
 package com.iot.platform.security;
 
 import com.iot.platform.controller.GatewayController;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -23,9 +24,9 @@ public class RoleInterceptorTest {
         interceptor = new RoleInterceptor();
     }
 
-    private HandlerMethod handler(String method) throws Exception {
+    private HandlerMethod handler(String method, Class<?>... paramTypes) throws Exception {
         return new HandlerMethod(new GatewayController(),
-                GatewayController.class.getMethod(method, String.class));
+                GatewayController.class.getMethod(method, paramTypes));
     }
 
     @Test
@@ -34,7 +35,7 @@ public class RoleInterceptorTest {
         request.setAttribute("roles", Arrays.asList("ADMIN"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        boolean pass = interceptor.preHandle(request, response, handler("delete"));
+        boolean pass = interceptor.preHandle(request, response, handler("delete", String.class, HttpServletRequest.class));
 
         assertTrue(pass);
     }
@@ -45,7 +46,7 @@ public class RoleInterceptorTest {
         request.setAttribute("roles", Arrays.asList("TERMINAL"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        boolean pass = interceptor.preHandle(request, response, handler("delete"));
+        boolean pass = interceptor.preHandle(request, response, handler("delete", String.class, HttpServletRequest.class));
 
         assertFalse(pass);
         assertEquals(403, response.getStatus());
@@ -56,7 +57,7 @@ public class RoleInterceptorTest {
         MockHttpServletRequest request = new MockHttpServletRequest("DELETE", "/api/devices/d1");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        boolean pass = interceptor.preHandle(request, response, handler("delete"));
+        boolean pass = interceptor.preHandle(request, response, handler("delete", String.class, HttpServletRequest.class));
 
         assertFalse(pass);
         assertEquals(403, response.getStatus());
@@ -65,7 +66,7 @@ public class RoleInterceptorTest {
     @Test
     public void unannotatedHandlerPasses() throws Exception {
         HandlerMethod listHandler = new HandlerMethod(new GatewayController(),
-                GatewayController.class.getMethod("list", String.class));
+                GatewayController.class.getMethod("list", String.class, HttpServletRequest.class));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/devices");
         request.setAttribute("roles", Collections.emptyList());
 

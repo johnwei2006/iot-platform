@@ -18,7 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -133,5 +136,42 @@ public class GatewayServiceTest {
         deviceService.markOnline("D9");
 
         assertTrue(true);
+    }
+
+    @Test
+    public void listByAreaAndOrgWithNullPrefixKeepsUnfilteredBehavior() {
+        when(deviceRepository.findAll()).thenReturn(java.util.List.of());
+
+        deviceService.listByAreaAndOrg(null, null);
+
+        verify(deviceRepository).findAll();
+        verify(deviceRepository, never()).findByOrgCodePrefix(anyString());
+    }
+
+    @Test
+    public void listByAreaAndOrgWithEmptyPrefixReturnsEmptyWithoutQuery() {
+        assertTrue(deviceService.listByAreaAndOrg(null, "").isEmpty());
+        assertTrue(deviceService.listByAreaAndOrg("area-1", "  ").isEmpty());
+
+        verifyNoInteractions(deviceRepository);
+    }
+
+    @Test
+    public void listByAreaAndOrgQueriesByOrgPrefix() {
+        when(deviceRepository.findByOrgCodePrefix("000002")).thenReturn(java.util.List.of());
+
+        deviceService.listByAreaAndOrg(null, "000002");
+
+        verify(deviceRepository).findByOrgCodePrefix("000002");
+    }
+
+    @Test
+    public void listByAreaAndOrgCombinesAreaAndOrgConditions() {
+        when(deviceRepository.findAll(any())).thenReturn(java.util.List.of());
+
+        deviceService.listByAreaAndOrg("area-1", "000002");
+
+        verify(deviceRepository).findAll(any());
+        verify(deviceRepository, never()).findByOrgCodePrefix(anyString());
     }
 }

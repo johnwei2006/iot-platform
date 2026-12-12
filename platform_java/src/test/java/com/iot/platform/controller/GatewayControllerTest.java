@@ -39,7 +39,8 @@ public class GatewayControllerTest {
 
     @Test
     public void listReturnsOk() throws Exception {
-        when(deviceService.listByArea(null)).thenReturn(Collections.emptyList());
+        // 无机构上下文时前缀为空串（fail-closed），控制器应按机构维度查询
+        when(deviceService.listByAreaAndOrg(null, "")).thenReturn(Collections.emptyList());
         mvc.perform(get("/api/gateway")).andExpect(status().isOk());
     }
 

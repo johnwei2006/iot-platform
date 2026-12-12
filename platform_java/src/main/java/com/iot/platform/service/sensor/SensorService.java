@@ -53,6 +53,31 @@ public class SensorService {
                 .eq(Sensor::getIsDeleted, 0).eq(Sensor::getAreaId, areaId.trim()));
     }
 
+    /**
+     * 按区域 + 机构过滤列表（机构维度数据权限）。
+     *
+     * @param areaId    关联区域过滤，为空时不限区域
+     * @param orgPrefix 机构码前缀；null 表示不限机构（超级管理员），空串表示账号未绑定机构
+     * @return 可见传感器列表；未绑定机构时返回空列表（fail-closed）
+     */
+    public List<Sensor> listByAreaAndOrg(String areaId, String orgPrefix) {
+        if (orgPrefix == null) {
+            return listByArea(areaId);
+        }
+        String prefix = orgPrefix.trim();
+        if (prefix.isEmpty()) {
+            return List.of();
+        }
+        boolean hasArea = areaId != null && !areaId.trim().isEmpty();
+        if (!hasArea) {
+            return sensorRepository.findByOrgCodePrefix(prefix);
+        }
+        return sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
+                .eq(Sensor::getIsDeleted, 0)
+                .eq(Sensor::getAreaId, areaId.trim())
+                .likeRight(Sensor::getOrgCode, prefix));
+    }
+
     public List<Sensor> listByNodeCode(String nodeCode) {
         return sensorRepository.findByNodeCode(nodeCode);
     }

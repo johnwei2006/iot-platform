@@ -43,6 +43,16 @@ public class SensorRepositoryImpl implements SensorRepository {
     }
 
     @Override
+    public List<Sensor> findByOrgCodePrefix(String orgCode) {
+        if (orgCode == null || orgCode.trim().isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectList(Wrappers.<Sensor>lambdaQuery()
+                .likeRight(Sensor::getOrgCode, orgCode.trim())
+                .eq(Sensor::getIsDeleted, 0));
+    }
+
+    @Override
     public boolean existsByCode(String code, String excludeId) {
         boolean excluded = excludeId != null && !excludeId.isBlank();
         return mapper.selectCount(Wrappers.<Sensor>lambdaQuery()

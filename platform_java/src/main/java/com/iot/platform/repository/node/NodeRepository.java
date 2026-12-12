@@ -15,6 +15,13 @@ public interface NodeRepository {
 
     List<Node> findAll(Wrapper<Node> wrapper);
 
+    /**
+     * 按机构编码前缀查询（含下级机构，机构码 6-2-2 层级）。
+     *
+     * @param orgCode 机构码前缀；为空（null/空串）时返回空列表，避免 LIKE ''%' 退化为全量
+     */
+    List<Node> findByOrgCodePrefix(String orgCode);
+
     boolean existsByCode(String code, String excludeId);
 
     String maxCodeByPrefix(String prefix);

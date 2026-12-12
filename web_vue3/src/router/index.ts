@@ -10,6 +10,16 @@ import { reportAccess } from '@/api/system/access';
 
 const t = i18n.global.t;
 
+/**
+ * 机构管理员角色编码为 ORG_ADMIN_<机构编码>（见 RoleService.syncOrgAdminRole），
+ * 前端按前缀识别，与后端 AdminRoleInterceptor 的 ORG_ADMIN 语义保持一致。
+ */
+const ORG_ADMIN_ROLE_PREFIX = 'org_admin';
+
+function isOrgAdminRole(userRoles: string[]): boolean {
+  return userRoles.some((r) => r === ORG_ADMIN_ROLE_PREFIX || r.startsWith(`${ORG_ADMIN_ROLE_PREFIX}_`));
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
@@ -72,11 +82,15 @@ router.beforeEach(async (to) => {
   if (required && required.length > 0) {
     const userStore = useUserStore();
     const userRoles = (userStore.roles || []).map((r) => String(r).toLowerCase());
-    // ORG_ADMIN 为机构管理员，业务页面访问权由服务端菜单/产品上限控制
-    if (!userStore.superAdmin && !userRoles.includes('super_admin') && !userRoles.includes('org_admin')) {
+    // ORG_ADMIN 为机构管理员（角色码 ORG_ADMIN_<机构编码>），业务页面访问权由服务端菜单/产品上限控制
+    if (!userStore.superAdmin && !userRoles.includes('super_admin') && !isOrgAdminRole(userRoles)) {
       const allowed = required.some((r) => userRoles.includes(String(r).toLowerCase()));
       if (!allowed) {
         ElMessage.error(t('common.noAccessPage'));
+        // 回退目标页若也受限会形成重定向死循环（登录后卡在登录页），此时停在当前页
+        if (to.name === 'Home') {
+          return false;
+        }
         return { name: 'Home' };
       }
     }

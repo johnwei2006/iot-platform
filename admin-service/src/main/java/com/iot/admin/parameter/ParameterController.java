@@ -41,7 +41,9 @@ public class ParameterController {
         return (String) http.getAttribute("org");
     }
 
+    /** 参数模板列表：属「参数列表」页面，仅平台超管可用。 */
     @GetMapping
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<ParameterService.PageResult<Parameter>> list(
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String module,

@@ -4,6 +4,8 @@ import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
+import com.iot.admin.org.Org;
+import com.iot.admin.org.OrgRepository;
 import com.iot.admin.security.RequireRoles;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,15 +31,22 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final OrgRepository orgRepository;
 
     @Autowired
-    public ProductController(ProductService productService) {
+    public ProductController(ProductService productService, OrgRepository orgRepository) {
         this.productService = productService;
+        this.orgRepository = orgRepository;
     }
 
+    /** 产品列表：平台超管看全部，机构管理员只看本机构可见（继承）产品。 */
     @GetMapping("/products")
-    public ApiResponse<List<Product>> list() {
-        return ApiResponse.success(productService.listAll());
+    public ApiResponse<List<Product>> list(HttpServletRequest http) {
+        String scope = orgScope(http);
+        if (scope == null) {
+            return ApiResponse.success(productService.listAll());
+        }
+        return ApiResponse.success(productService.visibleProducts(scope, false));
     }
 
     @PostMapping("/products")
@@ -67,7 +76,9 @@ public class ProductController {
         return ApiResponse.success(null);
     }
 
+    /** 产品已绑定菜单：属「产品列表」页面的菜单配置能力，仅平台超管可用。 */
     @GetMapping("/products/{id}/menus")
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<List<Menu>> menusOf(@PathVariable String id) {
         return ApiResponse.success(productService.menusOf(id));
     }
@@ -82,8 +93,17 @@ public class ProductController {
         return ApiResponse.success(menuIds);
     }
 
+    /** 机构产品列表：机构管理员仅可查看本机构范围内的机构，超出范围拒绝。 */
     @GetMapping("/orgs/{orgId}/products")
-    public ApiResponse<List<Product>> productsOfOrg(@PathVariable String orgId) {
+    public ApiResponse<List<Product>> productsOfOrg(@PathVariable String orgId, HttpServletRequest http) {
+        String scope = orgScope(http);
+        if (scope != null) {
+            Org org = orgRepository.findById(orgId)
+                    .orElseThrow(() -> AppException.notFound("org not found: " + orgId));
+            if (org.getCode() == null || !org.getCode().startsWith(scope)) {
+                throw AppException.forbidden("机构超出当前账号管理范围");
+            }
+        }
         return ApiResponse.success(productService.productsOfOrg(orgId));
     }
 
@@ -98,12 +118,17 @@ public class ProductController {
         return ApiResponse.success(productIds);
     }
 
-    /** 平台超管返回 null（全部机构）；机构管理员返回本机构编码。 */
+    /** 平台超管返回 null（全部机构）；机构管理员返回本机构编码，缺失则拒绝。 */
     private String orgScope(HttpServletRequest http) {
         if (Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
             return null;
         }
-        return (String) http.getAttribute("org");
+        Object raw = http.getAttribute("org");
+        String scope = raw == null ? null : raw.toString().trim();
+        if (scope == null || scope.isEmpty()) {
+            throw AppException.forbidden("机构信息缺失");
+        }
+        return scope;
     }
 
     @GetMapping("/org-products")
