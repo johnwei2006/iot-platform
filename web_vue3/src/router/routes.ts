@@ -73,12 +73,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'route.sso', requiresAuth: false },
   },
   {
-    path: '/sso/wechat-callback',
-    name: 'WechatCallback',
-    component: () => import('@/views/sso/wechat-callback.vue'),
-    meta: { title: 'route.sso', requiresAuth: false },
-  },
-  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/error/404.vue'),

@@ -33,6 +33,16 @@ export interface LoginPayload {
   password: string;
 }
 
+/** 网关扫码绑定结果（POST /api/gateway-bind/scan） */
+export interface GatewayScanResult {
+  /** BOUND_SELF=已绑本人机构；BOUND_OTHER=已被他人绑定；BOUND=本次绑定/开通成功 */
+  result: 'BOUND_SELF' | 'BOUND_OTHER' | 'BOUND';
+  gatewayCode: string;
+  orgCode: string | null;
+  /** 本次扫码是否触发了机构/用户开通 */
+  provisioned: boolean;
+}
+
 /** 设备 */
 export interface Device {
   id?: string;

@@ -80,6 +80,31 @@ public class WechatController {
                 request.getDeviceId(), IpUtil.clientIp(httpRequest)));
     }
 
+    /**
+     * web 扫码登录（小程序码方式）：生成一次性登录 ticket 与小程序码 PNG（scene=t=<ticket>）。
+     * web 弹窗展示二维码并轮询 /qr/poll；小程序确认后签发。
+     */
+    @GetMapping("/qr/login-code")
+    public ApiResponse<java.util.Map<String, Object>> qrLoginCode() {
+        return ApiResponse.success(wechatService.createQrLoginCode());
+    }
+
+    /** web 轮询扫码登录状态：WAITING / CONFIRMED(+token) / NO_ORG / EXPIRED。 */
+    @GetMapping("/qr/poll")
+    public ApiResponse<java.util.Map<String, Object>> qrPoll(@RequestParam("ticket") String ticket,
+                                                             HttpServletRequest httpRequest) {
+        return ApiResponse.success(wechatService.pollQrLogin(ticket, IpUtil.clientIp(httpRequest)));
+    }
+
+    /** 小程序确认扫码登录：wx.login code + ticket；仅"已存在且已归属机构"的用户可确认。 */
+    @PostMapping("/qr/confirm")
+    public ApiResponse<java.util.Map<String, String>> qrConfirm(@Valid @RequestBody QrConfirmRequest request) {
+        String result = wechatService.confirmQrLogin(request.getTicket(), request.getCode());
+        java.util.Map<String, String> data = new java.util.LinkedHashMap<>();
+        data.put("result", result);
+        return ApiResponse.success(data);
+    }
+
     public static class WechatLoginRequest {
         @NotBlank private String code;
         private String clientId = "mini";
@@ -108,5 +133,14 @@ public class WechatController {
         public void setClientId(String clientId) { this.clientId = clientId; }
         public String getDeviceId() { return deviceId; }
         public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+    }
+
+    public static class QrConfirmRequest {
+        @NotBlank private String ticket;
+        @NotBlank private String code;
+        public String getTicket() { return ticket; }
+        public void setTicket(String ticket) { this.ticket = ticket; }
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
     }
 }

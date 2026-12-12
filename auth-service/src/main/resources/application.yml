@@ -124,3 +124,7 @@ auth:
     open-app-id: ${WECHAT_OPEN_APP_ID:}
     open-app-secret: ${WECHAT_OPEN_APP_SECRET:}
     open-redirect-uri: ${WECHAT_OPEN_REDIRECT_URI:}
+    # 小程序码扫码登录（web 弹窗轮询）：getwxacodeunlimit 参数与登录 ticket TTL
+    wxa-qr-page: ${WECHAT_WXA_QR_PAGE:pages/login/login}
+    wxa-env-version: ${WECHAT_WXA_ENV_VERSION:release}
+    wxa-qr-ticket-ttl-ms: ${WECHAT_WXA_QR_TICKET_TTL:300000}

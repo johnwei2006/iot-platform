@@ -60,4 +60,48 @@ public class GatewayQrCodeTest {
         assertEquals('N', magic[2]);
         assertEquals('G', magic[3]);
     }
+
+    @Test
+    public void generateQrCodePrefersWxaQrCode() {
+        Gateway gateway = new Gateway();
+        gateway.setId("gw-id-1");
+        gateway.setDeviceId("GW0001");
+        GatewayRepository repository = org.mockito.Mockito.mock(GatewayRepository.class);
+        org.mockito.Mockito.when(repository.findById("gw-id-1")).thenReturn(java.util.Optional.of(gateway));
+        ReflectionTestUtils.setField(service, "deviceRepository", repository);
+        byte[] wxaPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
+        com.iot.platform.security.WxaQrCodeClient wxaClient =
+                org.mockito.Mockito.mock(com.iot.platform.security.WxaQrCodeClient.class);
+        org.mockito.Mockito.when(wxaClient.generateGatewayQrCode("GW0001")).thenReturn(wxaPng);
+        ReflectionTestUtils.setField(service, "wxaQrCodeClient", wxaClient);
+
+        byte[] png = service.generateQrCode("gw-id-1");
+
+        assertEquals(wxaPng, png);
+    }
+
+    @Test
+    public void generateQrCodeFallsBackToH5UrlWhenWxaUnavailable() throws Exception {
+        Gateway gateway = new Gateway();
+        gateway.setId("gw-id-1");
+        gateway.setDeviceId("GW0001");
+        GatewayRepository repository = org.mockito.Mockito.mock(GatewayRepository.class);
+        org.mockito.Mockito.when(repository.findById("gw-id-1")).thenReturn(java.util.Optional.of(gateway));
+        ReflectionTestUtils.setField(service, "deviceRepository", repository);
+        com.iot.platform.security.WxaQrCodeClient wxaClient =
+                org.mockito.Mockito.mock(com.iot.platform.security.WxaQrCodeClient.class);
+        org.mockito.Mockito.when(wxaClient.generateGatewayQrCode("GW0001"))
+                .thenThrow(new RuntimeException("auth service unavailable"));
+        ReflectionTestUtils.setField(service, "wxaQrCodeClient", wxaClient);
+
+        byte[] png = service.generateQrCode("gw-id-1");
+
+        // 回退 H5 URL 二维码：仍为合法 PNG
+        byte[] magic = new byte[8];
+        assertEquals(8, new ByteArrayInputStream(png).read(magic));
+        assertEquals((byte) 0x89, magic[0]);
+        assertEquals('P', magic[1]);
+        assertEquals('N', magic[2]);
+        assertEquals('G', magic[3]);
+    }
 }

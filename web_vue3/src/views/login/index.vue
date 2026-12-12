@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-import { User, Lock, View, Hide, CircleClose } from '@element-plus/icons-vue';
+import { User, Lock, View, Hide, CircleClose, Refresh } from '@element-plus/icons-vue';
 import { useUserStore } from '@/stores/modules/user';
-import { qrConnectUrl } from '@/api/system/auth';
+import { wechatQrCode, wechatQrPoll, type WechatQrLoginCode } from '@/api/system/auth';
 import type { LoginPayload } from '@/types';
 
 const { t } = useI18n();
@@ -64,23 +64,83 @@ const handleSubmit = async () => {
   });
 };
 
-/** 微信扫码登录：取授权页 URL（服务端下发 state），保存 state 与深层链接后整页跳转。 */
+/**
+ * 微信扫码登录（小程序码方式）：弹窗展示后端生成的小程序码并轮询确认状态。
+ * 用户微信扫码 → 小程序内确认 → CONFIRMED 后端签发令牌 → 本端落地会话跳转。
+ */
+const POLL_INTERVAL_MS = 2000;
+const wechatDialogVisible = ref(false);
 const wechatLoading = ref(false);
+const wechatQr = ref<WechatQrLoginCode | null>(null);
+const wechatStatus = ref<'loading' | 'waiting' | 'expired'>('loading');
+let wechatPollTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopWechatPolling(): void {
+  if (wechatPollTimer) {
+    clearInterval(wechatPollTimer);
+    wechatPollTimer = null;
+  }
+}
+
+function finishWechatLogin(): void {
+  stopWechatPolling();
+  const redirect = (route.query.redirect as string) || '/home';
+  wechatDialogVisible.value = false;
+  router.push(redirect);
+}
+
+async function pollWechatStatus(): Promise<void> {
+  if (!wechatQr.value) return;
+  try {
+    const result = await wechatQrPoll(wechatQr.value.ticket);
+    if (result.status === 'CONFIRMED' && result.token) {
+      userStore.applyTokens(result.token);
+      ElMessage.success(t('login.loginSuccess'));
+      finishWechatLogin();
+    } else if (result.status === 'NO_ORG') {
+      stopWechatPolling();
+      wechatDialogVisible.value = false;
+      ElMessage.warning(t('login.wechatNoOrg'));
+    } else if (result.status === 'EXPIRED') {
+      stopWechatPolling();
+      wechatStatus.value = 'expired';
+    }
+  } catch (error) {
+    // 轮询瞬时失败静默重试，避免网络抖动打断流程
+    console.warn('wechat qr poll failed:', error);
+  }
+}
+
+async function loadWechatQrCode(): Promise<void> {
+  stopWechatPolling();
+  wechatStatus.value = 'loading';
+  wechatQr.value = null;
+  try {
+    wechatQr.value = await wechatQrCode();
+    wechatStatus.value = 'waiting';
+    wechatPollTimer = setInterval(pollWechatStatus, POLL_INTERVAL_MS);
+  } catch (error) {
+    wechatStatus.value = 'expired';
+    ElMessage.error((error as Error).message || t('login.wechatQrFailed'));
+  }
+}
+
 const handleWechatLogin = async () => {
   errorMessage.value = '';
   wechatLoading.value = true;
+  wechatDialogVisible.value = true;
   try {
-    const cfg = await qrConnectUrl();
-    sessionStorage.setItem('wechat_qr_state', cfg.state);
-    const redirect = (route.query.redirect as string) || '/home';
-    sessionStorage.setItem('wechat_qr_redirect', redirect);
-    window.location.href = cfg.url;
-  } catch (error) {
-    ElMessage.error((error as Error).message || t('login.loginFailed'));
+    await loadWechatQrCode();
   } finally {
     wechatLoading.value = false;
   }
 };
+
+const handleWechatDialogClose = (): void => {
+  stopWechatPolling();
+};
+
+onUnmounted(stopWechatPolling);
 </script>
 
 <template>
@@ -158,6 +218,35 @@ const handleWechatLogin = async () => {
         </el-form-item>
       </el-form>
     </el-card>
+
+    <!-- 微信扫码登录弹窗：展示小程序码，扫码确认后自动登录 -->
+    <el-dialog
+      v-model="wechatDialogVisible"
+      :title="$t('login.wechat')"
+      width="360px"
+      align-center
+      @close="handleWechatDialogClose"
+    >
+      <div class="wechat-qr">
+        <template v-if="wechatQr && wechatStatus !== 'loading'">
+          <img
+            class="wechat-qr-img"
+            :src="`data:image/png;base64,${wechatQr.imageBase64}`"
+            :alt="$t('login.wechat')"
+          />
+        </template>
+        <div v-else class="wechat-qr-placeholder">
+          <el-icon class="is-loading" :size="32"><Refresh /></el-icon>
+        </div>
+        <p class="wechat-qr-tip">{{ $t('login.wechatQrTip') }}</p>
+        <template v-if="wechatStatus === 'expired'">
+          <p class="wechat-qr-expired">{{ $t('login.wechatQrExpired') }}</p>
+          <el-button type="primary" plain size="small" @click="loadWechatQrCode">
+            {{ $t('login.wechatQrRefresh') }}
+          </el-button>
+        </template>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -201,6 +290,34 @@ const handleWechatLogin = async () => {
 .sso-btn {
   width: 100%;
   border-radius: 8px;
+}
+.wechat-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.wechat-qr-img {
+  width: 240px;
+  height: 240px;
+}
+.wechat-qr-placeholder {
+  width: 240px;
+  height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #909399;
+}
+.wechat-qr-tip {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+}
+.wechat-qr-expired {
+  margin: 0;
+  color: #e6a23c;
+  font-size: 13px;
 }
 :deep(.el-input__wrapper:has(.el-input__inner:placeholder-shown)) .input-action {
   visibility: hidden;

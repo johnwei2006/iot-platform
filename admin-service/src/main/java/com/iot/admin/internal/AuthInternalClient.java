@@ -93,6 +93,13 @@ public class AuthInternalClient {
         return unwrap(feignClient.resolveWechatOpenid(body), "resolve wechat openid");
     }
 
+    /** 小程序 wx.login code 换 openid/unionid（网关扫码绑定编排，AppSecret 在 auth-service）。 */
+    public com.iot.api.auth.WechatOpenIdentity resolveMiniOpenid(String code) {
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("code", code);
+        return unwrap(feignClient.resolveMiniOpenid(body), "resolve mini openid");
+    }
+
     public UserSummary updateUser(String id, String username, List<String> roles, String status) {
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("username", username);

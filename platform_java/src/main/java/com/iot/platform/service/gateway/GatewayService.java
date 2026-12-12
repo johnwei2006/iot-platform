@@ -8,6 +8,8 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.iot.platform.model.Gateway;
 import com.iot.platform.repository.gateway.GatewayRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,8 @@ import java.util.Optional;
 @Service
 public class GatewayService {
 
+    private static final Logger log = LoggerFactory.getLogger(GatewayService.class);
+
     /** 预共享密钥占位掩码，更新接口收到该值视为"未修改" */
     public static final String SECRET_MASK = "******";
     private static final int SECRET_MIN_LENGTH = 8;
@@ -31,6 +35,10 @@ public class GatewayService {
 
     @Autowired
     private GatewayRepository deviceRepository;
+
+    /** auth-service 小程序码客户端（网关绑定码优先走小程序码，回退 H5 URL 二维码）。 */
+    @Autowired(required = false)
+    private com.iot.platform.security.WxaQrCodeClient wxaQrCodeClient;
 
     /** H5 绑定页基地址（二维码内容 {h5-base-url}/m/gw.html?g={gateway_code}）；部署时注入 IOT_H5_BASE_URL */
     @Value("${app.h5.base-url:}")
@@ -161,7 +169,7 @@ public class GatewayService {
         deviceRepository.deleteById(id);
     }
 
-    /** 绑定页二维码内容（{h5-base-url}/m/gw.html?g={gateway_code}），供前端展示用。 */
+    /** 绑定页二维码内容（{h5-base-url}/m/gw.html?g={gateway_code}），H5 回退路径使用。 */
     public String qrContent(Gateway gateway) {
         if (h5BaseUrl == null || h5BaseUrl.trim().isEmpty()) {
             throw new RuntimeException("h5 base url not configured (app.h5.base-url / IOT_H5_BASE_URL)");
@@ -171,10 +179,21 @@ public class GatewayService {
                 + URLEncoder.encode(gateway.getDeviceId(), StandardCharsets.UTF_8);
     }
 
-    /** 生成网关绑定二维码 PNG 字节（320x320，白边 2）。 */
+    /**
+     * 生成网关绑定二维码 PNG：优先小程序码（scene=g={gateway_code}，微信扫码直达小程序完成绑定），
+     * auth-service 不可用/未配置微信时回退 H5 URL 二维码（320x320，白边 2）。
+     */
     public byte[] generateQrCode(String id) {
         Gateway gateway = deviceRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("device not found: " + id));
+        if (wxaQrCodeClient != null) {
+            try {
+                return wxaQrCodeClient.generateGatewayQrCode(gateway.getDeviceId());
+            } catch (RuntimeException e) {
+                log.warn("wxa qrcode unavailable, fallback to H5 url qrcode: gateway={} reason={}",
+                        gateway.getDeviceId(), e.getMessage());
+            }
+        }
         String content = qrContent(gateway);
         try {
             BitMatrix matrix = new MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, 320, 320,

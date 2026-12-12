@@ -1,12 +1,72 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
+import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '@/store/modules/user';
+import { scanGatewayBind } from '@/api/user';
 import type { LoginPayload } from '@/types';
 
 const userStore = useUserStore();
 const loading = ref(false);
 const wechatLoading = ref(false);
 const form = reactive<LoginPayload>({ username: '', password: '' });
+
+/** 扫码进入时携带的网关编码（小程序码 scene=g=<gatewayCode>） */
+const gatewayCode = ref('');
+const scanProcessing = ref(false);
+
+onLoad((options) => {
+  const scene = options && options.scene ? decodeURIComponent(options.scene) : '';
+  for (const pair of scene.split('&')) {
+    const idx = pair.indexOf('=');
+    if (idx > 0 && pair.slice(0, idx) === 'g') {
+      gatewayCode.value = pair.slice(idx + 1);
+    }
+  }
+  if (gatewayCode.value) {
+    void handleGatewayScan();
+  }
+});
+
+/** uni.login Promise 化（code 微信一次性，每次调用需重新获取）。 */
+const getLoginCode = () =>
+  new Promise<string>((resolve, reject) => {
+    uni.login({
+      provider: 'weixin',
+      success: (res) => resolve(res.code),
+      fail: (err) => reject(err),
+    });
+  });
+
+/**
+ * 网关二维码扫码进入：先调绑定编排（已绑定校验/绑定/自动开通），随后微信登录进入首页。
+ * BOUND_OTHER（已被他人绑定）仅提示，不自动进入。
+ */
+const handleGatewayScan = async () => {
+  scanProcessing.value = true;
+  try {
+    const code = await getLoginCode();
+    const res = await scanGatewayBind(code, gatewayCode.value);
+    const result = res.data && res.data.result;
+    if (result === 'BOUND_OTHER') {
+      uni.showModal({ title: '提示', content: '此网关已经被其他人绑定', showCancel: false });
+      return;
+    }
+    if (result === 'BOUND_SELF') {
+      uni.showToast({ title: '网关已绑定', icon: 'none' });
+    } else {
+      uni.showToast({
+        title: res.data && res.data.provisioned ? '开通并绑定成功' : '绑定成功',
+        icon: 'success',
+      });
+    }
+    await userStore.wechatLogin();
+    uni.switchTab({ url: '/pages/index/index' });
+  } catch {
+    // uni.login 失败或后端校验失败均由拦截统一提示
+  } finally {
+    scanProcessing.value = false;
+  }
+};
 
 /** 账号密码登录（备用入口）。 */
 const handleLogin = async () => {
@@ -43,6 +103,7 @@ const handleWechatLogin = async () => {
 
 <template>
   <view class="login">
+    <view v-if="scanProcessing" class="scan-tip">正在处理网关绑定，请稍候...</view>
     <view class="btn btn-primary" hover-class="btn-hover" @tap="handleWechatLogin">
       {{ wechatLoading ? '微信登录中...' : '微信一键登录' }}
     </view>
@@ -104,6 +165,11 @@ const handleWechatLogin = async () => {
 }
 .btn-hover {
   opacity: 0.8;
+}
+.scan-tip {
+  font-size: 28rpx;
+  color: #07c160;
+  text-align: center;
 }
 .divider {
   display: flex;

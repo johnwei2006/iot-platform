@@ -39,7 +39,8 @@ public class WechatServiceOpenLoginTest {
         wechat.setOpenRedirectUri("https://iot.example.com/sso/wechat-callback");
         properties.setWechat(wechat);
         restTemplate = mock(RestTemplate.class);
-        service = new WechatService(properties, mock(com.iot.auth.api.AuthService.class), restTemplate);
+        service = new WechatService(properties, mock(com.iot.auth.api.AuthService.class), restTemplate,
+                mock(org.springframework.data.redis.core.StringRedisTemplate.class));
     }
 
     @Test
@@ -95,7 +96,8 @@ public class WechatServiceOpenLoginTest {
         when(restTemplate.getForEntity(contains("/sns/oauth2/access_token"), eq(String.class)))
                 .thenReturn(ResponseEntity.ok("{\"openid\":\"openid-1\"}"));
         com.iot.auth.api.AuthService authService = mock(com.iot.auth.api.AuthService.class);
-        service = new WechatService(properties, authService, restTemplate);
+        service = new WechatService(properties, authService, restTemplate,
+                mock(org.springframework.data.redis.core.StringRedisTemplate.class));
 
         User existing = new User();
         existing.setOpenid("openid-1");

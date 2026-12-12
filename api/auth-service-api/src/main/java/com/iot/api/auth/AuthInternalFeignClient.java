@@ -53,4 +53,12 @@ public interface AuthInternalFeignClient {
     /** 开放平台网站应用授权 code 换 openid/unionid（AppSecret 只在 auth-service 持有）。 */
     @PostMapping("/internal/wechat/openid-resolve")
     ApiResponse<WechatOpenIdentity> resolveWechatOpenid(@RequestBody Map<String, Object> body);
+
+    /** 小程序 wx.login code 换 openid/unionid（jscode2session，网关扫码绑定编排用）。 */
+    @PostMapping("/internal/wechat/mini-openid-resolve")
+    ApiResponse<WechatOpenIdentity> resolveMiniOpenid(@RequestBody Map<String, Object> body);
+
+    /** getwxacodeunlimit 生成自定义 scene 的小程序码（如 g=网关编码）；返回 {imageBase64}。 */
+    @PostMapping("/internal/wechat/wxa-qrcode")
+    ApiResponse<Map<String, Object>> generateWxaQrCode(@RequestBody Map<String, Object> body);
 }

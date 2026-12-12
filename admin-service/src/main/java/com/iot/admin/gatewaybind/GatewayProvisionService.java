@@ -2,6 +2,7 @@ package com.iot.admin.gatewaybind;
 
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
+import com.iot.admin.internal.AuthInternalClient.UserSummary;
 import com.iot.admin.internal.PlatformInternalClient;
 import com.iot.admin.internal.PlatformInternalClient.GatewaySummary;
 import com.iot.admin.org.Org;
@@ -23,10 +24,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 微信扫码开通编排（H5 网关绑定确认）：
+ * 微信扫码开通编排（H5 网关绑定确认 + 小程序扫码绑定）：
  * 1. auth 内部端点换 openid（code 微信一次性）；
- * 2. platform_java 查网关：不存在/已绑定直接失败；
- * 3. openid 用户已有机构 → 仅绑网关；新 openid → 自动开通
+ * 2. platform_java 查网关：不存在直接失败；已绑定时按扫码人机构比对返回（小程序路径）；
+ * 3. openid 用户已有机构 → 仅绑网关；无机构用户 → 并入开通；新 openid → 自动开通
  *    （机构编码自动分配 + 建机构 + SYS/IOT 产品 + ORG_ADMIN 角色 + 建微信用户）；
  * 4. platform_java 绑定网关（记录绑定事件）。
  * 跨服务无分布式事务，失败可直接重试（角色 upsert 幂等、机构编码唯一、绑定条件更新幂等语义）。
@@ -98,6 +99,94 @@ public class GatewayProvisionService {
         result.put("orgCode", orgCode);
         result.put("provisioned", provisioned);
         return result;
+    }
+
+    /**
+     * 小程序扫码绑定统一入口（mini wx.login code，扫码直达小程序）：
+     * 1. 网关已绑定 → 扫码人归属机构与网关一致返回 BOUND_SELF，否则 BOUND_OTHER（含未注册/无机构人）；
+     * 2. 网关未绑定 + 已注册用户有机构 → 直接绑定到该机构（BOUND）；
+     * 3. 网关未绑定 + 已注册用户无机构（一键登录的 TERMINAL 用户）→ 并入开通：建机构/产品/角色挂到既有账号；
+     * 4. 网关未绑定 + 未注册 → 自动开通（{@link #provision}）。
+     * 绑定为条件更新，并发被抢先时回读归属后按已绑定语义返回；跨服务失败可直接重试。
+     */
+    public Map<String, Object> scanBind(String wechatCode, String gatewayCode) {
+        if (wechatCode == null || wechatCode.trim().isEmpty()
+                || gatewayCode == null || gatewayCode.trim().isEmpty()) {
+            throw AppException.badRequest("code and gatewayCode are required");
+        }
+        com.iot.api.auth.WechatOpenIdentity identity = authClient.resolveMiniOpenid(wechatCode.trim());
+        String openid = identity.getOpenid();
+        String code = gatewayCode.trim();
+        GatewaySummary gateway = platformClient.getGateway(code);
+        if (gateway.getOrgCode() != null && !gateway.getOrgCode().isEmpty()) {
+            return boundResult(code, gateway.getOrgCode(), false, authClient.findUserByOpenid(openid));
+        }
+        UserSummary user = authClient.findUserByOpenid(openid);
+        String orgCode;
+        boolean provisioned;
+        if (user != null && user.getOrgCode() != null && !user.getOrgCode().isEmpty()) {
+            orgCode = user.getOrgCode();
+            provisioned = false;
+        } else if (user == null) {
+            orgCode = provision(identity);
+            provisioned = true;
+        } else {
+            orgCode = attachExistingUser(user);
+            provisioned = true;
+        }
+        try {
+            platformClient.bindGateway(code, orgCode, "WECHAT", openid);
+        } catch (AppException e) {
+            // 并发兜底：绑定期间被他人抢先 → 回读归属后按已绑定语义返回；非冲突原样抛出
+            GatewaySummary latest = platformClient.getGateway(code);
+            if (latest.getOrgCode() == null || latest.getOrgCode().isEmpty()) {
+                throw e;
+            }
+            return boundResult(code, latest.getOrgCode(), provisioned, authClient.findUserByOpenid(openid));
+        }
+        log.info("gateway scan bind confirmed: gateway={} orgCode={} provisioned={} openid={}",
+                code, orgCode, provisioned, maskOpenid(openid));
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("result", "BOUND");
+        result.put("gatewayCode", code);
+        result.put("orgCode", orgCode);
+        result.put("provisioned", provisioned);
+        return result;
+    }
+
+    /** 已绑定网关的扫码结果：扫码人归属机构与网关一致 → BOUND_SELF，否则 BOUND_OTHER。 */
+    private Map<String, Object> boundResult(String gatewayCode, String gatewayOrgCode,
+                                            boolean provisioned, UserSummary user) {
+        boolean sameOrg = user != null && user.getOrgCode() != null
+                && user.getOrgCode().equals(gatewayOrgCode);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("result", sameOrg ? "BOUND_SELF" : "BOUND_OTHER");
+        result.put("gatewayCode", gatewayCode);
+        result.put("orgCode", sameOrg ? gatewayOrgCode : null);
+        result.put("provisioned", provisioned);
+        return result;
+    }
+
+    /**
+     * 无机构已注册用户并入开通：建机构（编码自动分配）+ SYS/IOT 产品 + 机构管理员角色，
+     * 保留原角色追加 ORG_ADMIN，同步机构归属。
+     */
+    private String attachExistingUser(UserSummary user) {
+        String orgCode = orgCodeAllocator.allocate();
+        Org org = orgService.create(orgCode, "微信机构-" + tail(user.getId(), 4), null, null, null);
+        List<String> productIds = List.of(requireProductId(PRODUCT_SYS), requireProductId(PRODUCT_IOT));
+        productService.assignOrgProducts(org.getId(), productIds);
+        Role role = roleService.syncOrgAdminRole(org.getCode(), org.getName(),
+                productService.allowedMenuIdsForOrg(org.getCode()));
+        List<String> roles = new java.util.ArrayList<String>(
+                user.getRoles() == null ? List.<String>of() : user.getRoles());
+        if (!roles.contains(role.getCode())) {
+            roles.add(role.getCode());
+        }
+        authClient.updateUser(user.getId(), user.getUsername(), roles, user.getStatus());
+        authClient.syncIdentity(user.getId(), org.getId(), org.getCode());
+        log.info("wechat org attached to existing user: orgCode={} userId={}", orgCode, user.getId());
+        return orgCode;
     }
 
     /**

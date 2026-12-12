@@ -176,6 +176,10 @@ realtime:
 auth:
   service:
     base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:9000}
+    # HMAC 内部调用身份（/internal/**，对应 auth-service service-keys 中的 platform_java）
+    internal:
+      service-id: platform_java
+      service-secret: ${AUTH_SERVICE_PLATFORM_SECRET:platform-service-secret-change-me}
 
 logging:
   level:

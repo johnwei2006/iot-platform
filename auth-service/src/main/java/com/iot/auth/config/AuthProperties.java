@@ -354,6 +354,12 @@ public class AuthProperties {
         private String openAppSecret;
         /** 开放平台授权回调地址（域名须与网站应用"授权回调域"一致） */
         private String openRedirectUri;
+        /** 小程序码扫码登录：getwxacodeunlimit 落地页（须与小程序实际发布页面一致） */
+        private String wxaQrPage = "pages/login/login";
+        /** 小程序码扫码登录：小程序版本 release/trial/develop */
+        private String wxaEnvVersion = "release";
+        /** 小程序码扫码登录：登录 ticket 有效期（毫秒），默认 5 分钟 */
+        private long wxaQrTicketTtlMs = 5L * 60 * 1000;
 
         public String getAppId() { return appId; }
         public void setAppId(String appId) { this.appId = appId; }
@@ -365,5 +371,11 @@ public class AuthProperties {
         public void setOpenAppSecret(String openAppSecret) { this.openAppSecret = openAppSecret; }
         public String getOpenRedirectUri() { return openRedirectUri; }
         public void setOpenRedirectUri(String openRedirectUri) { this.openRedirectUri = openRedirectUri; }
+        public String getWxaQrPage() { return wxaQrPage; }
+        public void setWxaQrPage(String wxaQrPage) { this.wxaQrPage = wxaQrPage; }
+        public String getWxaEnvVersion() { return wxaEnvVersion; }
+        public void setWxaEnvVersion(String wxaEnvVersion) { this.wxaEnvVersion = wxaEnvVersion; }
+        public long getWxaQrTicketTtlMs() { return wxaQrTicketTtlMs; }
+        public void setWxaQrTicketTtlMs(long wxaQrTicketTtlMs) { this.wxaQrTicketTtlMs = wxaQrTicketTtlMs; }
     }
 }

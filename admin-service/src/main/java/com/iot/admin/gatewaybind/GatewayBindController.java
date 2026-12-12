@@ -29,6 +29,17 @@ public class GatewayBindController {
                 request.getCode(), request.getGatewayCode(), request.getState()));
     }
 
+    /**
+     * 小程序扫码绑定（扫码直达小程序）：{code: wx.login 一次性码, gatewayCode}。
+     * 返回 result=BOUND_SELF（网关已绑本人机构）/BOUND_OTHER（已被他人绑定，前端提示）/
+     * BOUND（本次绑定成功）/PROVISIONED 语义并入 BOUND（provisioned=true）。
+     */
+    @PostMapping("/scan")
+    public ApiResponse<Map<String, Object>> scan(@RequestBody ScanRequest request) {
+        return ApiResponse.success(provisionService.scanBind(
+                request.getCode(), request.getGatewayCode()));
+    }
+
     public static class ConfirmRequest {
         private String code;
         private String gatewayCode;
@@ -39,5 +50,14 @@ public class GatewayBindController {
         public void setGatewayCode(String gatewayCode) { this.gatewayCode = gatewayCode; }
         public String getState() { return state; }
         public void setState(String state) { this.state = state; }
+    }
+
+    public static class ScanRequest {
+        private String code;
+        private String gatewayCode;
+        public String getCode() { return code; }
+        public void setCode(String code) { this.code = code; }
+        public String getGatewayCode() { return gatewayCode; }
+        public void setGatewayCode(String gatewayCode) { this.gatewayCode = gatewayCode; }
     }
 }

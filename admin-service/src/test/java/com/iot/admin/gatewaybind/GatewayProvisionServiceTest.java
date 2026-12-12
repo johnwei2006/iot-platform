@@ -180,4 +180,126 @@ public class GatewayProvisionServiceTest {
         assertThrows(AppException.class, () -> service.confirmBind("code-1", "", "state-1"));
         assertThrows(AppException.class, () -> service.confirmBind("code-1", "GW0001", ""));
     }
+
+    // ===== scanBind（小程序扫码绑定统一入口） =====
+
+    @Test
+    public void scanBindMissingParamsRejected() {
+        assertThrows(AppException.class, () -> service.scanBind("", "GW0001"));
+        assertThrows(AppException.class, () -> service.scanBind("code-1", ""));
+    }
+
+    @Test
+    public void scanBindBoundSameOrgReturnsBoundSelf() {
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway("000002"));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(user("user-1", "000002"));
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND_SELF", result.get("result"));
+        assertEquals("000002", result.get("orgCode"));
+        verify(platformClient, never()).bindGateway(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void scanBindBoundOtherOrgReturnsBoundOther() {
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway("000002"));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(user("user-1", "000003"));
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND_OTHER", result.get("result"));
+        assertEquals(null, result.get("orgCode"));
+        verify(platformClient, never()).bindGateway(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void scanBindBoundUnknownUserReturnsBoundOther() {
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway("000002"));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(null);
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND_OTHER", result.get("result"));
+        verify(platformClient, never()).bindGateway(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void scanBindUnboundUserWithOrgBindsDirectly() {
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway(null));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(user("user-1", "000002"));
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND", result.get("result"));
+        assertEquals("000002", result.get("orgCode"));
+        assertEquals(false, result.get("provisioned"));
+        verify(platformClient).bindGateway("GW0001", "000002", "WECHAT", "openid-1");
+        verify(orgCodeAllocator, never()).allocate();
+    }
+
+    @Test
+    public void scanBindUnboundUserWithoutOrgAttachesToNewOrg() {
+        stubProducts();
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway(null));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(user("user-1", null));
+        when(orgCodeAllocator.allocate()).thenReturn("000006");
+        when(orgService.create(eq("000006"), anyString(), isNull(), isNull(), isNull())).thenReturn(org());
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND", result.get("result"));
+        assertEquals("000006", result.get("orgCode"));
+        assertEquals(true, result.get("provisioned"));
+        InOrder inOrder = Mockito.inOrder(orgCodeAllocator, orgService, productService, roleService,
+                authClient, platformClient);
+        inOrder.verify(orgCodeAllocator).allocate();
+        inOrder.verify(orgService).create(eq("000006"), anyString(), isNull(), isNull(), isNull());
+        inOrder.verify(roleService).syncOrgAdminRole(eq("000006"), anyString(), any());
+        inOrder.verify(authClient).updateUser(eq("user-1"), eq("wx_user"),
+                eq(List.of("ORG_ADMIN_000006")), isNull());
+        inOrder.verify(authClient).syncIdentity(eq("user-1"), eq("org-1"), eq("000006"));
+        inOrder.verify(platformClient).bindGateway("GW0001", "000006", "WECHAT", "openid-1");
+        // 无机构并入开通不建新用户
+        verify(authClient, never()).createUser(anyString(), anyString(), anyList(), anyString(), anyString());
+    }
+
+    @Test
+    public void scanBindUnboundNewUserProvisionsOrgAndBinds() {
+        stubProducts();
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid12345678abcd"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway(null));
+        when(authClient.findUserByOpenid("openid12345678abcd")).thenReturn(null);
+        when(orgCodeAllocator.allocate()).thenReturn("000006");
+        when(orgService.create(eq("000006"), anyString(), isNull(), isNull(), isNull())).thenReturn(org());
+        when(authClient.createUser(anyString(), anyString(), anyList(), anyString(), anyString()))
+                .thenReturn(user("user-1", "000006"));
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        assertEquals("BOUND", result.get("result"));
+        assertEquals("000006", result.get("orgCode"));
+        assertEquals(true, result.get("provisioned"));
+        verify(platformClient).bindGateway("GW0001", "000006", "WECHAT", "openid12345678abcd");
+    }
+
+    @Test
+    public void scanBindConflictFallsBackToBoundSemantics() {
+        when(authClient.resolveMiniOpenid("code-1")).thenReturn(identity("openid-1"));
+        when(platformClient.getGateway("GW0001")).thenReturn(gateway(null)).thenReturn(gateway("000002"));
+        when(authClient.findUserByOpenid("openid-1")).thenReturn(user("user-1", "000002"));
+        when(platformClient.bindGateway(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(AppException.conflict("gateway already bound"));
+
+        Map<String, Object> result = service.scanBind("code-1", "GW0001");
+
+        // 绑定期间被他人抢先 → 回读归属后按已绑定语义返回
+        assertEquals("BOUND_SELF", result.get("result"));
+        assertEquals("000002", result.get("orgCode"));
+    }
 }

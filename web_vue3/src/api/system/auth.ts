@@ -77,17 +77,33 @@ export function exchangeSsoTicket(ticket: string, redirectUri: string): Promise<
     .then((r) => r.data.data);
 }
 
-/** 微信扫码登录：获取开放平台 connect/qrconnect 授权页 URL 与一次性 state。 */
-export function qrConnectUrl(): Promise<{ url: string; state: string }> {
+/** 扫码登录二维码（小程序码）与轮询结果类型。 */
+export interface WechatQrLoginCode {
+  ticket: string;
+  imageBase64: string;
+  expiresInSeconds: number;
+}
+
+export interface WechatQrPollResult {
+  status: 'WAITING' | 'CONFIRMED' | 'NO_ORG' | 'EXPIRED';
+  /** CONFIRMED 时返回令牌 */
+  token?: TokenResponse;
+}
+
+/**
+ * 微信扫码登录（小程序码方式）：生成一次性登录 ticket 与小程序码 PNG。
+ * 用户微信扫码进入小程序确认后，本端轮询获取令牌。
+ */
+export function wechatQrCode(): Promise<WechatQrLoginCode> {
   return authHttp
-    .get<ApiResponse<{ url: string; state: string }>>('/api/auth/wechat/qrconnect-url')
+    .get<ApiResponse<WechatQrLoginCode>>('/api/auth/wechat/qr/login-code')
     .then((r) => r.data.data);
 }
 
-/** 微信扫码登录：开放平台授权 code 换令牌（仅已归属机构的既有微信用户）。 */
-export function wechatQrLogin(code: string): Promise<TokenResponse> {
+/** 轮询扫码登录状态：WAITING / CONFIRMED(+token) / NO_ORG / EXPIRED。 */
+export function wechatQrPoll(ticket: string): Promise<WechatQrPollResult> {
   return authHttp
-    .post<ApiResponse<TokenResponse>>('/api/auth/wechat/qrlogin', { code, clientId: CLIENT_ID })
+    .get<ApiResponse<WechatQrPollResult>>('/api/auth/wechat/qr/poll', { params: { ticket } })
     .then((r) => r.data.data);
 }
 

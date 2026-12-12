@@ -33,4 +33,27 @@ public class InternalWechatController {
         }
         return ApiResponse.success(wechatService.exchangeOpenCode(code.trim()));
     }
+
+    /** 小程序 wx.login code 换 openid/unionid（网关扫码绑定编排用；code 微信一次性）。 */
+    @PostMapping("/mini-openid-resolve")
+    public ApiResponse<WechatOpenIdentity> miniOpenidResolve(@RequestBody Map<String, String> body) {
+        String code = body == null ? null : body.get("code");
+        if (code == null || code.trim().isEmpty()) {
+            return ApiResponse.fail(400, "code is required");
+        }
+        return ApiResponse.success(wechatService.resolveMiniCode(code.trim()));
+    }
+
+    /** getwxacodeunlimit 生成自定义 scene 的小程序码；返回 {imageBase64}。 */
+    @PostMapping("/wxa-qrcode")
+    public ApiResponse<Map<String, Object>> wxaQrCode(@RequestBody Map<String, String> body) {
+        String scene = body == null ? null : body.get("scene");
+        if (scene == null || scene.trim().isEmpty()) {
+            return ApiResponse.fail(400, "scene is required");
+        }
+        byte[] png = wechatService.generateWxaQrCodeBytes(scene.trim());
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("imageBase64", java.util.Base64.getEncoder().encodeToString(png));
+        return ApiResponse.success(data);
+    }
 }
