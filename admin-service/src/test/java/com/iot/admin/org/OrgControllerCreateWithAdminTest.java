@@ -42,7 +42,8 @@ class OrgControllerCreateWithAdminTest {
 
     @BeforeEach
     void setUp() {
-        controller = new OrgController(orgService, orgRepository, authClient, productService, roleService);
+        controller = new OrgController(orgService, orgRepository, authClient, productService, roleService,
+                mock(OrgCodeAllocator.class));
     }
 
     private HttpServletRequest superAdmin() {

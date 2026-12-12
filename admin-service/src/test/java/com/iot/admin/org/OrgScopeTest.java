@@ -30,6 +30,7 @@ class OrgScopeTest {
     @Mock private AuthInternalClient authClient;
     @Mock private ProductService productService;
     @Mock private RoleService roleService;
+    @Mock private OrgCodeAllocator allocator;
 
     private OrgController controller;
 
@@ -42,7 +43,7 @@ class OrgScopeTest {
 
     @BeforeEach
     void setUp() {
-        controller = new OrgController(orgService, orgRepository, authClient, productService, roleService);
+        controller = new OrgController(orgService, orgRepository, authClient, productService, roleService, allocator);
     }
 
     private HttpServletRequest orgAdmin() {
@@ -118,5 +119,16 @@ class OrgScopeTest {
         assertThrows(AppException.class,
                 () -> controller.create(createBody("00000201", "二级机构"), request));
         verify(orgService, never()).create("00000201", "二级机构", null, null, null);
+    }
+
+    @Test
+    void nextCodeScopesOrgAdminToOwnChildren() {
+        HttpServletRequest admin = orgAdmin();
+        assertThrows(AppException.class, () -> controller.nextCode(null, admin));
+        assertThrows(AppException.class, () -> controller.nextCode("000001", admin));
+
+        when(allocator.allocateChild("000002")).thenReturn("00000205");
+        String code = controller.nextCode("000002", admin).getData().get("code");
+        assertEquals("00000205", code);
     }
 }

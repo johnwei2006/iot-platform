@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus } from '@element-plus/icons-vue';
-import { createOrg, createOrgWithAdmin, deleteOrg, fetchOrgList, fetchOrgTree, updateOrg } from '@/api/system/org';
+import { createOrg, createOrgWithAdmin, deleteOrg, fetchNextOrgCode, fetchOrgList, fetchOrgTree, updateOrg } from '@/api/system/org';
 import { fetchProducts } from '@/api/system/product';
 import type { OrgNode, OrgRecord, ProductRecord } from '@/types';
 import { isTopLevelOrg, isValidOrgCode } from '@/utils/org';
@@ -51,8 +51,8 @@ async function refresh() {
   }
 }
 
-/** 新增：传父机构编码用于提示编码前缀；编码由用户按层级规则填写（6/8/10 位）。顶级机构走三步向导 */
-function openCreate(parent?: OrgRecord) {
+/** 新增：服务端预填推荐编码（子机构强制父前缀）；一级机构走三步向导 */
+async function openCreate(parent?: OrgRecord) {
   dialog.mode = 'create';
   dialog.id = '';
   form.code = '';
@@ -67,8 +67,22 @@ function openCreate(parent?: OrgRecord) {
   wizard.step = 1;
   selectedProducts.value = [];
   dialog.visible = true;
+  try {
+    form.code = await fetchNextOrgCode(dialog.parentCode || undefined);
+  } catch (error) {
+    ElMessage.warning((error as Error).message || t('org.codeInvalid'));
+  }
   if (isWizard.value) {
     void loadWizardProducts();
+  }
+}
+
+/** 子机构编码由服务端推荐且锁定，可重新取号 */
+async function refreshNextCode() {
+  try {
+    form.code = await fetchNextOrgCode(dialog.parentCode);
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('org.codeInvalid'));
   }
 }
 
@@ -128,6 +142,11 @@ async function submit() {
     if (dialog.mode === 'create') {
       const code = form.code.trim();
       if (!isValidOrgCode(code)) {
+        ElMessage.warning(t('org.codeInvalid'));
+        return;
+      }
+      if (dialog.parentCode && (!code.startsWith(dialog.parentCode)
+          || code.length !== dialog.parentCode.length + 2)) {
         ElMessage.warning(t('org.codeInvalid'));
         return;
       }
@@ -276,7 +295,12 @@ onMounted(refresh);
         <!-- 向导第 1 步 / 非向导模式：机构基础信息 -->
         <template v-if="!isWizard || wizard.step === 1">
           <el-form-item v-if="dialog.mode === 'create'" :label="$t('org.code')">
-            <el-input v-model="form.code" :placeholder="$t('org.codePlaceholder')" />
+            <el-input v-if="dialog.parentCode" :model-value="form.code" disabled>
+              <template #append>
+                <el-button @click="refreshNextCode">{{ $t('common.refresh') }}</el-button>
+              </template>
+            </el-input>
+            <el-input v-else v-model="form.code" :placeholder="$t('org.codePlaceholder')" />
             <div class="form-tip" v-if="dialog.parentCode">
               {{ $t('org.parentCodeTip', { code: dialog.parentCode }) }}
             </div>

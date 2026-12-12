@@ -46,6 +46,7 @@ public class GatewayProvisionServiceTest {
     private ProductRepository productRepository;
     private ProductService productService;
     private RoleService roleService;
+    private GatewayBindTokenResolver tokenResolver;
     private GatewayProvisionService service;
 
     @BeforeEach
@@ -57,8 +58,10 @@ public class GatewayProvisionServiceTest {
         productRepository = mock(ProductRepository.class);
         productService = mock(ProductService.class);
         roleService = mock(RoleService.class);
+        tokenResolver = mock(GatewayBindTokenResolver.class);
+        when(tokenResolver.resolve(anyString())).thenAnswer(inv -> inv.getArgument(0));
         service = new GatewayProvisionService(authClient, platformClient, orgService,
-                orgCodeAllocator, productRepository, productService, roleService);
+                orgCodeAllocator, productRepository, productService, roleService, tokenResolver);
     }
 
     private WechatOpenIdentity identity(String openid) {

@@ -1,5 +1,6 @@
 package com.iot.admin.gatewaybind;
 
+import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
 import com.iot.admin.internal.AuthInternalClient.UserSummary;
@@ -47,6 +48,7 @@ public class GatewayProvisionService {
     private final ProductRepository productRepository;
     private final ProductService productService;
     private final RoleService roleService;
+    private final GatewayBindTokenResolver tokenResolver;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
@@ -56,7 +58,8 @@ public class GatewayProvisionService {
                                    OrgCodeAllocator orgCodeAllocator,
                                    ProductRepository productRepository,
                                    ProductService productService,
-                                   RoleService roleService) {
+                                   RoleService roleService,
+                                   GatewayBindTokenResolver tokenResolver) {
         this.authClient = authClient;
         this.platformClient = platformClient;
         this.orgService = orgService;
@@ -64,6 +67,7 @@ public class GatewayProvisionService {
         this.productRepository = productRepository;
         this.productService = productService;
         this.roleService = roleService;
+        this.tokenResolver = tokenResolver;
     }
 
     /** 扫码绑定确认入口；返回机构编码与是否本次开通。 */
@@ -73,8 +77,9 @@ public class GatewayProvisionService {
                 || state == null || state.trim().isEmpty()) {
             throw AppException.badRequest("code, gatewayCode and state are required");
         }
+        String gatewayCodeResolved = tokenResolver.resolve(gatewayCode.trim());
         com.iot.api.auth.WechatOpenIdentity identity = authClient.resolveWechatOpenid(wechatCode.trim());
-        GatewaySummary gateway = platformClient.getGateway(gatewayCode.trim());
+        GatewaySummary gateway = platformClient.getGateway(gatewayCodeResolved);
         if (gateway.getOrgCode() != null && !gateway.getOrgCode().isEmpty()) {
             throw AppException.conflict("该网关已被绑定");
         }
@@ -91,11 +96,13 @@ public class GatewayProvisionService {
             orgCode = provision(identity);
             provisioned = true;
         }
-        platformClient.bindGateway(gatewayCode.trim(), orgCode, "WECHAT", identity.getOpenid());
+        platformClient.bindGateway(gatewayCodeResolved, orgCode, "WECHAT", identity.getOpenid());
         log.info("gateway bind confirmed: gateway={} orgCode={} provisioned={} openid={}",
-                gatewayCode, orgCode, provisioned, maskOpenid(identity.getOpenid()));
+                gatewayCodeResolved, orgCode, provisioned, maskOpenid(identity.getOpenid()));
+        AdminAuditLogger.success("wechat:" + maskOpenid(identity.getOpenid()), "gateway.confirmBind",
+                gatewayCodeResolved, "orgCode=" + orgCode + ", provisioned=" + provisioned);
         Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("gatewayCode", gatewayCode);
+        result.put("gatewayCode", gatewayCodeResolved);
         result.put("orgCode", orgCode);
         result.put("provisioned", provisioned);
         return result;
@@ -116,10 +123,11 @@ public class GatewayProvisionService {
         }
         com.iot.api.auth.WechatOpenIdentity identity = authClient.resolveMiniOpenid(wechatCode.trim());
         String openid = identity.getOpenid();
-        String code = gatewayCode.trim();
+        String code = tokenResolver.resolve(gatewayCode.trim());
         GatewaySummary gateway = platformClient.getGateway(code);
         if (gateway.getOrgCode() != null && !gateway.getOrgCode().isEmpty()) {
-            return boundResult(code, gateway.getOrgCode(), false, authClient.findUserByOpenid(openid));
+            return boundResult(code, gateway.getOrgCode(), false,
+                    authClient.findUserByOpenid(openid), openid);
         }
         UserSummary user = authClient.findUserByOpenid(openid);
         String orgCode;
@@ -142,10 +150,13 @@ public class GatewayProvisionService {
             if (latest.getOrgCode() == null || latest.getOrgCode().isEmpty()) {
                 throw e;
             }
-            return boundResult(code, latest.getOrgCode(), provisioned, authClient.findUserByOpenid(openid));
+            return boundResult(code, latest.getOrgCode(), provisioned,
+                    authClient.findUserByOpenid(openid), openid);
         }
         log.info("gateway scan bind confirmed: gateway={} orgCode={} provisioned={} openid={}",
                 code, orgCode, provisioned, maskOpenid(openid));
+        AdminAuditLogger.success("wechat:" + maskOpenid(openid), "gateway.scanBind", code,
+                "result=BOUND, orgCode=" + orgCode + ", provisioned=" + provisioned);
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("result", "BOUND");
         result.put("gatewayCode", code);
@@ -156,11 +167,14 @@ public class GatewayProvisionService {
 
     /** 已绑定网关的扫码结果：扫码人归属机构与网关一致 → BOUND_SELF，否则 BOUND_OTHER。 */
     private Map<String, Object> boundResult(String gatewayCode, String gatewayOrgCode,
-                                            boolean provisioned, UserSummary user) {
+                                            boolean provisioned, UserSummary user, String openid) {
         boolean sameOrg = user != null && user.getOrgCode() != null
                 && user.getOrgCode().equals(gatewayOrgCode);
+        String resultCode = sameOrg ? "BOUND_SELF" : "BOUND_OTHER";
+        AdminAuditLogger.success("wechat:" + maskOpenid(openid), "gateway.scanBind", gatewayCode,
+                "result=" + resultCode + ", provisioned=" + provisioned);
         Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("result", sameOrg ? "BOUND_SELF" : "BOUND_OTHER");
+        result.put("result", resultCode);
         result.put("gatewayCode", gatewayCode);
         result.put("orgCode", sameOrg ? gatewayOrgCode : null);
         result.put("provisioned", provisioned);

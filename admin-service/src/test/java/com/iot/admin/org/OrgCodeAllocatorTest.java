@@ -68,4 +68,27 @@ public class OrgCodeAllocatorTest {
                 .thenReturn(java.util.Optional.empty());
         assertThrows(AppException.class, () -> allocator.allocate());
     }
+
+    @Test
+    public void allocatesFirstChildUnderParent() {
+        when(orgRepository.findByCodeStartingWith("000002")).thenReturn(List.of());
+        when(orgRepository.findByCode("00000201")).thenReturn(java.util.Optional.empty());
+        assertEquals("00000201", allocator.allocateChild("000002"));
+    }
+
+    @Test
+    public void childAllocationIncrementsMaxAndSkipsOccupied() {
+        when(orgRepository.findByCodeStartingWith("000002"))
+                .thenReturn(List.of(org("00000201"), org("00000203"), org("0000020101")));
+        when(orgRepository.findByCode("00000204")).thenReturn(java.util.Optional.of(org("00000204")));
+        when(orgRepository.findByCode("00000205")).thenReturn(java.util.Optional.empty());
+        // 10 位孙机构不参与 8 位子编码计算；04 被占用则顺延
+        assertEquals("00000205", allocator.allocateChild("000002"));
+    }
+
+    @Test
+    public void childAllocationRejectsMaxDepthAndInvalidParent() {
+        assertThrows(AppException.class, () -> allocator.allocateChild("0000020101"));
+        assertThrows(AppException.class, () -> allocator.allocateChild("ABCDEF"));
+    }
 }

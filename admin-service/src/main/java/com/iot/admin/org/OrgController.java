@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,15 +37,17 @@ public class OrgController {
     private final AuthInternalClient authClient;
     private final ProductService productService;
     private final RoleService roleService;
+    private final OrgCodeAllocator orgCodeAllocator;
 
     @Autowired
     public OrgController(OrgService orgService, OrgRepository orgRepository, AuthInternalClient authClient,
-                         ProductService productService, RoleService roleService) {
+                         ProductService productService, RoleService roleService, OrgCodeAllocator orgCodeAllocator) {
         this.orgService = orgService;
         this.orgRepository = orgRepository;
         this.authClient = authClient;
         this.productService = productService;
         this.roleService = roleService;
+        this.orgCodeAllocator = orgCodeAllocator;
     }
 
     /** 平台超管返回 null（全部机构）；机构管理员返回所属机构编码。 */
@@ -95,6 +98,33 @@ public class OrgController {
         String scope = orgScope(http);
         List<Map<String, Object>> nodes = orgService.tree();
         return ApiResponse.success(scope == null ? nodes : filterTree(nodes, scope));
+    }
+
+    /**
+     * 推荐下一个可用机构编码：parent 为空 = 一级机构（仅超管）；否则分配该父机构下的子编码。
+     * 机构管理员只能取本机构 scope 内的父编码，避免前端手填越权/层级错误。
+     */
+    @GetMapping("/next-code")
+    public ApiResponse<Map<String, String>> nextCode(
+            @RequestParam(value = "parent", required = false) String parent,
+            HttpServletRequest http) {
+        String scope = orgScope(http);
+        String code;
+        if (parent == null || parent.trim().isEmpty()) {
+            if (scope != null) {
+                throw AppException.forbidden("机构管理员只能创建下级机构");
+            }
+            code = orgCodeAllocator.allocate();
+        } else {
+            OrgCode.validate(parent.trim());
+            if (scope != null && !inScope(parent.trim(), scope)) {
+                throw AppException.forbidden("机构超出当前账号管理范围");
+            }
+            code = orgCodeAllocator.allocateChild(parent.trim());
+        }
+        Map<String, String> result = new HashMap<String, String>();
+        result.put("code", code);
+        return ApiResponse.success(result);
     }
 
     @PostMapping

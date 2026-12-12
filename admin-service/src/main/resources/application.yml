@@ -49,6 +49,13 @@ management:
 # 系统管理服务配置：与 auth-service 共享 JWT/JWKS/Redis 撤销体系；
 # 内部 HMAC 密钥必须与 auth-service 的 AUTH_SERVICE_ADMIN_SECRET 一致。
 admin:
+  gateway-scan:
+    # 公开扫码端点限流（Redis 固定窗口，fail-open）
+    rate-limit:
+      enabled: ${ADMIN_GATEWAY_SCAN_RATE_LIMIT_ENABLED:true}
+      max-per-ip: ${ADMIN_GATEWAY_SCAN_MAX_PER_IP:30}
+      max-per-gateway: ${ADMIN_GATEWAY_SCAN_MAX_PER_GATEWAY:10}
+      window-ms: ${ADMIN_GATEWAY_SCAN_WINDOW_MS:60000}
   auth:
     base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:9000}
     # JWKS 地址；留空使用 base-url + /.well-known/jwks.json

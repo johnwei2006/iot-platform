@@ -40,6 +40,10 @@ public class GatewayService {
     @Autowired(required = false)
     private com.iot.platform.security.WxaQrCodeClient wxaQrCodeClient;
 
+    /** 绑定短码生成器：小程序码 scene 使用不可猜测短码而非真实网关编码。 */
+    @Autowired(required = false)
+    private com.iot.platform.security.GatewayBindTokenService bindTokenService;
+
     /** H5 绑定页基地址（二维码内容 {h5-base-url}/m/gw.html?g={gateway_code}）；部署时注入 IOT_H5_BASE_URL */
     @Value("${app.h5.base-url:}")
     private String h5BaseUrl;
@@ -188,7 +192,11 @@ public class GatewayService {
                 .orElseThrow(() -> new RuntimeException("device not found: " + id));
         if (wxaQrCodeClient != null) {
             try {
-                return wxaQrCodeClient.generateGatewayQrCode(gateway.getDeviceId());
+                // 小程序码只携带不可猜测短码（scene=g=<token>）；真实编码仅存 Redis 映射，
+                // 由 admin-service 扫码时解析，避免顺序网关编码被枚举抢占。回退 H5 仍用真实编码。
+                String sceneValue = bindTokenService == null
+                        ? gateway.getDeviceId() : bindTokenService.issue(gateway.getDeviceId());
+                return wxaQrCodeClient.generateGatewayQrCode(sceneValue);
             } catch (RuntimeException e) {
                 log.warn("wxa qrcode unavailable, fallback to H5 url qrcode: gateway={} reason={}",
                         gateway.getDeviceId(), e.getMessage());

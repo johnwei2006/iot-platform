@@ -1,6 +1,7 @@
 package com.iot.admin.gatewaybind;
 
 import com.iot.admin.common.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,14 +18,27 @@ import java.util.Map;
 public class GatewayBindController {
 
     private final GatewayProvisionService provisionService;
+    private final GatewayScanRateLimiter rateLimiter;
 
-    public GatewayBindController(GatewayProvisionService provisionService) {
+    public GatewayBindController(GatewayProvisionService provisionService, GatewayScanRateLimiter rateLimiter) {
         this.provisionService = provisionService;
+        this.rateLimiter = rateLimiter;
+    }
+
+    /** 取 nginx 透传的真实来源 IP（经 /iot-api/ 反代时 remoteAddr 是本机）。 */
+    private String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.trim().isEmpty()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     /** H5 确认绑定：{code: 微信授权码, gatewayCode, state}。 */
     @PostMapping("/confirm")
-    public ApiResponse<Map<String, Object>> confirm(@RequestBody ConfirmRequest request) {
+    public ApiResponse<Map<String, Object>> confirm(@RequestBody ConfirmRequest request,
+                                                    HttpServletRequest http) {
+        rateLimiter.check(clientIp(http), request.getGatewayCode());
         return ApiResponse.success(provisionService.confirmBind(
                 request.getCode(), request.getGatewayCode(), request.getState()));
     }
@@ -35,7 +49,8 @@ public class GatewayBindController {
      * BOUND（本次绑定成功）/PROVISIONED 语义并入 BOUND（provisioned=true）。
      */
     @PostMapping("/scan")
-    public ApiResponse<Map<String, Object>> scan(@RequestBody ScanRequest request) {
+    public ApiResponse<Map<String, Object>> scan(@RequestBody ScanRequest request, HttpServletRequest http) {
+        rateLimiter.check(clientIp(http), request.getGatewayCode());
         return ApiResponse.success(provisionService.scanBind(
                 request.getCode(), request.getGatewayCode()));
     }

@@ -33,16 +33,56 @@ public class OrgCodeAllocator {
             }
         }
         long next = max == null ? 1L : Long.parseLong(max) + 1;
-        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            if (next > 999999L) {
-                throw AppException.conflict("org code space exhausted");
-            }
-            String candidate = String.format("%06d", next);
-            if (orgRepository.findByCode(candidate).isPresent()) {
-                next++;
+        return nextCode(next, OrgCode.ROOT_CODE_LENGTH, "");
+    }
+
+    /**
+     * 分配父机构下的下一个可用子编码：父编码 + 2 位数字（最大 99），最多 3 级。
+     * 管理端新建下级机构时用同一分配器预填，避免手填与编码层级规则脱节。
+     */
+    public String allocateChild(String parentCode) {
+        OrgCode.validate(parentCode);
+        if (OrgCode.levelOf(parentCode) >= OrgCode.MAX_LEVEL) {
+            throw AppException.badRequest("parent org already at max depth: " + parentCode);
+        }
+        String parent = parentCode.trim();
+        int suffixLength = OrgCode.STEP;
+        long next = 1L;
+        long max = -1L;
+        for (Org org : orgRepository.findByCodeStartingWith(parent)) {
+            String code = org.getCode();
+            if (code == null || code.length() != parent.length() + suffixLength) {
                 continue;
             }
-            return candidate;
+            String suffix = code.substring(parent.length());
+            if (!suffix.matches("\\d{" + suffixLength + "}")) {
+                continue;
+            }
+            long value = Long.parseLong(suffix);
+            if (value > max) {
+                max = value;
+            }
+        }
+        if (max >= 0) {
+            next = max + 1;
+        }
+        return nextCode(next, suffixLength, parent);
+    }
+
+    /** 从 next 起在指定后缀长度空间里找未占用编码（最多 100 次顺延）。 */
+    private String nextCode(long next, int suffixLength, String prefix) {
+        long candidate = next;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            long limit = suffixLength == OrgCode.ROOT_CODE_LENGTH ? 999999L : 99L;
+            if (candidate > limit) {
+                throw AppException.conflict("org code space exhausted");
+            }
+            String code = prefix + String.format("%0" + suffixLength + "d", candidate);
+            if (orgRepository.findByCode(code).isPresent()) {
+                candidate++;
+                continue;
+            }
+            return code;
         }
         throw AppException.conflict("org code allocation failed after retries");
     }

@@ -9,6 +9,13 @@ export function fetchOrgList(): Promise<OrgRecord[]> {
   return unwrap<OrgRecord[]>(adminHttp.get('/api/admin/orgs'));
 }
 
+/** 服务端推荐下一个可用机构编码：parent 为空=一级（仅超管），否则为父机构下的子编码。 */
+export function fetchNextOrgCode(parent?: string): Promise<string> {
+  return unwrap<{ code: string }>(
+    adminHttp.get('/api/admin/orgs/next-code', { params: parent ? { parent } : {} }),
+  ).then((data) => data.code);
+}
+
 export function createOrg(payload: {
   code: string;
   name: string;
