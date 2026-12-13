@@ -4,6 +4,7 @@ import com.iot.platform.common.ApiResponse;
 import com.iot.platform.model.GatewayCommandLog;
 import com.iot.platform.model.GatewayConfigSnapshot;
 import com.iot.platform.model.GatewayInfoHistory;
+import com.iot.platform.security.RequirePerm;
 import com.iot.platform.service.gateway.GatewayConfigDownlinkService;
 import com.iot.platform.service.gateway.GatewayConfigService;
 import com.iot.platform.service.gateway.GatewayInfoHistoryService;
@@ -15,9 +16,27 @@ import org.springframework.web.bind.annotation.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 网关管理业务接口：上报查询、信息查询、命令日志、上下线历史与远程重启。 */
+/**
+ * 网关管理业务接口：上报查询、信息查询、命令日志、上下线历史与远程重启。
+ *
+ * <p>鉴权口径：类级 {@link RequirePerm} 作为「进入网关控制台」的门槛 ——
+ * 拥有网关信息/配置/节点/任务任一页面（或查看动作）权限点即可读取网关数据；
+ * 远程重启为写操作，方法级注解收窄到各页面的「远程重启」动作权限点。</p>
+ *
+ * <p>这些接口原先完全无鉴权，任何登录用户都能读取任意网关的上报与命令日志，
+ * 本次一并补上权限点校验。</p>
+ */
 @RestController
 @RequestMapping("/api/gateway-manage")
+@RequirePerm({
+        "gateway:info:page", "gateway:info:view",
+        "gateway:config:page", "gateway:config:view",
+        "gateway:node:page", "gateway:node:view",
+        "gateway:task:page", "gateway:task:view",
+        "production:gateway:page", "production:gateway:view",
+        "production:node:page",
+        "production:device_control:page",
+        "iot:control:page"})
 public class GatewayManageController {
 
     private final GatewayReportService reportService;
@@ -113,6 +132,8 @@ public class GatewayManageController {
     }
 
     @PostMapping("/reboot")
+    @RequirePerm({"gateway:info:reboot", "gateway:config:reboot",
+            "gateway:node:reboot", "gateway:task:reboot", "production:gateway:reboot"})
     public ApiResponse<?> reboot(@RequestBody Map<String, Object> body) {
         String gatewayCode = str(body, "gatewayCode");
         int appType = body.containsKey("appType") ? ((Number) body.get("appType")).intValue() : 1;

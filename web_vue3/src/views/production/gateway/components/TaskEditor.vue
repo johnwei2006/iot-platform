@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { listAreas, type AreaEntity } from '@/api/iot/area';
-import { listControlDevices, listDeviceClass, type DeviceClassDict, type DeviceCtrlEntity } from '@/api/iot/device';
+import { type AreaEntity } from '@/api/iot/area';
+import { listDeviceClass, type DeviceClassDict, type DeviceCtrlEntity } from '@/api/iot/device';
 import { listGatewayNodes, type GatewayNodeItem } from '@/api/iot/gatewayManage';
-import { listSensors, type SensorEntity } from '@/api/iot/sensor';
+import { type SensorEntity } from '@/api/iot/sensor';
 import type { GatewayTaskEntity } from '@/api/iot/gatewayManage';
+import {
+  listProductionAreas,
+  listProductionControlDevices,
+  listProductionSensors,
+} from '@/api/iot/production';
 
 const props = defineProps<{ modelValue: GatewayTaskEntity | null }>();
 const emit = defineEmits<{ 'update:modelValue': [GatewayTaskEntity] }>();
@@ -294,14 +299,14 @@ async function loadOptions(gatewayCode: string) {
   optionsLoading.value = true;
   try {
     const [nodeRes, areaRes, classRes] = await Promise.all([
-      listGatewayNodes(gatewayCode), listAreas(), listDeviceClass(),
+      listGatewayNodes(gatewayCode), listProductionAreas(), listDeviceClass(),
     ]);
     if (form.gatewayCode !== gatewayCode) return;
     nodes.value = nodeRes.data ?? [];
     areas.value = areaRes.data ?? [];
     deviceClasses.value = classRes.data ?? [];
     const details = await Promise.all(nodes.value.map((node) => Promise.all([
-      listSensors(node.nodeCode), listControlDevices(node.nodeCode),
+      listProductionSensors(node.nodeCode), listProductionControlDevices(node.nodeCode),
     ])));
     if (form.gatewayCode !== gatewayCode) return;
     sensors.value = details.flatMap(([sensorRes]) => sensorRes.data ?? []);

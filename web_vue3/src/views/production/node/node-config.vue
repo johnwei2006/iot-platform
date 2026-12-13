@@ -29,13 +29,11 @@ import {
 import {
   listSensorClass,
   listSensorClassType,
-  listSensors,
   type SensorClassDict,
   type SensorClassTypeDict,
   type SensorEntity,
 } from '@/api/iot/sensor';
 import {
-  listControlDevices,
   listDeviceClass,
   listDeviceClassType,
   type DeviceClassDict,
@@ -233,8 +231,8 @@ async function loadAssignments() {
   detailLoading.value = true;
   try {
     const [sensorRes, deviceRes] = await Promise.all([
-      listSensors(node.nodeCode),
-      listControlDevices(node.nodeCode),
+      listProductionSensors(node.nodeCode),
+      listProductionControlDevices(node.nodeCode),
     ]);
     sensors.value = (sensorRes.data ?? []).sort(byChannel);
     devices.value = (deviceRes.data ?? []).sort(byChannel);
@@ -939,7 +937,7 @@ onMounted(async () => {
           <div class="panel-head">
             <h3 class="section-title">{{ $t('gatewayManage.deviceListTitle') }}</h3>
             <div class="actions">
-              <el-button type="primary" plain v-permission="'production:ctrl:create'" @click="openTypeDialog('CTRL')">
+              <el-button type="primary" plain v-permission="'production:ctrldev:create'" @click="openTypeDialog('CTRL')">
                 {{ $t('common.add') }}
               </el-button>
               <el-button :loading="refreshingDevices" @click="refreshDeviceConfig">{{ $t('gatewayManage.refreshDeviceConfig') }}</el-button>
@@ -969,7 +967,7 @@ onMounted(async () => {
             </el-table-column>
             <el-table-column :label="$t('common.actions')" width="80" align="center">
               <template #default="{ row }">
-                <el-button link type="danger" v-permission="'production:ctrl:delete'" @click="removeDevice(row)">{{ $t('common.delete') }}</el-button>
+                <el-button link type="danger" v-permission="'production:ctrldev:delete'" @click="removeDevice(row)">{{ $t('common.delete') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -1015,7 +1013,7 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column :label="$t('common.actions')" width="90" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" v-permission="'production:ctrl:create'" @click="chooseType(row)">{{ $t('production.nodeConfig.assign') }}</el-button>
+            <el-button link type="primary" v-permission="'production:ctrldev:create'" @click="chooseType(row)">{{ $t('production.nodeConfig.assign') }}</el-button>
           </template>
         </el-table-column>
       </el-table>

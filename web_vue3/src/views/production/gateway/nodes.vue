@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import GatewayConsole from './components/GatewayConsole.vue';
 import { listGatewayNodes, type GatewayNodeItem } from '@/api/iot/gatewayManage';
-import { listSensors, listSensorClassType, type SensorEntity, type SensorClassTypeDict } from '@/api/iot/sensor';
-import { listControlDevices, listDeviceClassType, type DeviceCtrlEntity, type DeviceClassTypeDict } from '@/api/iot/device';
+import { listSensorClassType, type SensorEntity, type SensorClassTypeDict } from '@/api/iot/sensor';
+import { listDeviceClassType, type DeviceCtrlEntity, type DeviceClassTypeDict } from '@/api/iot/device';
+import { listProductionControlDevices, listProductionSensors } from '@/api/iot/production';
 
 const { t } = useI18n();
 const gatewayCode = ref('');
@@ -93,8 +94,8 @@ async function selectNode(nodeCode: string) {
   detailLoading.value = true;
   try {
     const [sensorRes, deviceRes] = await Promise.all([
-      listSensors(nodeCode),
-      listControlDevices(nodeCode),
+      listProductionSensors(nodeCode),
+      listProductionControlDevices(nodeCode),
     ]);
     sensors.value = sensorRes.data ?? [];
     devices.value = deviceRes.data ?? [];

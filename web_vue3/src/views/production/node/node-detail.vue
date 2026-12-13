@@ -4,9 +4,14 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { ArrowLeft, Refresh } from '@element-plus/icons-vue';
-import { getNode, type NodeEntity } from '@/api/iot/node';
-import { listSensors, listSensorClassType, type SensorEntity, type SensorClassTypeDict } from '@/api/iot/sensor';
-import { listControlDevices, listDeviceClassType, type DeviceCtrlEntity, type DeviceClassTypeDict } from '@/api/iot/device';
+import type { NodeEntity } from '@/api/iot/node';
+import { listSensorClassType, type SensorEntity, type SensorClassTypeDict } from '@/api/iot/sensor';
+import { listDeviceClassType, type DeviceCtrlEntity, type DeviceClassTypeDict } from '@/api/iot/device';
+import {
+  getProductionNode,
+  listProductionControlDevices,
+  listProductionSensors,
+} from '@/api/iot/production';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -71,13 +76,13 @@ async function load() {
   if (!nodeId.value) return;
   loading.value = true;
   try {
-    const res = await getNode(nodeId.value);
+    const res = await getProductionNode(nodeId.value);
     node.value = res.data ?? null;
     const nodeCode = node.value?.nodeCode;
     if (nodeCode) {
       const [sensorRes, deviceRes] = await Promise.all([
-        listSensors(nodeCode),
-        listControlDevices(nodeCode),
+        listProductionSensors(nodeCode),
+        listProductionControlDevices(nodeCode),
       ]);
       sensors.value = sensorRes.data ?? [];
       devices.value = deviceRes.data ?? [];

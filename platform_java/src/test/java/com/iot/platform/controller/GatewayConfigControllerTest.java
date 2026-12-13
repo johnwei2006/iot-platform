@@ -1,10 +1,12 @@
 package com.iot.platform.controller;
 
 import com.iot.platform.model.GatewayTask;
+import com.iot.platform.security.AdminPermChecker;
 import com.iot.platform.security.JwtFilter;
 import com.iot.platform.service.gateway.GatewayConfigDownlinkService;
 import com.iot.platform.service.gateway.GatewayConfigService;
 import com.iot.platform.service.gateway.GatewayTaskService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,6 +61,18 @@ public class GatewayConfigControllerTest {
 
     @MockBean
     private GatewayTaskService taskService;
+
+    /**
+     * 网关配置接口按菜单权限点鉴权（类级 @RequirePerm），切片测试没有真实权限点判定器，
+     * 这里桩成「持有权限点」以聚焦路由与协议行为；鉴权本身由 RoleInterceptorTest / 权限点映射测试覆盖。
+     */
+    @MockBean
+    private AdminPermChecker permChecker;
+
+    @BeforeEach
+    public void grantConsolePerms() {
+        when(permChecker.hasAnyPerm(any(), any())).thenReturn(true);
+    }
 
     static Stream<Arguments> protocolEndpoints() {
         return Stream.of(

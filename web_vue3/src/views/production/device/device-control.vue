@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { listNodes, type NodeEntity } from '@/api/iot/node';
+import type { NodeEntity } from '@/api/iot/node';
+import { listProductionNodes } from '@/api/iot/production';
 import DeviceControlPanel from '@/views/iot/control/components/device-control-panel.vue';
 
 const { t } = useI18n();
@@ -19,7 +20,7 @@ const nodeOptions = computed(() => nodes.value.map((node) => ({
 async function loadNodes() {
   loading.value = true;
   try {
-    const res = await listNodes();
+    const res = await listProductionNodes();
     nodes.value = res.data || [];
   } catch (error) {
     ElMessage.error((error as Error).message || t('production.deviceControl.loadFailed'));
@@ -56,6 +57,7 @@ onMounted(() => {
       group-by="node"
       :show-area-filter="false"
       :use-gateway-entry="true"
+      scope="production"
       permission="production:device_control:issue"
       title-key="production.deviceControl.title"
     />

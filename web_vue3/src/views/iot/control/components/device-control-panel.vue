@@ -20,6 +20,12 @@ import {
   type DeviceCtrlEntity,
 } from '@/api/iot/device';
 import { listNodes, type NodeEntity } from '@/api/iot/node';
+import {
+  getProductionControlDeviceEntry,
+  listProductionAreas,
+  listProductionControlDevices,
+  listProductionNodes,
+} from '@/api/iot/production';
 import AreaSelect from '@/components/AreaSelect.vue';
 import type { DeviceEntry } from '@/types/kb';
 
@@ -30,6 +36,12 @@ const props = withDefaults(defineProps<{
   titleKey?: string;
   permission?: string;
   useGatewayEntry?: boolean;
+  /**
+   * 数据作用域：
+   * - iot（默认）：走物联网侧接口，列表与详情按机构过滤；
+   * - production：走生产管理的平台级接口，返回全量设备（生产设备池视图）。
+   */
+  scope?: 'iot' | 'production';
 }>(), {
   nodeCode: '',
   groupBy: 'area',
@@ -37,6 +49,7 @@ const props = withDefaults(defineProps<{
   titleKey: 'control.controlList',
   permission: 'iot:control:issue',
   useGatewayEntry: false,
+  scope: 'iot',
 });
 
 const { t } = useI18n();
@@ -62,6 +75,8 @@ const nodeNameMap = computed(() => new Map(
   nodes.value.map((n) => [n.nodeCode, `${n.nodeCode} - ${n.nodeName || ''}`]),
 ));
 const classMap = computed(() => new Map(deviceClasses.value.map((c) => [c.deviceClass, c])));
+/** 生产作用域：数据取平台级全量（生产设备池），不走物联网侧机构过滤接口。 */
+const isProductionScope = computed(() => props.scope === 'production');
 
 const groups = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
@@ -134,7 +149,9 @@ async function issue(entry: DeviceEntry, action: string, value?: string, key?: s
 async function resolveEntry(d: DeviceCtrlEntity): Promise<DeviceEntry> {
   if (props.useGatewayEntry && d.id) {
     try {
-      const res = await getControlDeviceEntry(d.id);
+      const res = isProductionScope.value
+        ? await getProductionControlDeviceEntry(d.id)
+        : await getControlDeviceEntry(d.id);
       if (res.data) return res.data;
     } catch (error) {
       ElMessage.error((error as Error).message || t('control.loadFailed'));
@@ -265,14 +282,19 @@ async function load() {
   loading.value = true;
   try {
     const [deviceRes, areaRes, classRes] = await Promise.all([
-      listControlDevices(props.nodeCode || undefined), listAreas(), listDeviceClass(),
+      isProductionScope.value
+        ? listProductionControlDevices(props.nodeCode || undefined)
+        : listControlDevices(props.nodeCode || undefined),
+      isProductionScope.value ? listProductionAreas() : listAreas(),
+      listDeviceClass(),
     ]);
     devices.value = deviceRes.data || [];
     areas.value = areaRes.data || [];
     deviceClasses.value = classRes.data || [];
     if (props.groupBy === 'node') {
       try {
-        nodes.value = (await listNodes()).data || [];
+        const res = isProductionScope.value ? await listProductionNodes() : await listNodes();
+        nodes.value = res.data || [];
       } catch {
         nodes.value = [];
       }

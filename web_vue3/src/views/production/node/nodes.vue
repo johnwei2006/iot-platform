@@ -16,8 +16,8 @@ import {
   listProductionSensors,
   updateProductionNode,
   type ProductionKind,
+  listProductionOrgs,
 } from '@/api/iot/production';
-import { fetchOrgList } from '@/api/system/org';
 import type { Device, OrgRecord } from '@/types';
 
 const { t } = useI18n();
@@ -84,12 +84,12 @@ async function load() {
   loading.value = true;
   try {
     const [nodeRes, gwRes, orgRes, sensorRes, deviceRes] = await Promise.all([
-      listProductionNodes(), listProductionGateways(), fetchOrgList(),
+      listProductionNodes(), listProductionGateways(), listProductionOrgs(),
       listProductionSensors(), listProductionControlDevices(),
     ]);
     nodes.value = nodeRes.data ?? [];
     gateways.value = gwRes.data ?? [];
-    orgs.value = orgRes;
+    orgs.value = orgRes.data ?? [];
     const sCount = new Map<string, number>();
     for (const s of sensorRes.data ?? []) {
       if (s.nodeCode) sCount.set(s.nodeCode, (sCount.get(s.nodeCode) || 0) + 1);

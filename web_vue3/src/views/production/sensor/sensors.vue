@@ -15,8 +15,8 @@ import {
   listProductionSensors,
   updateProductionSensor,
   type ProductionKind,
+  listProductionOrgs,
 } from '@/api/iot/production';
-import { fetchOrgList } from '@/api/system/org';
 import type { OrgRecord } from '@/types';
 
 const { t } = useI18n();
@@ -73,13 +73,13 @@ async function load() {
   loading.value = true;
   try {
     const [sensorRes, nodeRes, classRes, typeRes, orgRes] = await Promise.all([
-      listProductionSensors(), listProductionNodes(), listSensorClass(), listSensorClassType(), fetchOrgList(),
+      listProductionSensors(), listProductionNodes(), listSensorClass(), listSensorClassType(), listProductionOrgs(),
     ]);
     sensors.value = sensorRes.data ?? [];
     nodes.value = nodeRes.data ?? [];
     classes.value = classRes.data ?? [];
     classTypes.value = typeRes.data ?? [];
-    orgs.value = orgRes;
+    orgs.value = orgRes.data ?? [];
   } catch (error) {
     ElMessage.error((error as Error).message || t('production.loadFailed'));
   } finally {

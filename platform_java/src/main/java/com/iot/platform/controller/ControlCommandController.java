@@ -3,7 +3,7 @@ package com.iot.platform.controller;
 import com.iot.platform.common.ApiResponse;
 import com.iot.platform.model.ControlLog;
 import com.iot.platform.model.ControlRule;
-import com.iot.platform.security.RequireRoles;
+import com.iot.platform.security.RequirePerm;
 import com.iot.platform.service.control.ControlExecutionService;
 import com.iot.platform.service.control.ControlLogStateMachine;
 import com.iot.platform.service.control.ControlRuleService;
@@ -36,8 +36,12 @@ public class ControlCommandController {
      * 1) {"devices":[GatewayEntry...]} 直接给三元组；
      * 2) {"deviceCodes":["..."]} 从 iot_device_ctrl 按设备编码自动映射（经节点表定位网关/通道）。
      * action: ON|OFF|OPEN|CLOSE|STOP|LEVEL；value: 开度或空。
+     *
+     * <p>鉴权：按菜单权限点判定（物联网侧「手动下发」按钮 / 生产侧「一键控制」按钮），
+     * 原先的角色名注解（ADMIN/OPERATOR）在现行角色体系中已不存在、永远命中不了，故移除。</p>
      */
-    @RequireRoles({"ADMIN", "OPERATOR"})
+    @RequirePerm({"production:device_control:issue", "production:device_control:page",
+            "iot:control:issue", "iot:control:page"})
     @PostMapping("/devices")
     public ApiResponse<?> manual(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         try {
@@ -73,7 +77,8 @@ public class ControlCommandController {
     }
 
     /** 组合/规则整组执行（规则须已启用）。 */
-    @RequireRoles({"ADMIN", "OPERATOR"})
+    @RequirePerm({"production:device_control:issue", "production:device_control:page",
+            "iot:control:issue", "iot:control:page"})
     @PostMapping("/rules/{id}/execute")
     public ApiResponse<?> executeRule(@PathVariable String id) {
         try {

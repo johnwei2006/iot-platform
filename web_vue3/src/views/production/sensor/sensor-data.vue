@@ -2,8 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { listNodes, type NodeEntity } from '@/api/iot/node';
-import { getSensorHistory, listSensors, type SensorEntity } from '@/api/iot/sensor';
+import type { NodeEntity } from '@/api/iot/node';
+import type { SensorEntity } from '@/api/iot/sensor';
+import {
+  getProductionSensorHistory,
+  listProductionNodes,
+  listProductionSensors,
+} from '@/api/iot/production';
 
 interface TableColumn {
   key: string;
@@ -43,7 +48,7 @@ const pagedRows = computed(() => tableRows.value.slice(
 async function loadNodes() {
   loading.value = true;
   try {
-    const res = await listNodes();
+    const res = await listProductionNodes();
     nodes.value = res.data || [];
     selectedNodeCode.value = nodes.value[0]?.nodeCode || '';
     await loadHistory();
@@ -64,7 +69,7 @@ async function loadHistory() {
   }
   loading.value = true;
   try {
-    const list = (await listSensors(selectedNodeCode.value)).data || [];
+    const list = (await listProductionSensors(selectedNodeCode.value)).data || [];
     sensors.value = list;
     if (!list.length) {
       tableColumns.value = [];
@@ -75,7 +80,7 @@ async function loadHistory() {
     const to = Date.now();
     const results = await Promise.all(list.map(async (sensor) => ({
       sensor,
-      points: (await getSensorHistory(sensor.id, 0, to)).data || [],
+      points: (await getProductionSensorHistory(sensor.id, 0, to)).data || [],
     })));
     tableColumns.value = results.map(({ sensor }) => ({
       key: sensor.sensorCode,

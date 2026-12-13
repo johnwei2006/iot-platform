@@ -1,14 +1,20 @@
 package com.iot.platform.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.iot.platform.model.Area;
 import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.model.Gateway;
 import com.iot.platform.model.Node;
 import com.iot.platform.model.Sensor;
+import com.iot.platform.model.SensorReading;
+import com.iot.platform.mapper.AdminOrgMapper;
 import com.iot.platform.repository.device.DeviceCtrlRepository;
 import com.iot.platform.repository.gateway.GatewayRepository;
 import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.repository.sensor.SensorRepository;
+import com.iot.platform.service.control.GatewayEntry;
+import com.iot.platform.service.device.DeviceCtrlService;
+import com.iot.platform.service.sensor.SensorService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +24,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -49,6 +56,14 @@ public class ProductionService {
     private SensorRepository sensorRepository;
     @Autowired
     private DeviceCtrlRepository deviceCtrlRepository;
+    @Autowired
+    private SensorService sensorService;
+    @Autowired
+    private DeviceCtrlService deviceCtrlService;
+    @Autowired
+    private AreaService areaService;
+    @Autowired
+    private AdminOrgMapper orgMapper;
 
     /* ---------- 编号生成 ---------- */
 
@@ -294,14 +309,101 @@ public class ProductionService {
         return nodeRepository.findAll(Wrappers.<Node>lambdaQuery().eq(Node::getIsDeleted, 0));
     }
 
+    /** 全部节点（含已分配），可按归属网关编码过滤。 */
+    public List<Node> listAllNodes(String gatewayCode) {
+        boolean hasGateway = gatewayCode != null && !gatewayCode.trim().isEmpty();
+        if (!hasGateway) {
+            return listAllNodes();
+        }
+        return nodeRepository.findAll(Wrappers.<Node>lambdaQuery()
+                .eq(Node::getIsDeleted, 0)
+                .eq(Node::getGatewayCode, gatewayCode.trim()));
+    }
+
     /** 全部传感器（含已分配）。 */
     public List<Sensor> listAllSensors() {
         return sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery().eq(Sensor::getIsDeleted, 0));
     }
 
+    /** 全部传感器（含已分配），可按归属节点编码过滤。 */
+    public List<Sensor> listAllSensors(String nodeCode) {
+        boolean hasNode = nodeCode != null && !nodeCode.trim().isEmpty();
+        if (!hasNode) {
+            return listAllSensors();
+        }
+        return sensorRepository.findAll(Wrappers.<Sensor>lambdaQuery()
+                .eq(Sensor::getIsDeleted, 0)
+                .eq(Sensor::getNodeCode, nodeCode.trim()));
+    }
+
     /** 全部控制设备（含已分配）。 */
     public List<DeviceCtrl> listAllCtrls() {
         return deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery().eq(DeviceCtrl::getIsDeleted, 0));
+    }
+
+    /** 全部控制设备（含已分配），可按归属节点编码过滤。 */
+    public List<DeviceCtrl> listAllCtrls(String nodeCode) {
+        boolean hasNode = nodeCode != null && !nodeCode.trim().isEmpty();
+        if (!hasNode) {
+            return listAllCtrls();
+        }
+        return deviceCtrlRepository.findAll(Wrappers.<DeviceCtrl>lambdaQuery()
+                .eq(DeviceCtrl::getIsDeleted, 0)
+                .eq(DeviceCtrl::getNodeCode, nodeCode.trim()));
+    }
+
+    /* ---------- 平台级详情查询（生产视图不按机构过滤） ---------- */
+
+    /** 按 id 查找节点。 */
+    public Optional<Node> findNode(String id) {
+        return nodeRepository.findById(id);
+    }
+
+    /** 按 id 查找传感器。 */
+    public Optional<Sensor> findSensor(String id) {
+        return sensorRepository.findById(id);
+    }
+
+    /** 按 id 查找控制设备。 */
+    public Optional<DeviceCtrl> findCtrl(String id) {
+        return deviceCtrlRepository.findById(id);
+    }
+
+    /** 全部区域（生产视图不按机构过滤）。 */
+    public List<Area> listAllAreas() {
+        return areaService.list();
+    }
+
+    /** 全部机构（平台级视图，用于分配机构下拉与归属机构展示）。 */
+    public List<Map<String, Object>> listAllOrgs() {
+        return orgMapper.findAllOrgs();
+    }
+
+    /** 传感器历史曲线（按传感器编码查询时序库）。 */
+    public List<SensorReading> sensorHistory(String sensorCode, long from, long to) {
+        return sensorService.history(sensorCode, from, to);
+    }
+
+    /** 控制设备 -> 下发三元组（网关编码/节点编码/通道）。 */
+    public GatewayEntry gatewayEntryOf(DeviceCtrl device) {
+        return deviceCtrlService.toGatewayEntry(device);
+    }
+
+    /**
+     * 节点绑定/解绑网关：仅改写 gatewayCode，不改其它属性。
+     *
+     * <p>该操作用于网关控制台（挂载/摘除节点），与「生产入库编辑」不同，
+     * 不受「已分配机构锁定」约束，也不按机构过滤 —— 网关配置本身即平台级操作。</p>
+     *
+     * @param gatewayCode 目标网关编码；空串表示解绑
+     */
+    public Node bindNodeGateway(String id, String gatewayCode) {
+        Node node = nodeRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("node not found: " + id));
+        String target = gatewayCode == null ? "" : gatewayCode.trim();
+        node.setGatewayCode(target.isEmpty() ? null : target);
+        node.setUpdateTime(new Date());
+        return nodeRepository.save(node);
     }
 
     /** 未分配机构的网关列表（归属下拉与分配操作候选）。 */

@@ -12,7 +12,8 @@ import {
   type GatewayCommandRecord,
   type GatewayNodeItem,
 } from '@/api/iot/gatewayManage';
-import { listNodes, updateNode, type NodeEntity } from '@/api/iot/node';
+import { type NodeEntity } from '@/api/iot/node';
+import { bindProductionNodeGateway, listProductionNodes } from '@/api/iot/production';
 
 const props = defineProps<{ gatewayCode?: string }>();
 const emit = defineEmits<{
@@ -181,7 +182,7 @@ async function openAddDialog() {
   unboundLoading.value = true;
   unboundNodes.value = [];
   try {
-    const res = await listNodes();
+    const res = await listProductionNodes();
     unboundNodes.value = (res.data ?? []).filter((n) => !n.gatewayCode);
   } catch (error) {
     ElMessage.error((error as Error).message || t('gatewayManage.nodeConfigPanel.loadUnboundFailed'));
@@ -206,7 +207,7 @@ async function confirmAdd() {
   adding.value = true;
   try {
     for (const node of picked) {
-      await updateNode(node.id, { gatewayCode: props.gatewayCode });
+      await bindProductionNodeGateway(node.id, props.gatewayCode || '');
     }
     ElMessage.success(t('gatewayManage.nodeConfigPanel.bindSuccess'));
     addDialogVisible.value = false;
@@ -241,7 +242,7 @@ async function unbind() {
   }
   try {
     for (const row of selectedRows.value) {
-      await updateNode(row.id, { gatewayCode: '' });
+      await bindProductionNodeGateway(row.id, '');
     }
     ElMessage.success(t('gatewayManage.nodeConfigPanel.unbindSuccess'));
     nodeTableRef.value?.clearSelection?.();

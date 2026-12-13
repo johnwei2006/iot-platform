@@ -13,8 +13,8 @@ import {
   listProductionGateways,
   updateProductionGateway,
   type ProductionKind,
+  listProductionOrgs,
 } from '@/api/iot/production';
-import { fetchOrgList } from '@/api/system/org';
 import type { Device, OrgRecord } from '@/types';
 
 const { t } = useI18n();
@@ -106,9 +106,9 @@ function resetFilter() {
 async function load() {
   loading.value = true;
   try {
-    const [gwRes, orgRes] = await Promise.all([listProductionGateways(), fetchOrgList()]);
+    const [gwRes, orgRes] = await Promise.all([listProductionGateways(), listProductionOrgs()]);
     gateways.value = gwRes.data ?? [];
-    orgs.value = orgRes;
+    orgs.value = orgRes.data ?? [];
   } catch (error) {
     ElMessage.error((error as Error).message || t('production.loadFailed'));
   } finally {
