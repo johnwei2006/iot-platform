@@ -25,10 +25,12 @@ import java.util.Map;
 public class MenuController {
 
     private final MenuService menuService;
+    private final NonGrantableMenus nonGrantableMenus;
 
     @Autowired
-    public MenuController(MenuService menuService) {
+    public MenuController(MenuService menuService, NonGrantableMenus nonGrantableMenus) {
         this.menuService = menuService;
+        this.nonGrantableMenus = nonGrantableMenus;
     }
 
     /** 菜单全量列表：仅平台超管可用（菜单维护属超管功能）；树接口仍对机构管理员开放（角色配置用）。 */
@@ -38,9 +40,13 @@ public class MenuController {
         return ApiResponse.success(menuService.listAll());
     }
 
+    /**
+     * 菜单树（角色授权用）：剔除不可授权的僵尸按钮权限点，
+     * 保证任何角色（含平台超管）都不会在授权树里看到这些无效权限点。
+     */
     @GetMapping("/tree")
     public ApiResponse<List<Map<String, Object>>> tree() {
-        return ApiResponse.success(menuService.tree());
+        return ApiResponse.success(menuService.tree(nonGrantableMenus.restrictedMenuIds()));
     }
 
     @PostMapping

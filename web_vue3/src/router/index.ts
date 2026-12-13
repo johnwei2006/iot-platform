@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { ElMessage } from 'element-plus';
 import { routes } from './routes';
 import { buildRoutesFromMenus } from './dynamicRoutes';
 import { tokens } from '@/utils/token';
@@ -9,16 +8,6 @@ import { isDynamicRegistered, setDynamicRegistered } from './dynamicState';
 import { reportAccess } from '@/api/system/access';
 
 const t = i18n.global.t;
-
-/**
- * 机构管理员角色编码为 ORG_ADMIN_<机构编码>（见 RoleService.syncOrgAdminRole），
- * 前端按前缀识别，与后端 AdminRoleInterceptor 的 ORG_ADMIN 语义保持一致。
- */
-const ORG_ADMIN_ROLE_PREFIX = 'org_admin';
-
-function isOrgAdminRole(userRoles: string[]): boolean {
-  return userRoles.some((r) => r === ORG_ADMIN_ROLE_PREFIX || r.startsWith(`${ORG_ADMIN_ROLE_PREFIX}_`));
-}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -52,7 +41,7 @@ async function ensureDynamicRoutes(forceReload = false): Promise<boolean> {
   return added;
 }
 
-// 全局前置守卫：标题设置 + 登录鉴权 + 动态菜单路由 + 角色鉴权
+// 全局前置守卫：标题设置 + 登录鉴权 + 动态菜单路由
 router.beforeEach(async (to) => {
   const title = to.meta.title as string | undefined;
   // 静态路由 title 存 i18n key（route.*）；动态路由 title 为数据库菜单名，原样展示
@@ -76,25 +65,7 @@ router.beforeEach(async (to) => {
       return { name: 'Home' };
     }
   }
-  // RBAC：meta.roles 声明允许访问的角色（与后端角色名大小写不敏感比对）
-  // SUPER_ADMIN 为内置超管，恒通过（与 admin-service AdminRoleInterceptor 语义一致）
-  const required = to.meta.roles as string[] | undefined;
-  if (required && required.length > 0) {
-    const userStore = useUserStore();
-    const userRoles = (userStore.roles || []).map((r) => String(r).toLowerCase());
-    // ORG_ADMIN 为机构管理员（角色码 ORG_ADMIN_<机构编码>），业务页面访问权由服务端菜单/产品上限控制
-    if (!userStore.superAdmin && !userRoles.includes('super_admin') && !isOrgAdminRole(userRoles)) {
-      const allowed = required.some((r) => userRoles.includes(String(r).toLowerCase()));
-      if (!allowed) {
-        ElMessage.error(t('common.noAccessPage'));
-        // 回退目标页若也受限会形成重定向死循环（登录后卡在登录页），此时停在当前页
-        if (to.name === 'Home') {
-          return false;
-        }
-        return { name: 'Home' };
-      }
-    }
-  }
+  // 静态业务页不再按角色白名单拦截；菜单与接口权限由后端 /me 和业务 API 控制。
   return true;
 });
 

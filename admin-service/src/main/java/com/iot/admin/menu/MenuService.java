@@ -9,6 +9,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 菜单树服务：DIR/MENU/BUTTON 三类节点统一管理。 */
 @Service
@@ -101,6 +103,17 @@ public class MenuService {
     /** 全量菜单树（含 BUTTON 节点）。 */
     public List<Map<String, Object>> tree() {
         return buildTree(listAll(), null);
+    }
+
+    /** 全量菜单树，排除指定菜单 id（不可授权权限点，见 NonGrantableMenus）。 */
+    public List<Map<String, Object>> tree(Set<String> excludedMenuIds) {
+        List<Menu> menus = listAll();
+        if (excludedMenuIds != null && !excludedMenuIds.isEmpty()) {
+            menus = menus.stream()
+                    .filter(menu -> !excludedMenuIds.contains(menu.getId()))
+                    .collect(Collectors.toList());
+        }
+        return buildTree(menus, null);
     }
 
     /** 指定菜单 id 集合的树（用于按角色渲染）。 */

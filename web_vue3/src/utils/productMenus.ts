@@ -79,7 +79,10 @@ export function buildProducts(menus: MenuNode[], serverProducts?: ProductRecord[
           menus: root ? navigableMenus(root.children || []) : [],
         } as ProductView;
       });
-    return products.map((p) => (p.path === '/iot' ? mergeIotStatic(p, menus) : p))
+    return products
+      .map((p) => (p.path === '/iot' ? mergeIotStatic(p, menus) : p))
+      // 角色在该产品下没有任何可访问菜单时不展示，避免顶部出现空产品入口。
+      .filter((p) => p.menus.length > 0)
       .sort((a, b) => a.sort - b.sort);
   }
   const products = new Map<string, ProductView>();

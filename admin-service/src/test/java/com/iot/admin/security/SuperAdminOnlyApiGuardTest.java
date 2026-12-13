@@ -57,6 +57,14 @@ class SuperAdminOnlyApiGuardTest {
     }
 
     @Test
+    void orgProductAssignmentWritesAreSuperAdminOnly() {
+        assertSuperAdminOnly(ProductController.class, "updateOrgProduct", String.class,
+                ProductController.OrgProductRequest.class, jakarta.servlet.http.HttpServletRequest.class);
+        assertSuperAdminOnly(ProductController.class, "deleteOrgProduct", String.class,
+                jakarta.servlet.http.HttpServletRequest.class);
+    }
+
+    @Test
     void menuListIsSuperAdminOnly() {
         assertSuperAdminOnly(MenuController.class, "list");
     }

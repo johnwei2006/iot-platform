@@ -11,6 +11,11 @@ import type { MenuNode, RoleView } from '@/types';
 const { t } = useI18n();
 const userStore = useUserStore();
 
+/** 角色编辑/删除仅平台超管可用，与后端 RoleController.requireSuperAdmin 语义一致。 */
+const isSuperAdmin = computed(
+  () => userStore.superAdmin || userStore.roles.some((r) => String(r).toUpperCase() === 'SUPER_ADMIN'),
+);
+
 const roles = ref<RoleView[]>([]);
 const menuTree = ref<MenuNode[]>([]);
 const loading = ref(false);
@@ -64,6 +69,7 @@ function openCreate() {
 }
 
 function openEdit(role: RoleView) {
+  if (!isSuperAdmin.value) return;
   drawer.mode = 'edit';
   drawer.id = role.id;
   drawer.builtIn = !!role.builtIn;
@@ -104,6 +110,7 @@ async function submit() {
 }
 
 async function handleDelete(role: RoleView) {
+  if (!isSuperAdmin.value) return;
   try {
     await ElMessageBox.confirm(t('role.deleteConfirm', { name: role.name, code: role.code }), t('common.deleteTitle'), {
       type: 'warning',
@@ -125,9 +132,10 @@ onMounted(refresh);
 
 <template>
   <div v-loading="loading" class="role-page">
-    <el-card v-if="!userStore.superAdmin" shadow="never" class="cap-card">
+    <el-card v-if="!isSuperAdmin" shadow="never" class="cap-card">
       <strong>{{ $t('role.productCap') }}</strong>{{ userStore.products.map((p) => p.name).join('、') || $t('system.noProducts') }}
       <span>{{ $t('role.capHint') }}</span>
+      <div class="cap-tip">{{ $t('role.orgAdminTip') }}</div>
     </el-card>
     <el-card shadow="never">
       <template #header>
@@ -166,11 +174,18 @@ onMounted(refresh);
         </el-table-column>
         <el-table-column :label="$t('common.actions')" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" v-permission="'system:role:edit'" @click="openEdit(row)">
+            <el-button
+              v-if="isSuperAdmin"
+              link
+              type="primary"
+              size="small"
+              v-permission="'system:role:edit'"
+              @click="openEdit(row)"
+            >
               {{ $t('common.edit') }}
             </el-button>
             <el-button
-              v-if="!row.builtIn"
+              v-if="isSuperAdmin && !row.builtIn"
               link
               type="danger"
               size="small"
@@ -219,6 +234,7 @@ onMounted(refresh);
 .role-page { display: flex; flex-direction: column; gap: 16px; }
 .cap-card { border-color: var(--kb-line); border-radius: var(--kb-radius-card); color: var(--kb-text); }
 .cap-card span { color: var(--kb-text-muted); font-size: var(--kb-fs-caption); margin-left: 12px; }
+.cap-tip { color: var(--kb-text-muted); font-size: var(--kb-fs-caption); margin-top: 4px; }
 .card-header {
   display: flex;
   justify-content: space-between;

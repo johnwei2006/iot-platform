@@ -104,16 +104,38 @@ const form = reactive<{
 });
 const KIND: ProductionKind = 'CTRL';
 const codeError = ref('');
-const codeDirty = ref(false);
 
 const firstTypeOf = (clazz: string) =>
   classTypes.value.find((item) => !!clazz && String(item.type).startsWith(clazz))?.type || '';
 
+/** 同节点下已有控制设备的最大通道号 +1（补 2 位），与节点配置页 nextChannel 一致。 */
+function nextChannel(nodeCode: string): string {
+  let max = 0;
+  for (const item of devices.value) {
+    if (item.nodeCode !== nodeCode) continue;
+    const ch = Number(item.channel);
+    if (!Number.isNaN(ch) && ch > max) max = ch;
+  }
+  return String(max + 1).padStart(2, '0');
+}
+
+/** 换节点时重算通道号并重取编码；节点下手改的通道号在新节点已无意义。 */
+async function onNodeChange() {
+  form.channel = nextChannel(form.nodeCode);
+  await refreshNextCode();
+}
+
+/** 手改通道号后保留用户值，仅重算编码。 */
+async function onChannelChange() {
+  await refreshNextCode();
+}
+
 async function refreshNextCode() {
-  if (dialog.mode === 'edit' || codeDirty.value) return;
+  if (dialog.mode === 'edit' || !form.nodeCode || !String(form.channel).trim()) return;
   try {
     const res = await getNextProductionCode(KIND, { nodeCode: form.nodeCode, channel: form.channel });
     form.deviceCode = res.data || '';
+    codeError.value = '';
   } catch {
     // 预览失败时保留当前值，提交前仍会校验唯一性
   }
@@ -140,14 +162,13 @@ async function validateCode(): Promise<boolean> {
   }
 }
 
-async function openCreate() {
+function openCreate() {
   dialog.mode = 'create';
   dialog.id = '';
   Object.assign(form, { deviceCode: '', deviceName: '', deviceClass: '', deviceClassType: '', channel: '', nodeCode: '', connectType: 0 });
   codeError.value = '';
-  codeDirty.value = false;
   dialog.visible = true;
-  await refreshNextCode();
+  // 编码与通道号在选归属节点后自动生成，此处不预取
 }
 
 function openEdit(row: DeviceCtrlEntity) {
@@ -160,7 +181,6 @@ function openEdit(row: DeviceCtrlEntity) {
     connectType: row.connectType ?? 0,
   });
   codeError.value = '';
-  codeDirty.value = false;
   dialog.visible = true;
 }
 
@@ -295,10 +315,10 @@ onMounted(load);
     </div>
 
     <el-dialog v-model="dialog.visible" :title="dialog.mode === 'create' ? $t('production.createCtrl') : $t('production.editCtrl')" width="520px">
-      <el-alert v-if="dialog.mode === 'create'" :title="$t('production.codeAutoHint')" type="info" :closable="false" show-icon class="code-hint" />
+      <el-alert v-if="dialog.mode === 'create'" :title="$t('production.childCodeAutoHint')" type="info" :closable="false" show-icon class="code-hint" />
       <el-form label-width="110px">
         <el-form-item :label="$t('production.code')" :error="codeError">
-          <el-input v-model="form.deviceCode" :disabled="dialog.mode === 'edit'" @input="codeDirty = true; codeError = ''" @blur="validateCode()" />
+          <el-input v-model="form.deviceCode" disabled />
         </el-form-item>
         <el-form-item :label="$t('device.name')"><el-input v-model="form.deviceName" :placeholder="$t('production.deviceNamePlaceholder')" /></el-form-item>
         <el-form-item :label="$t('device.class')">
@@ -313,12 +333,12 @@ onMounted(load);
         </el-form-item>
         <el-form-item :label="$t('production.slotPort')">
           <el-input v-model="form.channel" style="width: 140px" :placeholder="$t('production.channelPlaceholder')"
-            @change="refreshNextCode" />
+            @change="onChannelChange" />
           <span class="form-tip">{{ $t('production.channelTip') }}</span>
         </el-form-item>
         <el-form-item :label="$t('production.boundNode')">
           <el-select v-model="form.nodeCode" clearable filterable style="width: 100%" :placeholder="$t('production.selectNode')"
-            @change="refreshNextCode">
+            @change="onNodeChange">
             <el-option v-for="n in nodes.filter((x) => !x.orgCode)" :key="n.nodeCode" :label="`${n.nodeCode}（${n.nodeName || ''}）`" :value="n.nodeCode" />
           </el-select>
         </el-form-item>

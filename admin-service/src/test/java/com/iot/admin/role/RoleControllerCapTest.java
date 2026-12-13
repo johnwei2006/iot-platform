@@ -1,6 +1,7 @@
 package com.iot.admin.role;
 
 import com.iot.admin.common.AppException;
+import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,19 +40,23 @@ class RoleControllerCapTest {
     @Mock
     private SuperAdminOnlyMenus superAdminOnlyMenus;
     @Mock
+    private NonGrantableMenus nonGrantableMenus;
+    @Mock
     private OrgRepository orgRepository;
 
     private RoleController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new RoleController(roleService, productService, superAdminOnlyMenus, orgRepository);
+        controller = new RoleController(roleService, productService, superAdminOnlyMenus,
+                nonGrantableMenus, orgRepository);
     }
 
     private HttpServletRequest orgRequest() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(false);
-        when(request.getAttribute("org")).thenReturn("000002");
+        // 部分用例在到达 orgScope 之前就被拒绝，这里放宽以免触发未使用桩告警
+        lenient().when(request.getAttribute("org")).thenReturn("000002");
         return request;
     }
 
@@ -103,15 +109,61 @@ class RoleControllerCapTest {
     }
 
     @Test
-    void orgAdminCannotTouchRolesOutsideOwnOrg() {        HttpServletRequest request = orgRequest();
-        Role outside = new Role();
-        outside.setId("r-x");
-        outside.setCode("ORG_ADMIN_000003");
-        outside.setOrgCode("000003");
-        when(roleService.findById("r-x")).thenReturn(java.util.Optional.of(outside));
+    void superAdminMayDeleteRoleOfAnyOrg() {
+        HttpServletRequest request = superRequest();
 
-        assertThrows(AppException.class, () -> controller.delete("r-x", request));
+        controller.delete("r-x", request);
+
+        verify(roleService).delete("r-x");
+        // 超管无机构范围限制，不再做归属校验
+        verify(roleService, never()).findById(anyString());
+    }
+
+    @Test
+    void orgAdminCannotEditRole() {
+        HttpServletRequest request = orgRequest();
+        RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
+        body.setName("改名");
+
+        assertThrows(AppException.class, () -> controller.update("r-1", body, request));
+        verify(roleService, never()).update(anyString(), any(), any(), any());
+    }
+
+    @Test
+    void orgAdminCannotDeleteRole() {
+        HttpServletRequest request = orgRequest();
+
+        assertThrows(AppException.class, () -> controller.delete("r-1", request));
         verify(roleService, never()).delete(anyString());
+    }
+
+    @Test
+    void superAdminMayEditRole() {
+        HttpServletRequest request = superRequest();
+        RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
+        body.setName("改名");
+        when(roleService.update(anyString(), any(), any(), any())).thenReturn(new Role());
+
+        controller.update("r-1", body, request);
+
+        verify(roleService).update("r-1", "改名", null, null);
+    }
+
+    @Test
+    void orgAdminGrantOfNonGrantableZombieButtonIsSilentlyDropped() {
+        HttpServletRequest request = orgRequest();
+        when(superAdminOnlyMenus.restrictedMenuIds()).thenReturn(Set.of());
+        when(nonGrantableMenus.restrictedMenuIds()).thenReturn(Set.of("m-node-create"));
+        when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
+        when(roleService.create(anyString(), any(), anyList(), anyString())).thenReturn(new Role());
+        RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
+        body.setCode("ORG_ROLE");
+        body.setMenuIds(List.of("m-iot", "m-node-create"));
+
+        controller.create(body, request);
+
+        // 僵尸按钮被剔除，其余授权正常落库
+        verify(roleService).create("ORG_ROLE", null, List.of("m-iot"), "000002");
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.iot.admin.product;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
@@ -37,6 +38,7 @@ class ProductServiceTest {
     @Mock private OrgRepository orgRepository;
     @Mock private RoleService roleService;
     @Mock private SuperAdminOnlyMenus superAdminOnlyMenus;
+    @Mock private NonGrantableMenus nonGrantableMenus;
 
     private ProductService service;
 
@@ -44,7 +46,7 @@ class ProductServiceTest {
     void setUp() {
         service = new ProductService(productRepository, productMenuRepository,
                 productOrgRepository, menuRepository, orgRepository, roleService,
-                superAdminOnlyMenus);
+                superAdminOnlyMenus, nonGrantableMenus);
     }
 
     @Test
@@ -163,6 +165,31 @@ class ProductServiceTest {
         Set<String> allowed = service.allowedMenuIdsForOrg("000002");
 
         assertEquals(Set.of("m-org"), allowed);
+    }
+
+    @Test
+    void allowedMenuIdsExcludeNonGrantableZombieButtons() {
+        Org org = org("o1", "000002", "测试一级机构");
+        ProductOrg productRelation = new ProductOrg();
+        productRelation.setProductId("p-iot");
+        ProductMenu realRelation = new ProductMenu();
+        realRelation.setProductId("p-iot");
+        realRelation.setMenuId("m-gateway");
+        ProductMenu zombieRelation = new ProductMenu();
+        zombieRelation.setProductId("p-iot");
+        zombieRelation.setMenuId("m-node-create");
+
+        when(orgRepository.findByCodeStartingWith("000002")).thenReturn(List.of(org));
+        when(orgRepository.findByCodeIn(any())).thenReturn(List.of());
+        when(productOrgRepository.findByOrgIds(any())).thenReturn(List.of(productRelation));
+        when(productMenuRepository.findByProductIds(any()))
+                .thenReturn(List.of(realRelation, zombieRelation));
+        when(superAdminOnlyMenus.restrictedMenuIds()).thenReturn(Set.of());
+        when(nonGrantableMenus.restrictedMenuIds()).thenReturn(Set.of("m-node-create"));
+
+        Set<String> allowed = service.allowedMenuIdsForOrg("000002");
+
+        assertEquals(Set.of("m-gateway"), allowed);
     }
 
     @Test

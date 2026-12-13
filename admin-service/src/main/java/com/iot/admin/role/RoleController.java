@@ -3,6 +3,7 @@ package com.iot.admin.role;
 import com.iot.admin.audit.AdminAuditLogger;
 import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
+import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
@@ -28,8 +29,8 @@ import java.util.stream.Collectors;
 
 /**
  * 角色管理：角色归属机构（sys_role.org_code，NULL = 平台级）。
- * 平台超管全局管理；机构管理员只能查看/管理本机构（含下级）的角色，
- * 且只能在本机构产品范围内勾选菜单。
+ * 平台超管全局管理；机构管理员只能查看本机构（含下级）的角色并新增角色，
+ * 且只能在本机构产品范围内勾选菜单；编辑/删除角色仅平台超管可操作。
  */
 @RestController
 @RequestMapping("/api/admin/roles")
@@ -39,14 +40,18 @@ public class RoleController {
     private final RoleService roleService;
     private final ProductService productService;
     private final SuperAdminOnlyMenus superAdminOnlyMenus;
+    private final NonGrantableMenus nonGrantableMenus;
     private final OrgRepository orgRepository;
 
     @Autowired
     public RoleController(RoleService roleService, ProductService productService,
-                          SuperAdminOnlyMenus superAdminOnlyMenus, OrgRepository orgRepository) {
+                          SuperAdminOnlyMenus superAdminOnlyMenus,
+                          NonGrantableMenus nonGrantableMenus,
+                          OrgRepository orgRepository) {
         this.roleService = roleService;
         this.productService = productService;
         this.superAdminOnlyMenus = superAdminOnlyMenus;
+        this.nonGrantableMenus = nonGrantableMenus;
         this.orgRepository = orgRepository;
     }
 
@@ -88,6 +93,7 @@ public class RoleController {
     @PutMapping("/{id}")
     public ApiResponse<Role> update(@PathVariable String id, @RequestBody SaveRoleRequest request,
                                     HttpServletRequest http) {
+        requireSuperAdmin(http);
         String scope = orgScope(http);
         ensureInScope(id, scope);
         enforceProductCap(request, scope);
@@ -99,10 +105,18 @@ public class RoleController {
 
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
+        requireSuperAdmin(http);
         ensureInScope(id, orgScope(http));
         roleService.delete(id);
         AdminAuditLogger.success(http, "role.delete", id, "");
         return ApiResponse.success(null);
+    }
+
+    /** 编辑/删除角色仅平台超管可操作：机构管理员只查看与新增。 */
+    private void requireSuperAdmin(HttpServletRequest http) {
+        if (!Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
+            throw AppException.forbidden("机构管理员不能编辑或删除角色");
+        }
     }
 
     /** 机构管理员只能操作本机构（含下级）的角色；平台级角色（org_code 为空）仅超管可操作。 */
@@ -121,6 +135,8 @@ public class RoleController {
      * 机构管理员只能勾选机构产品范围内的菜单。
      * 仅平台超管可见的菜单（菜单管理/产品列表/参数列表/用户访问管理）静默剔除：
      * 它们本就不该出现在机构角色上，存量角色仍残留这些 id 时不该直接判越权。
+     * 不可授权的僵尸按钮（见 {@link NonGrantableMenus}）同样静默剔除——
+     * 它们不解锁任何功能，勾了只会让授权树失真。
      */
     private void enforceProductCap(SaveRoleRequest request, String scope) {
         if (scope == null) {
@@ -129,9 +145,10 @@ public class RoleController {
         if (request.getMenuIds() == null) {
             return;
         }
-        Set<String> restricted = superAdminOnlyMenus.restrictedMenuIds();
+        Set<String> blocked = new java.util.LinkedHashSet<>(superAdminOnlyMenus.restrictedMenuIds());
+        blocked.addAll(nonGrantableMenus.restrictedMenuIds());
         List<String> requested = request.getMenuIds().stream()
-                .filter(id -> !restricted.contains(id)).collect(Collectors.toList());
+                .filter(id -> !blocked.contains(id)).collect(Collectors.toList());
         request.setMenuIds(requested);
         Set<String> cap = productService.allowedMenuIdsForOrg(scope);
         List<String> illegal = requested.stream()

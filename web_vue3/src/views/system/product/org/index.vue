@@ -168,14 +168,12 @@ onMounted(load);
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('orgProduct.operation')" width="140">
+      <el-table-column v-if="isSuperAdmin" :label="t('orgProduct.operation')" width="140">
         <template #default="{ row }">
-          <el-button link type="primary" :disabled="row.inherited"
-                     v-permission="'system:product:org:edit'" @click="openEdit(row)">
+          <el-button link type="primary" :disabled="row.inherited" @click="openEdit(row)">
             {{ t('orgProduct.edit') }}
           </el-button>
-          <el-button link type="danger" :disabled="row.inherited"
-                     v-permission="'system:product:org:delete'" @click="remove(row)">
+          <el-button link type="danger" :disabled="row.inherited" @click="remove(row)">
             {{ t('orgProduct.delete') }}
           </el-button>
         </template>

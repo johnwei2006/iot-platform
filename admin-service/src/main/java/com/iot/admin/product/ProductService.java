@@ -3,6 +3,7 @@ package com.iot.admin.product;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgCode;
@@ -33,6 +34,7 @@ public class ProductService {
     private final OrgRepository orgRepository;
     private final RoleService roleService;
     private final SuperAdminOnlyMenus superAdminOnlyMenus;
+    private final NonGrantableMenus nonGrantableMenus;
 
     public ProductService(ProductRepository productRepository,
                           ProductMenuRepository productMenuRepository,
@@ -40,7 +42,8 @@ public class ProductService {
                           MenuRepository menuRepository,
                           OrgRepository orgRepository,
                           RoleService roleService,
-                          SuperAdminOnlyMenus superAdminOnlyMenus) {
+                          SuperAdminOnlyMenus superAdminOnlyMenus,
+                          NonGrantableMenus nonGrantableMenus) {
         this.productRepository = productRepository;
         this.productMenuRepository = productMenuRepository;
         this.productOrgRepository = productOrgRepository;
@@ -48,6 +51,7 @@ public class ProductService {
         this.orgRepository = orgRepository;
         this.roleService = roleService;
         this.superAdminOnlyMenus = superAdminOnlyMenus;
+        this.nonGrantableMenus = nonGrantableMenus;
     }
 
     public List<Product> listAll() {
@@ -191,6 +195,8 @@ public class ProductService {
      * 机构被分配产品的菜单上限：含本机构、子机构与祖先机构的分配（继承）。
      * 剔除仅平台超管可见的菜单（菜单管理/产品列表/参数列表/用户访问管理）——
      * 这些功能不随机构产品下发给机构管理员。
+     * 同时剔除不可授权的僵尸按钮（见 {@link NonGrantableMenus}）——
+     * 它们不解锁任何功能，却会让「角色菜单范围 = 产品清单范围」失真。
      */
     public Set<String> allowedMenuIdsForOrg(String orgCode) {
         if (orgCode == null || orgCode.isEmpty()) {
@@ -205,6 +211,7 @@ public class ProductService {
         Set<String> menuIds = productMenuRepository.findByProductIds(productIds).stream()
                 .map(ProductMenu::getMenuId).collect(Collectors.toCollection(LinkedHashSet::new));
         menuIds.removeAll(superAdminOnlyMenus.restrictedMenuIds());
+        menuIds.removeAll(nonGrantableMenus.restrictedMenuIds());
         return menuIds;
     }
 

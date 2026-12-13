@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { ArrowLeft, Edit } from '@element-plus/icons-vue';
+import { ArrowLeft } from '@element-plus/icons-vue';
 import { listNodes, type NodeEntity } from '@/api/iot/node';
 import {
   getSensor, listSensorClass, listSensorClassType, updateSensor,
@@ -21,10 +21,7 @@ const node = ref<NodeEntity | null>(null);
 const classes = ref<SensorClassDict[]>([]);
 const classTypes = ref<SensorClassTypeDict[]>([]);
 const loading = ref(false);
-const editVisible = ref(false);
 const alarmVisible = ref(false);
-const bound = ref(true);
-const form = reactive<Partial<SensorEntity>>({});
 const alarmForm = reactive({ warnMin: 0, warnMax: 100 });
 
 const displayName = computed(() => sensor.value
@@ -46,37 +43,11 @@ function formatTime(value?: string) {
     `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-function openEdit() {
-  if (!sensor.value) return;
-  Object.assign(form, {
-    sensorName: sensor.value.sensorName,
-    sensorClass: sensor.value.sensorClass,
-    sensorClassType: sensor.value.sensorClassType,
-    unit: sensor.value.unit,
-    channel: sensor.value.channel,
-    commandRead: sensor.value.commandRead,
-    scale: sensor.value.scale,
-    reportInterval: sensor.value.reportInterval,
-  });
-  editVisible.value = true;
-}
-
 function openAlarm() {
   if (!sensor.value) return;
   alarmForm.warnMin = sensor.value.warnMin ?? 0;
   alarmForm.warnMax = sensor.value.warnMax ?? 100;
   alarmVisible.value = true;
-}
-
-async function submitEdit() {
-  try {
-    const res = await updateSensor(id, form);
-    sensor.value = res.data ?? sensor.value;
-    editVisible.value = false;
-    ElMessage.success(t('gateway.saved'));
-  } catch (error) {
-    ElMessage.error((error as Error).message || t('gateway.saveFailed'));
-  }
 }
 
 async function submitAlarm() {
@@ -98,15 +69,6 @@ async function saveArea(areaId?: string) {
   } catch (error) {
     ElMessage.error((error as Error).message || t('gateway.saveFailed'));
   }
-}
-
-function placeholder(feature: string) {
-  ElMessage.info(t('gateway.notAvailable', { feature }));
-}
-
-function onBindChange() {
-  placeholder(t('sensor.bind'));
-  bound.value = true;
 }
 
 async function load() {
@@ -140,19 +102,16 @@ onMounted(load);
         <el-tag :type="sensor?.status === 0 ? 'success' : 'danger'" size="small" effect="light">
           {{ sensor?.status === 0 ? $t('sensor.normal') : $t('sensor.abnormal') }}
         </el-tag>
-        <el-switch v-model="bound" :active-text="$t('sensor.boundSwitch')" size="small" @change="onBindChange" />
       </div>
       <div class="header-actions">
-        <el-button @click="openEdit">{{ $t('common.edit') }}</el-button>
         <el-button @click="openAlarm">{{ $t('sensor.alarmConfig') }}</el-button>
-        <el-button type="primary" @click="placeholder($t('sensor.issueNow'))">{{ $t('sensor.issueNow') }}</el-button>
       </div>
     </header>
 
     <div v-if="sensor" class="info-grid">
       <div class="info-cell">
         <span class="info-label">{{ $t('sensor.name') }}</span>
-        <div class="info-value"><span>{{ sensor.sensorName || '--' }}</span><el-button link :icon="Edit" :aria-label="$t('common.edit')" @click="openEdit" /></div>
+        <div class="info-value"><span>{{ sensor.sensorName || '--' }}</span></div>
       </div>
       <div class="info-cell"><span class="info-label">{{ $t('gateway.code') }}</span><div class="info-value"><span>{{ node?.gatewayCode || '--' }}</span></div></div>
       <div class="info-cell"><span class="info-label">{{ $t('sensor.sensorCode') }}</span><div class="info-value"><span>{{ sensor.sensorCode }}</span></div></div>
@@ -177,31 +136,6 @@ onMounted(load);
     </div>
 
     <sensor-history-chart v-if="sensor" :sensor="sensor" />
-
-    <el-dialog v-model="editVisible" :title="$t('sensor.editTitle')" width="520px">
-      <el-form :model="form" label-width="90px">
-        <el-form-item :label="$t('sensor.name')"><el-input v-model="form.sensorName" /></el-form-item>
-        <el-form-item :label="$t('sensor.class')">
-          <el-select v-model="form.sensorClass" clearable style="width: 100%">
-            <el-option v-for="c in classes" :key="c.sensorClass" :label="c.className" :value="c.sensorClass" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="$t('sensor.type')">
-          <el-select v-model="form.sensorClassType" clearable style="width: 100%">
-            <el-option v-for="t in classTypes" :key="t.classType" :label="t.classTypeName" :value="t.classType" />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="$t('sensor.unit')"><el-input v-model="form.unit" /></el-form-item>
-        <el-form-item :label="$t('sensor.channel')"><el-input v-model="form.channel" /></el-form-item>
-        <el-form-item :label="$t('sensor.readCommand')"><el-input v-model="form.commandRead" /></el-form-item>
-        <el-form-item :label="$t('sensor.decimals')"><el-input-number v-model="form.scale" :min="0" :max="6" /></el-form-item>
-        <el-form-item :label="$t('sensor.reportFrequency')"><el-input-number v-model="form.reportInterval" :min="0" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="editVisible = false">{{ $t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="submitEdit">{{ $t('common.save') }}</el-button>
-      </template>
-    </el-dialog>
 
     <el-dialog v-model="alarmVisible" :title="$t('sensor.alarmConfig')" width="420px">
       <el-form label-width="90px">

@@ -84,6 +84,7 @@ export default {
       builtInTip: '内置角色菜单已锁定，仅可改名。',
       productCap: '产品上限',
       capHint: '机构管理员只能在本机构已分配产品的菜单范围内勾选功能，超出范围由服务端拒绝。',
+      orgAdminTip: '机构管理员只能查看与新增角色，编辑与删除由平台超管操作。',
     },
     menu: {
       title: '菜单管理（目录 / 菜单 / 按钮三级树）',
@@ -345,6 +346,7 @@ export default {
       builtInTip: 'Built-in roles are locked except for the display name.',
       productCap: 'Product Cap',
       capHint: 'Org admins can only check menus within the products assigned to their org; the server rejects beyond that.',
+      orgAdminTip: 'Org admins can only view and create roles; editing and deleting are reserved for platform super admins.',
     },
     menu: {
       title: 'Menu Management (Dir / Menu / Button tree)',

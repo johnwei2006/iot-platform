@@ -4,6 +4,7 @@ import com.iot.admin.config.AdminProperties;
 import com.iot.admin.internal.AuthInternalClient;
 import com.iot.admin.menu.Menu;
 import com.iot.admin.menu.MenuRepository;
+import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.product.Product;
 import com.iot.admin.product.ProductMenu;
 import com.iot.admin.product.ProductMenuRepository;
@@ -84,6 +85,7 @@ public class DataInitializer implements ApplicationRunner {
             consolidateControlMenus();
             reorderIotMenus();
             initProductCatalog();
+            removeLegacyIotButtons();
             ensureMenuIcons();
             initSuperAdminRole();
             removeLegacyOrgAdminRole();
@@ -102,12 +104,10 @@ public class DataInitializer implements ApplicationRunner {
         Menu controlMenu = menu("设备控制", Menu.TYPE_MENU, iotDir.getId(), "/iot/control",
                 "iot/control/index", "iot:control:page", "76");
         button(controlMenu.getId(), "手动下发", "iot:control:issue");
-        button(controlMenu.getId(), "组合执行", "iot:control:group");
         button(controlMenu.getId(), "规则新增", "iot:rule:create");
         button(controlMenu.getId(), "规则编辑", "iot:rule:edit");
         button(controlMenu.getId(), "规则启停", "iot:rule:toggle");
         button(controlMenu.getId(), "冲突校验", "iot:rule:check");
-        button(controlMenu.getId(), "查看记录", "iot:controllog:page");
         // 消息中心
         menu("消息中心", Menu.TYPE_MENU, iotDir.getId(), "/iot/messages",
                 "iot/messages/index", "iot:message:page", "90");
@@ -227,37 +227,28 @@ public class DataInitializer implements ApplicationRunner {
         if (menuRepository.findByPath("/iot/nodes").isPresent()) {
             return;
         }
-        Menu nodeMenu = menu("节点管理", Menu.TYPE_MENU, parentId, "/iot/nodes",
+        // 注意：此处不创建节点/传感器/控制设备的增删改按钮——增删改已迁到生产管理产品
+        // （production:node:* / production:sensor:* / production:ctrldev:*），
+        // 这里的历史按钮是僵尸权限点，由 removeLegacyIotButtons() 幂等清理。
+        menu("节点管理", Menu.TYPE_MENU, parentId, "/iot/nodes",
                 "iot/node/nodes", "iot:node:page", "72");
-        buttonOnce(nodeMenu.getId(), "节点新增", "iot:node:create");
-        buttonOnce(nodeMenu.getId(), "节点编辑", "iot:node:edit");
-        buttonOnce(nodeMenu.getId(), "节点删除", "iot:node:delete");
-        Menu sensorMenu = menu("传感器管理", Menu.TYPE_MENU, parentId, "/iot/sensors",
+        menu("传感器管理", Menu.TYPE_MENU, parentId, "/iot/sensors",
                 "iot/sensor/sensors", "iot:sensor:page", "73");
-        buttonOnce(sensorMenu.getId(), "传感器新增", "iot:sensor:create");
-        buttonOnce(sensorMenu.getId(), "传感器编辑", "iot:sensor:edit");
-        buttonOnce(sensorMenu.getId(), "传感器删除", "iot:sensor:delete");
-        Menu deviceMenu = menu("控制设备管理", Menu.TYPE_MENU, parentId, "/iot/control-devices",
+        menu("控制设备管理", Menu.TYPE_MENU, parentId, "/iot/control-devices",
                 "iot/device/devices", "iot:device_ctrl:page", "74");
-        buttonOnce(deviceMenu.getId(), "设备新增", "iot:device_ctrl:create");
-        buttonOnce(deviceMenu.getId(), "设备编辑", "iot:device_ctrl:edit");
-        buttonOnce(deviceMenu.getId(), "设备删除", "iot:device_ctrl:delete");
-        buttonOnce(deviceMenu.getId(), "设备下发", "iot:device_ctrl:issue");
         log.info("Bootstrap three-layer menus created");
     }
 
-    /** 网关管理菜单（列表 + 详情静态路由），幂等：按 path 存在即跳过菜单，按钮按 perm 补建。 */
+    /** 网关管理菜单（列表 + 详情静态路由），幂等：按 path 存在即跳过菜单。 */
     private void initGatewayMenu() {
         java.util.Optional<Menu> iotDir = menuRepository.findByPath("/iot");
         if (!iotDir.isPresent()) {
             return;
         }
-        Menu gatewayMenu = menuRepository.findByPath("/iot/gateways").orElseGet(() ->
+        menuRepository.findByPath("/iot/gateways").orElseGet(() ->
                 menu("网关管理", Menu.TYPE_MENU, iotDir.get().getId(), "/iot/gateways",
                         "iot/gateway/gateways", "iot:gateway:page", "71"));
-        buttonOnce(gatewayMenu.getId(), "查看详情", "iot:gateway:view");
-        buttonOnce(gatewayMenu.getId(), "认证记录", "iot:gateway:records");
-        buttonOnce(gatewayMenu.getId(), "编辑网关", "iot:gateway:edit");
+        // 查看详情/认证记录/编辑网关为僵尸权限点，不创建（由 removeLegacyIotButtons() 清理存量）。
         log.info("Bootstrap gateway menu created");
     }
 
@@ -322,18 +313,16 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    /** 区域管理菜单：卫星地图多边形地块（新增/编辑/删除），幂等。 */
+    /** 区域管理菜单：卫星地图多边形地块，幂等。 */
     private void initAreaMenu() {
         java.util.Optional<Menu> iotDir = menuRepository.findByPath("/iot");
         if (!iotDir.isPresent()) {
             return;
         }
-        Menu areaMenu = menuRepository.findByPath("/iot/area").orElseGet(() ->
+        menuRepository.findByPath("/iot/area").orElseGet(() ->
                 menu("区域管理", Menu.TYPE_MENU, iotDir.get().getId(), "/iot/area",
                         "iot/area/index", "iot:area:page", "77"));
-        buttonOnce(areaMenu.getId(), "新增区域", "iot:area:create");
-        buttonOnce(areaMenu.getId(), "编辑区域", "iot:area:edit");
-        buttonOnce(areaMenu.getId(), "删除区域", "iot:area:delete");
+        // 新增/编辑/删除区域为僵尸权限点（页面未接权限控制），不创建（由 removeLegacyIotButtons() 清理存量）。
         log.info("Bootstrap area menu created");
     }
 
@@ -729,6 +718,38 @@ public class DataInitializer implements ApplicationRunner {
             menuRepository.findById(id).ifPresent(menuRepository::delete);
         }
         log.info("Bootstrap removed task buttons and conflict-check menu: {}", targets.size());
+    }
+
+    /**
+     * 清理物联网产品下的僵尸按钮权限点（菜单行 + 产品绑定 + 角色授权），幂等。
+     *
+     * <p>这批按钮是增删改功能迁到「生产管理」产品后遗留的历史节点，前端无任何引用，
+     * 勾选也不解锁任何功能，却混在机构产品清单里被下发到角色授权树，
+     * 使「角色菜单范围 = 被分配产品清单范围」失真。名单见 {@link NonGrantableMenus}。
+     */
+    private void removeLegacyIotButtons() {
+        java.util.List<String> targets = new java.util.ArrayList<String>();
+        for (Menu menu : menuRepository.findAll()) {
+            String perm = menu.getPerm();
+            if (perm != null && NonGrantableMenus.NON_GRANTABLE_PERMS.contains(perm)) {
+                targets.add(menu.getId());
+            }
+        }
+        if (targets.isEmpty()) {
+            return;
+        }
+        for (com.iot.admin.product.ProductMenu relation : productMenuRepository.findByMenuIds(targets)) {
+            productMenuRepository.delete(relation);
+        }
+        for (com.iot.admin.role.Role role : roleRepository.findAll()) {
+            if (role.getMenuIds() != null && role.getMenuIds().removeAll(targets)) {
+                roleRepository.save(role);
+            }
+        }
+        for (String id : targets) {
+            menuRepository.findById(id).ifPresent(menuRepository::delete);
+        }
+        log.info("Bootstrap removed legacy non-grantable iot buttons: {}", targets.size());
     }
 
     /** 兼容旧数据：设备控制紧跟传感器数据，区域管理顺延，消息中心置底，幂等。 */
