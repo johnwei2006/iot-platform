@@ -97,7 +97,8 @@ class OrgControllerCreateWithAdminTest {
                 .thenReturn(List.of("p-iot", "p-farm"));
         when(productService.allowedMenuIdsForOrg("000003")).thenReturn(Set.of("m-1", "m-2"));
         when(roleService.syncOrgAdminRole("000003", "测试机构", Set.of("m-1", "m-2"))).thenReturn(role);
-        when(authClient.createUser("orgadmin003", "12345687", List.of("ORG_ADMIN_000003"))).thenReturn(admin);
+        when(authClient.createUserWithSource("orgadmin003", "12345687",
+                List.of("ORG_ADMIN_000003"), "unknown", "SUPER_ADMIN")).thenReturn(admin);
 
         Org result = controller.createWithAdmin(body("orgadmin003", "12345687", List.of("p-iot", "p-farm")),
                 superAdmin()).getData();
@@ -106,7 +107,8 @@ class OrgControllerCreateWithAdminTest {
         assertEquals("000003", result.getCode());
         verify(productService).assignOrgProducts("o3", List.of("p-iot", "p-farm"));
         verify(roleService).syncOrgAdminRole("000003", "测试机构", Set.of("m-1", "m-2"));
-        verify(authClient).createUser("orgadmin003", "12345687", List.of("ORG_ADMIN_000003"));
+        verify(authClient).createUserWithSource("orgadmin003", "12345687",
+                List.of("ORG_ADMIN_000003"), "unknown", "SUPER_ADMIN");
         verify(authClient).syncIdentity("u9", "o3", "000003");
     }
 
@@ -115,7 +117,7 @@ class OrgControllerCreateWithAdminTest {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("orgadmin003", "12345687", List.of()), superAdmin()));
         verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
-        verify(authClient, never()).createUser(anyString(), anyString(), anyList());
+        verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 
     @Test
@@ -123,7 +125,7 @@ class OrgControllerCreateWithAdminTest {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("orgadmin003", "1234567", List.of("p-iot")), superAdmin()));
         verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
-        verify(authClient, never()).createUser(anyString(), anyString(), anyList());
+        verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 
     @Test
@@ -131,7 +133,7 @@ class OrgControllerCreateWithAdminTest {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("  ", "12345687", List.of("p-iot")), superAdmin()));
         verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
-        verify(authClient, never()).createUser(anyString(), anyString(), anyList());
+        verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 
     @Test

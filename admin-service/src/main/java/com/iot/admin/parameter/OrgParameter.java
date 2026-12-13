@@ -17,6 +17,10 @@ public class OrgParameter {
     @TableField("org_id")
     private String orgId;
 
+    /** 机构编码（创建时随 org_id 带出） */
+    @TableField("org_code")
+    private String orgCode;
+
     @TableField("parameter_code")
     private String parameterCode;
 
@@ -36,6 +40,8 @@ public class OrgParameter {
     public void setId(String id) { this.id = id; }
     public String getOrgId() { return orgId; }
     public void setOrgId(String orgId) { this.orgId = orgId; }
+    public String getOrgCode() { return orgCode; }
+    public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
     public String getParameterCode() { return parameterCode; }
     public void setParameterCode(String parameterCode) { this.parameterCode = parameterCode; }
     public String getModule() { return module; }

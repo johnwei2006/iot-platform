@@ -65,6 +65,7 @@ public class DataInitializer implements ApplicationRunner {
         try {
             initRootOrg();
             initMenus();
+            ensureUserDeleteButton();
             ensureUserAccessMenus();
             ensureParameterMenus();
             ensureParameterCatalog();
@@ -879,6 +880,15 @@ public class DataInitializer implements ApplicationRunner {
         log.info("Bootstrap system menus created");
     }
 
+    /** 兼容旧库：用户管理页删除按钮幂等补齐，产品绑定由后续 initProductCatalog 完成。 */
+    private void ensureUserDeleteButton() {
+        java.util.Optional<Menu> userMenu = menuRepository.findByPath("/system/user");
+        if (!userMenu.isPresent()) {
+            return;
+        }
+        buttonOnce(userMenu.get().getId(), "删除用户", "system:user:delete");
+    }
+
     private Menu menu(String name, String type, String parentId, String path,
                       String component, String perm, String sort) {
         Menu menu = new Menu();
@@ -943,8 +953,8 @@ public class DataInitializer implements ApplicationRunner {
                 log.info("Bootstrap legacy admin renamed to {}", username);
             }
             if (existing == null) {
-                existing = authClient.createUser(username, properties.getBootstrap().getAdminPassword(),
-                        new ArrayList<String>());
+                existing = authClient.createUserWithSource(username, properties.getBootstrap().getAdminPassword(),
+                        new ArrayList<String>(), "system", "SYSTEM");
                 log.info("Bootstrap admin user created: {} (please change password at first login)",
                         username);
             }

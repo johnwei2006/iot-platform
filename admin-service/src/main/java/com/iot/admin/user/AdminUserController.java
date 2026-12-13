@@ -5,6 +5,7 @@ import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.internal.AuthInternalClient;
 import com.iot.admin.internal.AuthInternalClient.UserSummary;
+import com.iot.admin.org.CreatorOrgResolver;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.role.Role;
@@ -12,6 +13,7 @@ import com.iot.admin.role.RoleService;
 import com.iot.admin.security.RequireRoles;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,13 +40,15 @@ public class AdminUserController {
     private final AuthInternalClient authClient;
     private final RoleService roleService;
     private final OrgRepository orgRepository;
+    private final CreatorOrgResolver creatorOrgResolver;
 
     @Autowired
     public AdminUserController(AuthInternalClient authClient, RoleService roleService,
-                               OrgRepository orgRepository) {
+                               OrgRepository orgRepository, CreatorOrgResolver creatorOrgResolver) {
         this.authClient = authClient;
         this.roleService = roleService;
         this.orgRepository = orgRepository;
+        this.creatorOrgResolver = creatorOrgResolver;
     }
 
     /** 平台超管返回 null；机构管理员返回所属机构编码。 */
@@ -60,12 +65,42 @@ public class AdminUserController {
         }
     }
 
-    /** 机构管理员不能授予 SUPER_ADMIN 或平台级角色，也不能授予本机构范围之外的角色。 */
+    /** 新增用户必须且只能选择一个角色。 */
+    private void ensureSingleRole(List<String> roles) {
+        if (roles == null || roles.size() != 1
+                || roles.get(0) == null || roles.get(0).trim().isEmpty()) {
+            throw AppException.badRequest("exactly one role is required");
+        }
+    }
+
+    private void requireSuperAdmin(HttpServletRequest http) {
+        if (!Boolean.TRUE.equals(http.getAttribute("superAdmin"))) {
+            throw AppException.forbidden("仅平台超级管理员可分配用户机构与角色");
+        }
+    }
+
+    /** 平台超管创建且当前仍持有该机构管理员角色的账号不可删除。 */
+    private void ensureDeletable(UserSummary target) {
+        if (!"SUPER_ADMIN".equalsIgnoreCase(target.getCreateSource()) || target.getRoles() == null) {
+            return;
+        }
+        String orgAdminRole = target.getOrgCode() == null ? null : "ORG_ADMIN_" + target.getOrgCode();
+        for (String role : target.getRoles()) {
+            if ("ORG_ADMIN".equalsIgnoreCase(role)
+                    || (orgAdminRole != null && orgAdminRole.equalsIgnoreCase(role))) {
+                throw AppException.forbidden("平台超级管理员创建的机构管理员不可删除");
+            }
+        }
+    }
+
+    /**
+     * 机构管理员不能授予 SUPER_ADMIN 或平台级角色，也不能授予本机构范围之外的角色。
+     */
     private void ensureRolesAllowed(List<String> roles, String scope) {
         if (scope == null || roles == null) {
             return;
         }
-        Map<String, Role> roleByCode = new java.util.HashMap<String, Role>();
+        Map<String, Role> roleByCode = new HashMap<String, Role>();
         for (Role role : roleService.findByCodes(roles)) {
             roleByCode.put(role.getCode(), role);
         }
@@ -81,6 +116,43 @@ public class AdminUserController {
         }
     }
 
+    /**
+     * 新增用户只能选择「本机构」的角色：角色归属机构必须落在创建者本机构范围内；
+     * 平台级角色（org_code 为空，如内置 SUPER_ADMIN）仅平台超管可选。
+     * 未知角色编码直接拒绝，避免把脏数据写进用户账号。
+     */
+    private void ensureCreatableRoles(List<Role> roles, String creatorOrg, boolean superAdmin) {
+        for (Role role : roles) {
+            String roleOrg = role.getOrgCode() == null ? null : role.getOrgCode().trim();
+            if (roleOrg == null || roleOrg.isEmpty()) {
+                if (!superAdmin) {
+                    throw AppException.forbidden("机构管理员不能授予平台级角色: " + role.getCode());
+                }
+                continue;
+            }
+            if (creatorOrg == null || !roleOrg.startsWith(creatorOrg)) {
+                throw AppException.forbidden("只能选择本机构的角色: " + role.getCode());
+            }
+        }
+    }
+
+    /** 按编码解析角色；任一编码不存在即拒绝。 */
+    private List<Role> resolveRoles(List<String> codes) {
+        Map<String, Role> roleByCode = new HashMap<String, Role>();
+        for (Role role : roleService.findByCodes(codes)) {
+            roleByCode.put(role.getCode(), role);
+        }
+        List<Role> resolved = new ArrayList<Role>();
+        for (String code : codes) {
+            Role role = roleByCode.get(code);
+            if (role == null) {
+                throw AppException.badRequest("角色不存在: " + code);
+            }
+            resolved.add(role);
+        }
+        return resolved;
+    }
+
     @GetMapping
     public ApiResponse<List<UserSummary>> list(HttpServletRequest http) {
         String scope = orgScope(http);
@@ -91,24 +163,31 @@ public class AdminUserController {
         return ApiResponse.success(users);
     }
 
-    /** 创建用户（凭证 + 初始角色）；机构随后可通过 assign 接口分配。 */
+    /** 创建用户（凭证 + 初始角色）；账号归属创建者本机构。 */
     @PostMapping
     public ApiResponse<UserSummary> create(@RequestBody CreateUserRequest request, HttpServletRequest http) {
         if (request.getPassword() == null || request.getPassword().length() < 8) {
             throw AppException.badRequest("password must be at least 8 characters");
         }
-        String scope = orgScope(http);
+        boolean superAdmin = Boolean.TRUE.equals(http.getAttribute("superAdmin"));
         List<String> roles = request.getRoles() == null ? new ArrayList<String>() : request.getRoles();
-        ensureRolesAllowed(roles, scope);
-        UserSummary user = authClient.createUser(request.getUsername(), request.getPassword(), roles);
-        if (scope != null) {
-            Org org = orgRepository.findByCode(scope)
-                    .orElseThrow(() -> AppException.badRequest("org not found: " + scope));
-            user = authClient.syncIdentity(user.getId(), org.getId(), org.getCode());
-        }
+        ensureSingleRole(roles);
+        // 角色必须是创建者本机构的角色（平台级角色仅超管可选），且编码必须真实存在
+        List<Role> resolvedRoles = resolveRoles(roles);
+        String creatorOrg = creatorOrgResolver.resolve(http);
+        ensureCreatableRoles(resolvedRoles, creatorOrg, superAdmin);
+        Object subject = http.getAttribute("subject");
+        String createBy = subject == null ? "unknown" : subject.toString();
+        String createSource = superAdmin ? "SUPER_ADMIN" : "ORG_ADMIN";
+        UserSummary user = authClient.createUserWithSource(
+                request.getUsername(), request.getPassword(), roles, createBy, createSource);
+        Org org = orgRepository.findByCode(creatorOrg)
+                .orElseThrow(() -> AppException.badRequest("org not found: " + creatorOrg));
+        user = authClient.syncIdentity(user.getId(), org.getId(), org.getCode());
         AdminAuditLogger.success(http, "user.create",
                 user == null ? request.getUsername() : user.getId(),
-                "username=" + request.getUsername() + ", roles=" + roles);
+                "username=" + request.getUsername() + ", roles=" + roles
+                        + ", org=" + creatorOrg);
         return ApiResponse.success(user);
     }
 
@@ -145,9 +224,11 @@ public class AdminUserController {
      * roles 与 orgId 至少提供一个。
      */
     @PostMapping("/{id}/assign")
+    @RequireRoles({"SUPER_ADMIN"})
     public ApiResponse<UserSummary> assign(@PathVariable String id,
                                            @RequestBody AssignRequest request,
                                            HttpServletRequest http) {
+        requireSuperAdmin(http);
         if (request.getRoles() == null && request.getOrgId() == null) {
             throw AppException.badRequest("roles or orgId required");
         }
@@ -172,6 +253,23 @@ public class AdminUserController {
         UserSummary updated = authClient.syncIdentity(id, orgId, orgCode);
         AdminAuditLogger.success(http, "user.assign", id, "roles=" + roles + ", orgId=" + orgId);
         return ApiResponse.success(updated);
+    }
+
+    /** 物理删除用户：机构管理员仅限本机构及下级，平台超管创建的机构管理员受保护。 */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable String id, HttpServletRequest http) {
+        String scope = orgScope(http);
+        UserSummary target = findUser(id);
+        ensureScope(target, scope);
+        Object subject = http.getAttribute("subject");
+        if (subject != null && id.equals(subject.toString())) {
+            throw AppException.forbidden("不能删除当前登录用户");
+        }
+        ensureDeletable(target);
+        authClient.deleteUser(id);
+        AdminAuditLogger.success(http, "user.delete", id,
+                "username=" + target.getUsername() + ", source=" + target.getCreateSource());
+        return ApiResponse.success(null);
     }
 
     private UserSummary findUser(String id) {

@@ -11,6 +11,8 @@ public class UserSummary {
     private long tokenVersion;
     private String orgId;
     private String orgCode;
+    private String createBy;
+    private String createSource;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -26,4 +28,8 @@ public class UserSummary {
     public void setOrgId(String orgId) { this.orgId = orgId; }
     public String getOrgCode() { return orgCode; }
     public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+    public String getCreateSource() { return createSource; }
+    public void setCreateSource(String createSource) { this.createSource = createSource; }
 }

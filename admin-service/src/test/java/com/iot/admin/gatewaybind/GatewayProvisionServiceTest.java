@@ -119,8 +119,8 @@ public class GatewayProvisionServiceTest {
         when(authClient.findUserByOpenid("openid12345678abcd")).thenReturn(null);
         when(orgCodeAllocator.allocate()).thenReturn("000006");
         when(orgService.create(eq("000006"), anyString(), isNull(), isNull(), isNull())).thenReturn(org());
-        when(authClient.createUser(anyString(), anyString(), anyList(), anyString(), anyString()))
-                .thenReturn(user("user-1", "000006"));
+        when(authClient.createUser(anyString(), anyString(), anyList(), anyString(), anyString(),
+                anyString(), anyString())).thenReturn(user("user-1", "000006"));
 
         Map<String, Object> result = service.confirmBind("code-1", "GW0001", "state-1");
 
@@ -133,7 +133,7 @@ public class GatewayProvisionServiceTest {
         inOrder.verify(productService).assignOrgProducts(eq("org-1"), eq(List.of("prod-sys", "prod-iot")));
         inOrder.verify(roleService).syncOrgAdminRole(eq("000006"), anyString(), eq(java.util.Set.of("m1")));
         inOrder.verify(authClient).createUser(anyString(), anyString(), eq(List.of("ORG_ADMIN_000006")),
-                eq("openid12345678abcd"), eq("union-1"));
+                eq("openid12345678abcd"), eq("union-1"), anyString(), eq("WECHAT"));
         inOrder.verify(authClient).syncIdentity(eq("user-1"), eq("org-1"), eq("000006"));
         inOrder.verify(platformClient).bindGateway(eq("GW0001"), eq("000006"), eq("WECHAT"),
                 eq("openid12345678abcd"));
@@ -269,7 +269,8 @@ public class GatewayProvisionServiceTest {
         inOrder.verify(authClient).syncIdentity(eq("user-1"), eq("org-1"), eq("000006"));
         inOrder.verify(platformClient).bindGateway("GW0001", "000006", "WECHAT", "openid-1");
         // 无机构并入开通不建新用户
-        verify(authClient, never()).createUser(anyString(), anyString(), anyList(), anyString(), anyString());
+        verify(authClient, never()).createUser(anyString(), anyString(), anyList(), anyString(), anyString(),
+                anyString(), anyString());
     }
 
     @Test
@@ -280,8 +281,8 @@ public class GatewayProvisionServiceTest {
         when(authClient.findUserByOpenid("openid12345678abcd")).thenReturn(null);
         when(orgCodeAllocator.allocate()).thenReturn("000006");
         when(orgService.create(eq("000006"), anyString(), isNull(), isNull(), isNull())).thenReturn(org());
-        when(authClient.createUser(anyString(), anyString(), anyList(), anyString(), anyString()))
-                .thenReturn(user("user-1", "000006"));
+        when(authClient.createUser(anyString(), anyString(), anyList(), anyString(), anyString(),
+                anyString(), anyString())).thenReturn(user("user-1", "000006"));
 
         Map<String, Object> result = service.scanBind("code-1", "GW0001");
 

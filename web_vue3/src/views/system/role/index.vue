@@ -20,6 +20,19 @@ const roles = ref<RoleView[]>([]);
 const menuTree = ref<MenuNode[]>([]);
 const loading = ref(false);
 
+/**
+ * 新建角色的归属机构固定为创建者所在机构（超管=总部，机构管理员=本机构），
+ * 服务端以自身解析结果为准，这里只做展示与一致性提交。
+ */
+const creatorOrgCode = computed(() => userStore.userInfo?.orgCode || '');
+const creatorOrgName = computed(() => userStore.userInfo?.orgName || creatorOrgCode.value);
+const creatorOrgLabel = computed(() => {
+  if (!creatorOrgCode.value && !creatorOrgName.value) return '—';
+  if (!creatorOrgCode.value) return creatorOrgName.value;
+  if (!creatorOrgName.value || creatorOrgName.value === creatorOrgCode.value) return creatorOrgCode.value;
+  return `${creatorOrgName.value}（${creatorOrgCode.value}）`;
+});
+
 /** 机构管理员只能在 /me 返回的菜单（产品上限内）继续勾选角色菜单。 */
 const allowedMenuIds = computed(() => {
   const ids = new Set<string>();
@@ -94,6 +107,7 @@ async function submit() {
         code: form.code.trim(),
         name: form.name,
         menuIds: form.menuIds,
+        orgCode: creatorOrgCode.value || undefined,
       });
     } else {
       await updateRole(drawer.id, {
@@ -207,6 +221,10 @@ onMounted(refresh);
         <el-form-item :label="$t('role.name')">
           <el-input v-model="form.name" :placeholder="$t('role.namePlaceholder')" />
         </el-form-item>
+        <el-form-item v-if="drawer.mode === 'create'" :label="$t('role.org')">
+          <el-input :model-value="creatorOrgLabel" disabled />
+          <div class="form-tip">{{ $t('role.orgLockedTip') }}</div>
+        </el-form-item>
         <el-form-item :label="$t('role.menuAuth')">
           <el-tree
             ref="menuTreeRef"
@@ -249,6 +267,13 @@ onMounted(refresh);
 .built-in-tip {
   font-size: 12px;
   color: #e6a23c;
+  padding-left: 90px;
+}
+.form-tip {
+  font-size: 12px;
+  color: var(--kb-text-muted);
+  line-height: 1.4;
+  margin-top: 4px;
   padding-left: 90px;
 }
 </style>

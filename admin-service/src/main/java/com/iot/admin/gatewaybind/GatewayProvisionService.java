@@ -219,7 +219,7 @@ public class GatewayProvisionService {
         AuthInternalClient.UserSummary admin;
         try {
             admin = authClient.createUser(username, randomPassword(), List.of(role.getCode()),
-                    openid, identity.getUnionid());
+                    openid, identity.getUnionid(), "wechat:" + maskOpenid(openid), "WECHAT");
         } catch (AppException e) {
             // 跨服务无事务：重试时账号可能已建好（username 冲突），复用既有账号继续
             admin = reuseExistingUser(username, openid);

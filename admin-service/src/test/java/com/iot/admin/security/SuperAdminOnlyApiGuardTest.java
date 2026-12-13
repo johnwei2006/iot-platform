@@ -4,6 +4,7 @@ import com.iot.admin.access.AccessController;
 import com.iot.admin.menu.MenuController;
 import com.iot.admin.parameter.ParameterController;
 import com.iot.admin.product.ProductController;
+import com.iot.admin.user.AdminUserController;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -62,6 +63,12 @@ class SuperAdminOnlyApiGuardTest {
                 ProductController.OrgProductRequest.class, jakarta.servlet.http.HttpServletRequest.class);
         assertSuperAdminOnly(ProductController.class, "deleteOrgProduct", String.class,
                 jakarta.servlet.http.HttpServletRequest.class);
+    }
+
+    @Test
+    void userAssignIsSuperAdminOnly() {
+        assertSuperAdminOnly(AdminUserController.class, "assign", String.class,
+                AdminUserController.AssignRequest.class, jakarta.servlet.http.HttpServletRequest.class);
     }
 
     @Test

@@ -53,11 +53,17 @@ public class InternalUserService {
 
     /** 创建用户（分配凭证），角色与机构信息随后由 identity 接口同步。 */
     public UserSummary create(String username, String password, List<String> roles) {
-        return create(username, password, roles, null, null);
+        return create(username, password, roles, null, null, null, "UNKNOWN");
     }
 
     /** 创建用户（可携带微信身份：openid/unionid，供扫码开通自动建号）。 */
     public UserSummary create(String username, String password, List<String> roles, String openid, String unionid) {
+        return create(username, password, roles, openid, unionid, null, "UNKNOWN");
+    }
+
+    /** 创建用户并写入来源信息（create_by / create_source）。 */
+    public UserSummary create(String username, String password, List<String> roles,
+                              String openid, String unionid, String createBy, String createSource) {
         if (userRepository.findByUsername(username).isPresent()) {
             throw AppException.conflict("username already exists: " + username);
         }
@@ -71,12 +77,15 @@ public class InternalUserService {
         user.setStatus("ENABLED");
         user.setTokenVersion(0L);
         user.setCreatedAt(new java.util.Date());
+        user.setCreateBy(createBy);
+        user.setCreateSource(createSource);
         if (openid != null && !openid.isEmpty()) {
             user.setOpenid(openid);
             user.setUnionid(unionid);
         }
         User saved = userRepository.save(user);
-        log.info("Internal user created: {} ({})", username, saved.getId());
+        log.info("Internal user created: {} ({}) source={} createBy={}",
+                username, saved.getId(), saved.getCreateSource(), saved.getCreateBy());
         return toSummary(saved);
     }
 
@@ -111,6 +120,17 @@ public class InternalUserService {
         log.info("Internal user updated: id={} username={} status={} roles={} tokenVersionBumped={}",
                 saved.getId(), saved.getUsername(), saved.getStatus(), saved.getRoles(), disabling);
         return toSummary(saved);
+    }
+
+    /** 物理删除用户：先撤销会话与状态缓存，再删除 sys_user 记录。 */
+    public void delete(String id) {
+        User user = requireUser(id);
+        sessionRegistry.revokeAll(user.getId(), "USER_DELETED");
+        redis.delete("auth:userver:" + user.getId());
+        userRepository.deleteById(user.getId());
+        log.info("Internal user deleted: id={} username={}", user.getId(), user.getUsername());
+        auditService.record(AuditService.USER_DELETED, user.getId(), user.getUsername(), "admin_service",
+                null, "user deleted via internal api");
     }
 
     /** 重置密码：更新 BCrypt 哈希并递增 tokenVersion 强制全部会话下线。 */
@@ -159,6 +179,8 @@ public class InternalUserService {
         summary.setTokenVersion(user.getTokenVersion());
         summary.setOrgId(user.getOrgId());
         summary.setOrgCode(user.getOrgCode());
+        summary.setCreateBy(user.getCreateBy());
+        summary.setCreateSource(user.getCreateSource());
         return summary;
     }
 
@@ -170,6 +192,8 @@ public class InternalUserService {
         private long tokenVersion;
         private String orgId;
         private String orgCode;
+        private String createBy;
+        private String createSource;
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -185,5 +209,9 @@ public class InternalUserService {
         public void setOrgId(String orgId) { this.orgId = orgId; }
         public String getOrgCode() { return orgCode; }
         public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
+        public String getCreateBy() { return createBy; }
+        public void setCreateBy(String createBy) { this.createBy = createBy; }
+        public String getCreateSource() { return createSource; }
+        public void setCreateSource(String createSource) { this.createSource = createSource; }
     }
 }

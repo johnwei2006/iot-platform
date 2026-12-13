@@ -1,8 +1,10 @@
 package com.iot.admin.role;
 
 import com.iot.admin.common.AppException;
+import com.iot.admin.config.AdminProperties;
 import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
+import com.iot.admin.org.CreatorOrgResolver;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.product.ProductService;
@@ -21,6 +23,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,7 +52,7 @@ class RoleControllerCapTest {
     @BeforeEach
     void setUp() {
         controller = new RoleController(roleService, productService, superAdminOnlyMenus,
-                nonGrantableMenus, orgRepository);
+                nonGrantableMenus, orgRepository, new CreatorOrgResolver(new AdminProperties()));
     }
 
     private HttpServletRequest orgRequest() {
@@ -63,7 +66,26 @@ class RoleControllerCapTest {
     private HttpServletRequest superRequest() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute("superAdmin")).thenReturn(true);
+        // 超管令牌带总部机构（000001）；放宽以免触发未使用桩告警
+        lenient().when(request.getAttribute("org")).thenReturn("000001");
         return request;
+    }
+
+    private Org org(String code) {
+        Org o = new Org();
+        o.setId("o-" + code);
+        o.setCode(code);
+        o.setName("机构" + code);
+        return o;
+    }
+
+    private Role role(String code, String orgCode) {
+        Role r = new Role();
+        r.setId("r-" + code);
+        r.setCode(code);
+        r.setName(code);
+        r.setOrgCode(orgCode);
+        return r;
     }
 
     @Test
@@ -82,6 +104,7 @@ class RoleControllerCapTest {
     void orgAdminCreatedRoleBelongsToOwnOrg() {
         HttpServletRequest request = orgRequest();
         when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
+        when(orgRepository.findByCode("000002")).thenReturn(Optional.of(org("000002")));
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("ORG_ROLE");
         body.setMenuIds(List.of("m-iot"));
@@ -97,6 +120,7 @@ class RoleControllerCapTest {
         HttpServletRequest request = orgRequest();
         when(superAdminOnlyMenus.restrictedMenuIds()).thenReturn(Set.of("m-menu-mgmt"));
         when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
+        when(orgRepository.findByCode("000002")).thenReturn(Optional.of(org("000002")));
         when(roleService.create(anyString(), any(), anyList(), anyString())).thenReturn(new Role());
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("ORG_ROLE");
@@ -155,6 +179,7 @@ class RoleControllerCapTest {
         when(superAdminOnlyMenus.restrictedMenuIds()).thenReturn(Set.of());
         when(nonGrantableMenus.restrictedMenuIds()).thenReturn(Set.of("m-node-create"));
         when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
+        when(orgRepository.findByCode("000002")).thenReturn(Optional.of(org("000002")));
         when(roleService.create(anyString(), any(), anyList(), anyString())).thenReturn(new Role());
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("ORG_ROLE");
@@ -167,15 +192,73 @@ class RoleControllerCapTest {
     }
 
     @Test
-    void superAdminMayCreatePlatformLevelRole() {
+    void superAdminCreatedRoleIsLockedToRootOrg() {
         HttpServletRequest request = superRequest();
+        when(orgRepository.findByCode("000001")).thenReturn(Optional.of(org("000001")));
         RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
         body.setCode("VIEWER");
         when(roleService.create(anyString(), any(), any(), any())).thenReturn(new Role());
 
         controller.create(body, request);
 
-        verify(roleService).create("VIEWER", null, null, null);
+        // 超管创建的角色一律归属总部（000001），不再是平台级空机构
+        verify(roleService).create("VIEWER", null, null, "000001");
+    }
+
+    @Test
+    void roleCreateWithForeignOrgCodeIsRejected() {
+        HttpServletRequest request = superRequest();
+        RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
+        body.setCode("VIEWER");
+        body.setOrgCode("000002");
+
+        AppException error = assertThrows(AppException.class, () -> controller.create(body, request));
+
+        assertTrue(error.getMessage().contains("角色只能创建在创建者所在机构"));
+        verify(roleService, never()).create(anyString(), any(), anyList(), anyString());
+    }
+
+    @Test
+    void orgAdminCreatedRoleCannotDeclareOtherOrg() {
+        HttpServletRequest request = orgRequest();
+        when(productService.allowedMenuIdsForOrg("000002")).thenReturn(Set.of("m-iot"));
+        RoleController.SaveRoleRequest body = new RoleController.SaveRoleRequest();
+        body.setCode("ORG_ROLE");
+        body.setMenuIds(List.of("m-iot"));
+        body.setOrgCode("000003");
+
+        AppException error = assertThrows(AppException.class, () -> controller.create(body, request));
+
+        assertTrue(error.getMessage().contains("角色只能创建在创建者所在机构"));
+        verify(roleService, never()).create(anyString(), any(), anyList(), anyString());
+    }
+
+    @Test
+    void creatableRolesForSuperAdminContainRootOrgAndPlatformLevel() {
+        HttpServletRequest request = superRequest();
+        when(roleService.listAll()).thenReturn(List.of(
+                role("HQ_ROLE", "000001"),
+                role("ORG_ADMIN_000002", "000002"),
+                role("SUPER_ADMIN", null)));
+
+        List<Map<String, Object>> views = controller.creatable(request).getData();
+
+        List<String> codes = views.stream().map(v -> String.valueOf(v.get("code"))).toList();
+        assertEquals(List.of("HQ_ROLE", "SUPER_ADMIN"), codes);
+    }
+
+    @Test
+    void creatableRolesForOrgAdminContainOwnOrgOnly() {
+        HttpServletRequest request = orgRequest();
+        when(roleService.listAll()).thenReturn(List.of(
+                role("HQ_ROLE", "000001"),
+                role("ORG_ADMIN_000002", "000002"),
+                role("SUPER_ADMIN", null)));
+
+        List<Map<String, Object>> views = controller.creatable(request).getData();
+
+        List<String> codes = views.stream().map(v -> String.valueOf(v.get("code"))).toList();
+        assertEquals(List.of("ORG_ADMIN_000002"), codes);
     }
 
     @Test

@@ -13,6 +13,8 @@ public interface UserRepository {
 
     User save(User user);
 
+    void deleteById(String id);
+
     /** 仅更新最后登录时间，避免先查后更新带来的额外数据库往返。 */
     int updateLastLoginAt(String userId, Date at);
 

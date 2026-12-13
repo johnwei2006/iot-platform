@@ -180,6 +180,7 @@ public class ProductService {
         for (String productId : target) {
             ProductOrg relation = new ProductOrg();
             relation.setOrgId(orgId);
+            relation.setOrgCode(org.getCode());
             relation.setProductId(productId);
             relation.setStatus("正式");
             productOrgRepository.save(relation);

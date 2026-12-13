@@ -5,6 +5,7 @@ import com.iot.auth.api.AuthService;
 import com.iot.auth.common.IpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,7 +43,15 @@ public class InternalUserController {
     @PostMapping
     public ApiResponse<InternalUserService.UserSummary> create(@RequestBody CreateUserRequest request) {
         return ApiResponse.success(userService.create(request.getUsername(),
-                request.getPassword(), request.getRoles(), request.getOpenid(), request.getUnionid()));
+                request.getPassword(), request.getRoles(), request.getOpenid(), request.getUnionid(),
+                request.getCreateBy(), request.getCreateSource()));
+    }
+
+    /** 物理删除用户并撤销会话（由 admin-service 经内部 API 调用）。 */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable String id) {
+        userService.delete(id);
+        return ApiResponse.success(null);
     }
 
     /** 按 openid 查用户摘要（微信开通编排）；不存在返回 data=null。 */
@@ -86,6 +95,8 @@ public class InternalUserController {
         private List<String> roles;
         private String openid;
         private String unionid;
+        private String createBy;
+        private String createSource;
         public String getUsername() { return username; }
         public void setUsername(String username) { this.username = username; }
         public String getPassword() { return password; }
@@ -96,6 +107,10 @@ public class InternalUserController {
         public void setOpenid(String openid) { this.openid = openid; }
         public String getUnionid() { return unionid; }
         public void setUnionid(String unionid) { this.unionid = unionid; }
+        public String getCreateBy() { return createBy; }
+        public void setCreateBy(String createBy) { this.createBy = createBy; }
+        public String getCreateSource() { return createSource; }
+        public void setCreateSource(String createSource) { this.createSource = createSource; }
     }
 
     public static class UpdateUserRequest {

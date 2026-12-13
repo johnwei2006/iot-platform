@@ -155,6 +155,8 @@ public class ParameterService {
         if (orgId == null || orgId.isEmpty()) {
             return;
         }
+        Org org = orgRepository.findById(orgId).orElse(null);
+        String orgCode = org == null ? null : org.getCode();
         for (Parameter parameter : parameterMapper.selectList(null)) {
             Long exists = orgParameterMapper.selectCount(new LambdaQueryWrapper<OrgParameter>()
                     .eq(OrgParameter::getOrgId, orgId)
@@ -165,6 +167,7 @@ public class ParameterService {
             OrgParameter copy = new OrgParameter();
             copy.setId(UUID.randomUUID().toString());
             copy.setOrgId(orgId);
+            copy.setOrgCode(orgCode);
             copy.setParameterCode(parameter.getCode());
             copy.setModule(parameter.getModule());
             copy.setValue(parameter.getDefaultValue() == null ? "" : parameter.getDefaultValue());

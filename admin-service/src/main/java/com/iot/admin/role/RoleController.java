@@ -5,6 +5,7 @@ import com.iot.admin.common.ApiResponse;
 import com.iot.admin.common.AppException;
 import com.iot.admin.menu.NonGrantableMenus;
 import com.iot.admin.menu.SuperAdminOnlyMenus;
+import com.iot.admin.org.CreatorOrgResolver;
 import com.iot.admin.org.Org;
 import com.iot.admin.org.OrgRepository;
 import com.iot.admin.product.ProductService;
@@ -42,17 +43,20 @@ public class RoleController {
     private final SuperAdminOnlyMenus superAdminOnlyMenus;
     private final NonGrantableMenus nonGrantableMenus;
     private final OrgRepository orgRepository;
+    private final CreatorOrgResolver creatorOrgResolver;
 
     @Autowired
     public RoleController(RoleService roleService, ProductService productService,
                           SuperAdminOnlyMenus superAdminOnlyMenus,
                           NonGrantableMenus nonGrantableMenus,
-                          OrgRepository orgRepository) {
+                          OrgRepository orgRepository,
+                          CreatorOrgResolver creatorOrgResolver) {
         this.roleService = roleService;
         this.productService = productService;
         this.superAdminOnlyMenus = superAdminOnlyMenus;
         this.nonGrantableMenus = nonGrantableMenus;
         this.orgRepository = orgRepository;
+        this.creatorOrgResolver = creatorOrgResolver;
     }
 
     /** 平台超管返回 null；机构管理员返回所属机构编码。 */
@@ -74,6 +78,31 @@ public class RoleController {
         return ApiResponse.success(result);
     }
 
+    /**
+     * 新增用户时可选择的角色：只能选本机构（及下级机构）的角色；
+     * 平台级角色（org_code 为空，如内置 SUPER_ADMIN）仅平台超管可见。
+     * 与 {@link com.iot.admin.user.AdminUserController} 的创建校验保持同一套规则。
+     */
+    @GetMapping("/creatable")
+    public ApiResponse<List<Map<String, Object>>> creatable(HttpServletRequest http) {
+        String creatorOrg = creatorOrgResolver.resolve(http);
+        boolean superAdmin = Boolean.TRUE.equals(http.getAttribute("superAdmin"));
+        List<Map<String, Object>> result = roleService.listAll().stream()
+                .filter((role) -> isCreatable(role, creatorOrg, superAdmin))
+                .map(this::toView)
+                .collect(Collectors.toList());
+        return ApiResponse.success(result);
+    }
+
+    /** 角色是否可用于「新增用户」：平台级角色仅超管；其余须落在创建者本机构范围内。 */
+    private boolean isCreatable(Role role, String creatorOrg, boolean superAdmin) {
+        String orgCode = role.getOrgCode() == null ? "" : role.getOrgCode().trim();
+        if (orgCode.isEmpty()) {
+            return superAdmin;
+        }
+        return creatorOrg != null && orgCode.startsWith(creatorOrg);
+    }
+
     @PostMapping
     public ApiResponse<Role> create(@RequestBody SaveRoleRequest request, HttpServletRequest http) {
         if (request.getCode() == null || request.getCode().trim().isEmpty()) {
@@ -81,12 +110,18 @@ public class RoleController {
         }
         String scope = orgScope(http);
         enforceProductCap(request, scope);
-        // 机构管理员创建的角色强制归属本机构；超管可按 orgCode 指定归属（缺省为平台级）
-        String orgCode = scope != null ? scope : request.getOrgCode();
+        // 新建角色一律归属创建者本机构：超管=总部，机构管理员=自己机构；所属机构不得为空
+        String creatorOrg = creatorOrgResolver.resolve(http);
+        String requested = request.getOrgCode() == null ? null : request.getOrgCode().trim();
+        if (requested != null && !requested.isEmpty() && !requested.equals(creatorOrg)) {
+            throw AppException.forbidden("角色只能创建在创建者所在机构: " + requested);
+        }
+        orgRepository.findByCode(creatorOrg)
+                .orElseThrow(() -> AppException.badRequest("org not found: " + creatorOrg));
         Role role = roleService.create(request.getCode(), request.getName(),
-                request.getMenuIds(), orgCode);
+                request.getMenuIds(), creatorOrg);
         AdminAuditLogger.success(http, "role.create", role.getId(),
-                "code=" + request.getCode() + ", orgCode=" + orgCode);
+                "code=" + request.getCode() + ", orgCode=" + creatorOrg);
         return ApiResponse.success(role);
     }
 

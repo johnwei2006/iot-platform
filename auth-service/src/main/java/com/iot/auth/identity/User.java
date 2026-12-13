@@ -52,6 +52,14 @@ public class User {
     @TableField("last_login_at")
     private Date lastLoginAt;
 
+    /** 创建人账号/subject；由 admin-service 在创建用户时写入。 */
+    @TableField("create_by")
+    private String createBy;
+
+    /** 创建来源：SUPER_ADMIN / ORG_ADMIN / WECHAT / SYSTEM / UNKNOWN。 */
+    @TableField("create_source")
+    private String createSource = "UNKNOWN";
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getUsername() { return username; }
@@ -78,6 +86,10 @@ public class User {
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
     public Date getLastLoginAt() { return lastLoginAt; }
     public void setLastLoginAt(Date lastLoginAt) { this.lastLoginAt = lastLoginAt; }
+    public String getCreateBy() { return createBy; }
+    public void setCreateBy(String createBy) { this.createBy = createBy; }
+    public String getCreateSource() { return createSource; }
+    public void setCreateSource(String createSource) { this.createSource = createSource == null ? "UNKNOWN" : createSource; }
 
     public boolean isEnabled() {
         return "ENABLED".equals(status);

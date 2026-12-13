@@ -42,6 +42,11 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
+    public void deleteById(String id) {
+        mapper.deleteById(id);
+    }
+
+    @Override
     public int updateLastLoginAt(String userId, Date at) {
         return mapper.updateLastLoginAt(userId, at);
     }

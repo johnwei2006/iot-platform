@@ -1,22 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
-import { Plus, RefreshRight } from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Delete, Plus, RefreshRight } from '@element-plus/icons-vue';
 import {
   assignAdminUser,
   createAdminUser,
+  deleteAdminUser,
   fetchAdminUsers,
   resetAdminUserPassword,
   updateAdminUser,
 } from '@/api/system/user';
 import { fetchOrgTree } from '@/api/system/org';
-import { fetchRoles } from '@/api/system/role';
+import { fetchCreatableRoles, fetchRoles } from '@/api/system/role';
+import { useUserStore } from '@/stores/modules/user';
 import type { AdminUser, OrgNode, RoleView } from '@/types';
 
 const { t } = useI18n();
+const userStore = useUserStore();
+const isSuperAdmin = computed(
+  () => userStore.superAdmin || userStore.roles.some((r) => String(r).toUpperCase() === 'SUPER_ADMIN'),
+);
 const users = ref<AdminUser[]>([]);
 const roles = ref<RoleView[]>([]);
+/** 新增用户可选角色：仅本机构（含下级）角色，平台级角色仅超管可见。 */
+const creatableRoles = ref<RoleView[]>([]);
 const orgTree = ref<OrgNode[]>([]);
 const loading = ref(false);
 const keyword = ref('');
@@ -27,8 +35,17 @@ const filtered = computed(() =>
   ),
 );
 
+/** 平台超管创建且仍持有本机构管理员角色的账号不可删除，与后端保护规则一致。 */
+function isProtectedOrgAdmin(user: AdminUser): boolean {
+  if (String(user.createSource ?? '').toUpperCase() !== 'SUPER_ADMIN') return false;
+  const expected = user.orgCode ? `ORG_ADMIN_${user.orgCode}` : null;
+  return (user.roles ?? []).some(
+    (role) => role === 'ORG_ADMIN' || (!!expected && role === expected),
+  );
+}
+
 const createDialog = reactive({ visible: false });
-const createForm = reactive({ username: '', password: '', roles: [] as string[] });
+const createForm = reactive({ username: '', password: '', role: '' });
 
 const assignDialog = reactive({ visible: false, id: '', username: '' });
 const assignForm = reactive({ roles: [] as string[], orgId: '' });
@@ -39,10 +56,17 @@ const resetForm = reactive({ password: '' });
 async function refresh() {
   loading.value = true;
   try {
-    const [u, r, tree] = await Promise.all([fetchAdminUsers(), fetchRoles(), fetchOrgTree()]);
+    const [u, r, tree, cr] = await Promise.all([
+      fetchAdminUsers(),
+      fetchRoles(),
+      fetchOrgTree(),
+      // 可选角色范围接口失败不影响列表渲染，仅新增下拉为空
+      fetchCreatableRoles().catch(() => [] as RoleView[]),
+    ]);
     users.value = u;
     roles.value = r;
     orgTree.value = tree;
+    creatableRoles.value = cr;
   } catch (error) {
     ElMessage.error((error as Error).message || t('user.loadFailed'));
   } finally {
@@ -53,12 +77,12 @@ async function refresh() {
 function openCreate() {
   createForm.username = '';
   createForm.password = '';
-  createForm.roles = [];
+  createForm.role = '';
   createDialog.visible = true;
 }
 
 async function submitCreate() {
-  if (!createForm.username.trim() || createForm.password.length < 8) {
+  if (!createForm.username.trim() || createForm.password.length < 8 || !createForm.role) {
     ElMessage.warning(t('user.createInvalid'));
     return;
   }
@@ -66,7 +90,7 @@ async function submitCreate() {
     await createAdminUser({
       username: createForm.username.trim(),
       password: createForm.password,
-      roles: createForm.roles,
+      roles: [createForm.role],
     });
     ElMessage.success(t('sensorGroups.created'));
     createDialog.visible = false;
@@ -117,6 +141,29 @@ async function submitReset() {
     await refresh();
   } catch (error) {
     ElMessage.error((error as Error).message || t('user.resetFailed'));
+  }
+}
+
+async function removeUser(user: AdminUser) {
+  if (isProtectedOrgAdmin(user)) {
+    ElMessage.warning(t('user.protectedAdminTip'));
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(t('user.deleteConfirm', { name: user.username }), t('user.deleteUser'), {
+      type: 'warning',
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
+    });
+  } catch {
+    return;
+  }
+  try {
+    await deleteAdminUser(user.id);
+    ElMessage.success(t('user.deleted'));
+    await refresh();
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('user.deleteFailed'));
   }
 }
 
@@ -176,10 +223,16 @@ onMounted(refresh);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('common.actions')" width="240" fixed="right">
+        <el-table-column :label="$t('common.actions')" width="300" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" v-permission="'system:user:assign'" @click="openAssign(row)">
+            <el-button v-if="isSuperAdmin" link type="primary" size="small"
+              v-permission="'system:user:assign'" @click="openAssign(row)">
               {{ $t('user.assignOrgRole') }}
+            </el-button>
+            <el-button v-if="!isProtectedOrgAdmin(row)" link type="danger" size="small"
+              v-permission="'system:user:delete'" @click="removeUser(row)">
+              <el-icon class="btn-icon"><Delete /></el-icon>
+              {{ $t('user.deleteUser') }}
             </el-button>
             <el-button link type="warning" size="small" v-permission="'system:user:reset-password'" @click="openReset(row)">
               <el-icon class="btn-icon"><RefreshRight /></el-icon>
@@ -204,9 +257,10 @@ onMounted(refresh);
           <el-input v-model="createForm.password" type="password" show-password :placeholder="$t('user.passwordPlaceholder')" />
         </el-form-item>
         <el-form-item :label="$t('user.role')">
-          <el-select v-model="createForm.roles" multiple :placeholder="$t('user.multiSelect')" style="width: 100%">
-            <el-option v-for="role in roles" :key="role.id" :value="role.code" :label="`${role.name}（${role.code}）`" />
+          <el-select v-model="createForm.role" :placeholder="$t('user.roleSelectPlaceholder')" style="width: 100%">
+            <el-option v-for="role in creatableRoles" :key="role.id" :value="role.code" :label="`${role.name}（${role.code}）`" />
           </el-select>
+          <div class="form-tip">{{ $t('user.roleScopeHint') }}</div>
         </el-form-item>
       </el-form>
       <template #footer>

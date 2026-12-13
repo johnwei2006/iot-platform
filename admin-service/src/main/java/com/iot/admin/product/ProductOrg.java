@@ -20,6 +20,10 @@ public class ProductOrg {
     @TableField("org_id")
     private String orgId;
 
+    /** 机构编码（创建时随 org_id 带出） */
+    @TableField("org_code")
+    private String orgCode;
+
     @TableField("sso_nav_name")
     private String ssoNavName;
 
@@ -43,6 +47,8 @@ public class ProductOrg {
     public void setProductId(String productId) { this.productId = productId; }
     public String getOrgId() { return orgId; }
     public void setOrgId(String orgId) { this.orgId = orgId; }
+    public String getOrgCode() { return orgCode; }
+    public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
     public String getSsoNavName() { return ssoNavName; }
     public void setSsoNavName(String ssoNavName) { this.ssoNavName = ssoNavName; }
     public Date getValidFrom() { return validFrom; }

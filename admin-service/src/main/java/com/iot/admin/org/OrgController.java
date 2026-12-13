@@ -172,8 +172,10 @@ public class OrgController {
         productService.assignOrgProducts(org.getId(), request.getProductIds());
         Role role = roleService.syncOrgAdminRole(org.getCode(), org.getName(),
                 productService.allowedMenuIdsForOrg(org.getCode()));
-        AuthInternalClient.UserSummary admin = authClient.createUser(adminUsername, request.getAdminPassword(),
-                List.of(role.getCode()));
+        Object subject = http.getAttribute("subject");
+        AuthInternalClient.UserSummary admin = authClient.createUserWithSource(
+                adminUsername, request.getAdminPassword(), List.of(role.getCode()),
+                subject == null ? "unknown" : subject.toString(), "SUPER_ADMIN");
         authClient.syncIdentity(admin.getId(), org.getId(), org.getCode());
         AdminAuditLogger.success(http, "org.createWithAdmin", org.getId(),
                 "code=" + request.getCode() + ", adminUsername=" + adminUsername

@@ -39,6 +39,8 @@ public class AuthInternalClient {
         private long tokenVersion;
         private String orgId;
         private String orgCode;
+        private String createBy;
+        private String createSource;
 
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
@@ -54,6 +56,10 @@ public class AuthInternalClient {
         public void setOrgId(String orgId) { this.orgId = orgId; }
         public String getOrgCode() { return orgCode; }
         public void setOrgCode(String orgCode) { this.orgCode = orgCode; }
+        public String getCreateBy() { return createBy; }
+        public void setCreateBy(String createBy) { this.createBy = createBy; }
+        public String getCreateSource() { return createSource; }
+        public void setCreateSource(String createSource) { this.createSource = createSource; }
     }
 
     public List<UserSummary> listUsers() {
@@ -70,6 +76,18 @@ public class AuthInternalClient {
 
     /** 创建用户（可携带微信身份，供扫码开通自动建号）。 */
     public UserSummary createUser(String username, String password, List<String> roles, String openid, String unionid) {
+        return createUser(username, password, roles, openid, unionid, null, null);
+    }
+
+    /** 创建用户并携带来源信息（create_by / create_source）。 */
+    public UserSummary createUserWithSource(String username, String password, List<String> roles,
+                                            String createBy, String createSource) {
+        return createUser(username, password, roles, null, null, createBy, createSource);
+    }
+
+    /** 创建用户：同时支持微信身份与来源信息，供 admin-service 各创建路径统一写入。 */
+    public UserSummary createUser(String username, String password, List<String> roles,
+                                  String openid, String unionid, String createBy, String createSource) {
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("username", username);
         body.put("password", password);
@@ -78,7 +96,18 @@ public class AuthInternalClient {
             body.put("openid", openid);
             body.put("unionid", unionid);
         }
+        if (createBy != null && !createBy.isEmpty()) {
+            body.put("createBy", createBy);
+        }
+        if (createSource != null && !createSource.isEmpty()) {
+            body.put("createSource", createSource);
+        }
         return toLegacy(unwrap(feignClient.createUser(body), "create user"));
+    }
+
+    /** 物理删除用户（auth-service 同时撤销会话）。 */
+    public void deleteUser(String id) {
+        unwrap(feignClient.deleteUser(id), "delete user " + id);
     }
 
     /** 按 openid 查用户；不存在返回 null。 */
@@ -166,6 +195,8 @@ public class AuthInternalClient {
         u.setTokenVersion(shared.getTokenVersion());
         u.setOrgId(shared.getOrgId());
         u.setOrgCode(shared.getOrgCode());
+        u.setCreateBy(shared.getCreateBy());
+        u.setCreateSource(shared.getCreateSource());
         return u;
     }
 }

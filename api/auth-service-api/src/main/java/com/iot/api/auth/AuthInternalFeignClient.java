@@ -1,6 +1,7 @@
 package com.iot.api.auth;
 
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +29,10 @@ public interface AuthInternalFeignClient {
 
     @PostMapping("/internal/users")
     ApiResponse<UserSummary> createUser(@RequestBody Map<String, Object> body);
+
+    /** 物理删除用户并撤销全部会话。 */
+    @DeleteMapping("/internal/users/{id}")
+    ApiResponse<Void> deleteUser(@PathVariable("id") String id);
 
     @PutMapping("/internal/users/{id}")
     ApiResponse<UserSummary> updateUser(@PathVariable("id") String id, @RequestBody Map<String, Object> body);

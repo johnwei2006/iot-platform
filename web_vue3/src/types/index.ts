@@ -105,6 +105,10 @@ export interface AdminUser {
   tokenVersion?: number;
   orgId?: string;
   orgCode?: string;
+  /** 创建人账号/subject；由后端内部接口写入 */
+  createBy?: string;
+  /** 创建来源：SUPER_ADMIN / ORG_ADMIN / WECHAT / SYSTEM / UNKNOWN */
+  createSource?: string;
 }
 
 /** 产品主数据（sys_product） */

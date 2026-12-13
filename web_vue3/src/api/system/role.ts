@@ -5,10 +5,17 @@ export function fetchRoles(): Promise<RoleView[]> {
   return unwrap<RoleView[]>(adminHttp.get('/api/admin/roles'));
 }
 
+/** 新增用户时可选择的角色：本机构角色（平台级角色仅超管可见）。 */
+export function fetchCreatableRoles(): Promise<RoleView[]> {
+  return unwrap<RoleView[]>(adminHttp.get('/api/admin/roles/creatable'));
+}
+
 export function createRole(payload: {
   code: string;
   name: string;
   menuIds: string[];
+  /** 归属机构编码：服务端以创建者所在机构为准，此处仅作校验 */
+  orgCode?: string;
 }): Promise<RoleView> {
   return unwrap<RoleView>(adminHttp.post('/api/admin/roles', payload));
 }

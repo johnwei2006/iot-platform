@@ -21,6 +21,7 @@ public class AuditService {
     public static final String REVOKE_ALL = "REVOKE_ALL";
     public static final String REFRESH_REUSE = "REFRESH_REUSE";
     public static final String SSO_EXCHANGE = "SSO_EXCHANGE";
+    public static final String USER_DELETED = "USER_DELETED";
 
     private static final Logger log = LoggerFactory.getLogger(AuditService.class);
     private static final long WARN_INTERVAL_MS = 60_000L;
