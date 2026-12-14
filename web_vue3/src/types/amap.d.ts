@@ -42,11 +42,19 @@ export interface AmapText {
   setMap(map: AmapMap | null): void;
 }
 
+/** 点标记：机构位置选点、区域落点都用它。 */
+export interface AmapMarker {
+  setPosition(position: [number, number] | AmapLngLat): void;
+  getPosition(): AmapLngLat;
+  setMap(map: AmapMap | null): void;
+}
+
 export interface AmapNamespace {
   Map: new (container: HTMLElement | string, options?: Record<string, unknown>) => AmapMap;
   LngLat: new (lng: number, lat: number) => AmapLngLat;
   Text: new (options?: Record<string, unknown>) => AmapText;
   Polygon: new (options?: Record<string, unknown>) => AmapPolygon;
+  Marker: new (options?: Record<string, unknown>) => AmapMarker;
   MouseTool: new (map: AmapMap) => AmapMouseTool;
   PolyEditor: new (map: AmapMap, polygon: AmapPolygon, options?: Record<string, unknown>) => AmapPolyEditor;
   TileLayer: {

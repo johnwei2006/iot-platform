@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -85,6 +86,32 @@ class MeControllerTest {
 
         assertEquals(params, data.get("parameters"));
         assertEquals("000002", ((Map<String, Object>) data.get("user")).get("orgCode"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void meCarriesOrgLocationCoordinates() {
+        Org org = new Org();
+        org.setCode("000002");
+        org.setName("测试一级机构");
+        org.setLongitude("116.397428");
+        org.setLatitude("39.909230");
+        when(orgRepository.findByCode("000002")).thenReturn(Optional.of(org));
+
+        Map<String, Object> user = (Map<String, Object>) controller.me(request()).getData().get("user");
+
+        assertEquals("116.397428", user.get("orgLongitude"));
+        assertEquals("39.909230", user.get("orgLatitude"));
+        assertEquals("测试一级机构", user.get("orgName"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void meWithoutOrgLocationKeepsCoordinatesNull() {
+        Map<String, Object> user = (Map<String, Object>) controller.me(request()).getData().get("user");
+
+        assertNull(user.get("orgLongitude"));
+        assertNull(user.get("orgLatitude"));
     }
 
     @Test

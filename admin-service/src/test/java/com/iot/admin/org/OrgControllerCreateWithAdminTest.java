@@ -92,7 +92,7 @@ class OrgControllerCreateWithAdminTest {
         admin.setId("u9");
         admin.setUsername("orgadmin003");
 
-        when(orgService.create("000003", "测试机构", null, null, null)).thenReturn(org);
+        when(orgService.create("000003", "测试机构", null, null, null, null, null)).thenReturn(org);
         when(productService.assignOrgProducts("o3", List.of("p-iot", "p-farm")))
                 .thenReturn(List.of("p-iot", "p-farm"));
         when(productService.allowedMenuIdsForOrg("000003")).thenReturn(Set.of("m-1", "m-2"));
@@ -116,7 +116,7 @@ class OrgControllerCreateWithAdminTest {
     void missingProductsRejectedBeforeAnythingCreated() {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("orgadmin003", "12345687", List.of()), superAdmin()));
-        verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(orgService, never()).create(anyString(), anyString(), any(), any(), any(), any(), any());
         verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 
@@ -124,7 +124,7 @@ class OrgControllerCreateWithAdminTest {
     void shortPasswordRejectedBeforeAnythingCreated() {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("orgadmin003", "1234567", List.of("p-iot")), superAdmin()));
-        verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(orgService, never()).create(anyString(), anyString(), any(), any(), any(), any(), any());
         verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 
@@ -132,7 +132,7 @@ class OrgControllerCreateWithAdminTest {
     void blankUsernameRejectedBeforeAnythingCreated() {
         assertThrows(AppException.class,
                 () -> controller.createWithAdmin(body("  ", "12345687", List.of("p-iot")), superAdmin()));
-        verify(orgService, never()).create(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(orgService, never()).create(anyString(), anyString(), any(), any(), any(), any(), any());
         verify(authClient, never()).createUserWithSource(anyString(), anyString(), anyList(), anyString(), anyString());
     }
 

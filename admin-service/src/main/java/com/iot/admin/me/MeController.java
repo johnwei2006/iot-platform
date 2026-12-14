@@ -70,7 +70,7 @@ public class MeController {
         List<String> menuIds = menuIdsOf(resolved.getMenus());
 
         Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("user", userInfo(subject, roles, orgCode, orgNameOf(orgCode), superAdmin));
+        result.put("user", userInfo(subject, roles, orgCode, orgOf(orgCode), superAdmin));
         result.put("menus", superAdmin ? menuService.tree() : menuService.treeOf(menuIds));
         result.put("perms", resolved.getPerms());
         result.put("products", resolved.getProducts());
@@ -96,23 +96,30 @@ public class MeController {
         }
     }
 
+    /**
+     * 当前账号所属机构；机构不存在时返回 null。
+     * 名称与经纬度一次查出即可，避免为坐标再查一次库。
+     */
+    private Org orgOf(String orgCode) {
+        if (orgCode == null || orgCode.isEmpty()) {
+            return null;
+        }
+        return orgRepository.findByCode(orgCode).orElse(null);
+    }
+
     private Map<String, Object> userInfo(String subject, List<String> roles,
-                                         String orgCode, String orgName, boolean superAdmin) {
+                                         String orgCode, Org org, boolean superAdmin) {
         Map<String, Object> user = new LinkedHashMap<String, Object>();
         user.put("id", subject);
         user.put("username", subject);
         user.put("roles", roles == null ? new ArrayList<String>() : roles);
         user.put("orgCode", orgCode);
-        user.put("orgName", orgName);
+        // 未匹配到机构时回退显示编码本身
+        user.put("orgName", org != null ? org.getName() : (orgCode == null ? "" : orgCode));
+        // 机构位置：前端地图默认定位到所属机构；未设置位置时为 null
+        user.put("orgLongitude", org == null ? null : org.getLongitude());
+        user.put("orgLatitude", org == null ? null : org.getLatitude());
         user.put("superAdmin", superAdmin);
         return user;
-    }
-
-    /** 机构编码 → 名称；未匹配时回退显示编码本身。 */
-    private String orgNameOf(String orgCode) {
-        if (orgCode == null || orgCode.isEmpty()) {
-            return "";
-        }
-        return orgRepository.findByCode(orgCode).map(Org::getName).orElse(orgCode);
     }
 }

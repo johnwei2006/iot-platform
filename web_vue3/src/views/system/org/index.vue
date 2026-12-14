@@ -8,6 +8,8 @@ import { fetchProducts } from '@/api/system/product';
 import { useUserStore } from '@/stores/modules/user';
 import type { OrgNode, OrgRecord, ProductRecord } from '@/types';
 import { ORG_MAX_LEVEL, isTopLevelOrg, isValidOrgCode, orgLevelOf } from '@/utils/org';
+import MapPicker from '@/components/MapPicker.vue';
+import type { LocationValue } from '@/utils/map';
 import ProductAssignDialog from './ProductAssignDialog.vue';
 
 const { t } = useI18n();
@@ -31,6 +33,16 @@ const dialog = reactive({
 const form = reactive({
   code: '', name: '', leader: '', phone: '', sort: '0', status: 'ENABLED',
   adminUsername: '', adminPassword: '',
+  // 机构位置：地图选点写入经纬度，供地图默认定位到所属机构
+  longitude: '', latitude: '',
+});
+/** 选点组件与表单的双向绑定。 */
+const location = computed<LocationValue>({
+  get: () => ({ longitude: form.longitude, latitude: form.latitude }),
+  set: (value) => {
+    form.longitude = value.longitude;
+    form.latitude = value.latitude;
+  },
 });
 const assign = reactive({ visible: false, orgId: '', orgName: '' });
 
@@ -100,6 +112,8 @@ async function openCreate(parent?: OrgRecord) {
   form.status = 'ENABLED';
   form.adminUsername = '';
   form.adminPassword = '12345687';
+  form.longitude = '';
+  form.latitude = '';
   dialog.parentCode = parent?.code ?? '';
   wizard.step = 1;
   selectedProducts.value = [];
@@ -167,6 +181,8 @@ function openEdit(record: OrgRecord) {
   form.phone = record.phone ?? '';
   form.sort = record.sort ?? '0';
   form.status = record.status ?? 'ENABLED';
+  form.longitude = record.longitude ?? '';
+  form.latitude = record.latitude ?? '';
   dialog.visible = true;
 }
 
@@ -198,18 +214,24 @@ async function submit() {
         }
         await createOrgWithAdmin({
           code, name: form.name, leader: form.leader, phone: form.phone, sort: form.sort,
+          longitude: form.longitude, latitude: form.latitude,
           productIds: selectedProducts.value,
           adminUsername: form.adminUsername.trim(), adminPassword: form.adminPassword,
         });
         ElMessage.success(t('org.createdWithRole'));
       } else {
-        await createOrg({ code, name: form.name, leader: form.leader, phone: form.phone, sort: form.sort });
+        await createOrg({
+          code, name: form.name, leader: form.leader, phone: form.phone, sort: form.sort,
+          longitude: form.longitude, latitude: form.latitude,
+        });
       }
     } else {
       await updateOrg(dialog.id, {
         name: form.name,
         leader: form.leader,
         phone: form.phone,
+        longitude: form.longitude,
+        latitude: form.latitude,
         sort: form.sort,
         status: form.status,
       });
@@ -371,6 +393,9 @@ onMounted(refresh);
           </el-form-item>
           <el-form-item :label="$t('org.sort')">
             <el-input v-model="form.sort" :placeholder="$t('org.sortPlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="$t('org.location')">
+            <MapPicker v-model="location" />
           </el-form-item>
         </template>
         <!-- 向导第 2 步：分配产品（必选，至少一个） -->

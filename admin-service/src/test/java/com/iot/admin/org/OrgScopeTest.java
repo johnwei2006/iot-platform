@@ -95,13 +95,13 @@ class OrgScopeTest {
     @Test
     void orgAdminCanCreateChildWithinOwnScope() {
         when(orgService.parentCodeOf("00000201")).thenReturn("000002");
-        when(orgService.create("00000201", "二级机构", null, null, null))
+        when(orgService.create("00000201", "二级机构", null, null, null, null, null))
                 .thenReturn(org("o3", "00000201"));
 
         Org result = controller.create(createBody("00000201", "二级机构"), orgAdmin()).getData();
 
         assertEquals("00000201", result.getCode());
-        verify(orgService).create("00000201", "二级机构", null, null, null);
+        verify(orgService).create("00000201", "二级机构", null, null, null, null, null);
     }
 
     @Test
@@ -110,7 +110,7 @@ class OrgScopeTest {
 
         assertThrows(AppException.class,
                 () -> controller.create(createBody("00000101", "其他机构"), orgAdmin()));
-        verify(orgService, never()).create("00000101", "其他机构", null, null, null);
+        verify(orgService, never()).create("00000101", "其他机构", null, null, null, null, null);
     }
 
     @Test
@@ -119,7 +119,7 @@ class OrgScopeTest {
 
         assertThrows(AppException.class,
                 () -> controller.create(createBody("000003", "一级机构"), orgAdmin()));
-        verify(orgService, never()).create("000003", "一级机构", null, null, null);
+        verify(orgService, never()).create("000003", "一级机构", null, null, null, null, null);
     }
 
     @Test
@@ -130,7 +130,7 @@ class OrgScopeTest {
 
         assertThrows(AppException.class,
                 () -> controller.create(createBody("00000201", "二级机构"), request));
-        verify(orgService, never()).create("00000201", "二级机构", null, null, null);
+        verify(orgService, never()).create("00000201", "二级机构", null, null, null, null, null);
     }
 
     @Test

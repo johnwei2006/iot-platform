@@ -54,8 +54,15 @@ public class OrgService {
         return OrgCode.parentCodeOf(code);
     }
 
-    @Transactional
+    /** 创建机构（不含位置信息；微信扫码开通链路沿用该签名）。 */
     public Org create(String code, String name, String leader, String phone, String sort) {
+        return create(code, name, leader, phone, sort, null, null);
+    }
+
+    /** 创建机构，可同时记录所在位置经纬度（地图选点结果）。 */
+    @Transactional
+    public Org create(String code, String name, String leader, String phone, String sort,
+                       String longitude, String latitude) {
         validateCode(code);
         if (orgRepository.findByCode(code).isPresent()) {
             throw AppException.conflict("org code already exists: " + code);
@@ -70,6 +77,8 @@ public class OrgService {
         org.setParentCode(parentCode);
         org.setLeader(leader);
         org.setPhone(phone);
+        org.setLongitude(normalizeCoordinate(longitude, "longitude", -180, 180));
+        org.setLatitude(normalizeCoordinate(latitude, "latitude", -90, 90));
         org.setSort(sort == null ? "0" : sort);
         Org saved = orgRepository.save(org);
         if (parameterService != null) {
@@ -78,8 +87,18 @@ public class OrgService {
         return saved;
     }
 
-    /** 更新机构（编码不可修改，层级语义绑定编码；改名/联系方式/排序/启停）。 */
+    /** 更新机构（不含位置信息）。 */
     public Org update(String id, String name, String leader, String phone, String sort, String status) {
+        return update(id, name, leader, phone, sort, status, null, null);
+    }
+
+    /**
+     * 更新机构（编码不可修改，层级语义绑定编码；改名/联系方式/排序/启停/位置）。
+     *
+     * <p>经纬度为 null 表示不修改（保持原值），空串表示清空。</p>
+     */
+    public Org update(String id, String name, String leader, String phone, String sort, String status,
+                       String longitude, String latitude) {
         Org org = orgRepository.findById(id)
                 .orElseThrow(() -> AppException.notFound("org not found: " + id));
         if (name != null) {
@@ -90,6 +109,12 @@ public class OrgService {
         }
         if (phone != null) {
             org.setPhone(phone);
+        }
+        if (longitude != null) {
+            org.setLongitude(normalizeCoordinate(longitude, "longitude", -180, 180));
+        }
+        if (latitude != null) {
+            org.setLatitude(normalizeCoordinate(latitude, "latitude", -90, 90));
         }
         if (sort != null) {
             org.setSort(sort);
@@ -137,6 +162,8 @@ public class OrgService {
             node.put("parentCode", org.getParentCode());
             node.put("leader", org.getLeader());
             node.put("phone", org.getPhone());
+            node.put("longitude", org.getLongitude());
+            node.put("latitude", org.getLatitude());
             node.put("sort", org.getSort());
             node.put("status", org.getStatus());
             node.put("level", levelOf(org.getCode()));
@@ -161,5 +188,35 @@ public class OrgService {
     /** 删除守护：检查某机构（含子机构前缀）下是否仍有用户。 */
     public interface UserOrgChecker {
         boolean hasUsersUnder(String orgCode);
+    }
+
+    /** 去除首尾空白；空白串归一为 null（未设置位置）。 */
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * 归一化经纬度：空白串 → null（未设置位置）；非数字或超出取值范围 → 直接拒绝，
+     * 避免把坏坐标写进机构档案、进而让地图初始化报错。
+     */
+    private static String normalizeCoordinate(String value, String field, double min, double max) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) {
+            return null;
+        }
+        double parsed;
+        try {
+            parsed = Double.parseDouble(trimmed);
+        } catch (NumberFormatException e) {
+            throw AppException.badRequest(field + " 非法: " + trimmed);
+        }
+        if (parsed < min || parsed > max) {
+            throw AppException.badRequest(field + " 超出范围: " + trimmed);
+        }
+        return trimmed;
     }
 }

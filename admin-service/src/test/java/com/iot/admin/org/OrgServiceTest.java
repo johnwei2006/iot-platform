@@ -12,6 +12,7 @@ import org.mockito.quality.Strictness;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -167,5 +168,77 @@ public class OrgServiceTest {
         orgService.delete("id-00000101", userOrgChecker);
 
         verify(orgRepository).delete(leaf);
+    }
+
+    @Test
+    public void createStoresLocationCoordinates() {
+        when(orgRepository.findByCode("000001")).thenReturn(Optional.of(org("000001", "总部")));
+        when(orgRepository.findByCode("00000102")).thenReturn(Optional.empty());
+        when(orgRepository.save(any(Org.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Org created = orgService.create("00000102", "研发部", null, null, null,
+                "116.397428", "39.909230");
+
+        assertEquals("116.397428", created.getLongitude());
+        assertEquals("39.909230", created.getLatitude());
+    }
+
+    @Test
+    public void createRejectsOutOfRangeCoordinates() {
+        when(orgRepository.findByCode("000001")).thenReturn(Optional.of(org("000001", "总部")));
+        when(orgRepository.findByCode("00000102")).thenReturn(Optional.empty());
+
+        try {
+            orgService.create("00000102", "研发部", null, null, null, "999", "39.9");
+            fail("out of range longitude should be rejected");
+        } catch (AppException e) {
+            assertEquals(400, e.getResultCode().getCode());
+        }
+        try {
+            orgService.create("00000102", "研发部", null, null, null, "116.4", "abc");
+            fail("non numeric latitude should be rejected");
+        } catch (AppException e) {
+            assertEquals(400, e.getResultCode().getCode());
+        }
+        verify(orgRepository, never()).save(any(Org.class));
+    }
+
+    @Test
+    public void updateKeepsCoordinatesWhenNullAndClearsWhenBlank() {
+        Org target = org("00000102", "研发部");
+        target.setLongitude("116.4");
+        target.setLatitude("39.9");
+        when(orgRepository.findById("id-00000102")).thenReturn(Optional.of(target));
+        when(orgRepository.save(any(Org.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // null 表示不修改
+        Org kept = orgService.update("id-00000102", null, null, null, null, null, null, null);
+        assertEquals("116.4", kept.getLongitude());
+        assertEquals("39.9", kept.getLatitude());
+
+        // 空串表示清空
+        Org cleared = orgService.update("id-00000102", null, null, null, null, null, "", "");
+        assertNull(cleared.getLongitude());
+        assertNull(cleared.getLatitude());
+
+        // 正常写新坐标
+        Org updated = orgService.update("id-00000102", null, null, null, null, null,
+                "121.473701", "31.230416");
+        assertEquals("121.473701", updated.getLongitude());
+        assertEquals("31.230416", updated.getLatitude());
+    }
+
+    @Test
+    public void treeCarriesLocationCoordinates() {
+        Org located = org("000002", "测试一级机构");
+        located.setLongitude("116.4");
+        located.setLatitude("39.9");
+        when(orgRepository.findAll()).thenReturn(new ArrayList<Org>(Arrays.asList(located)));
+
+        List<Map<String, Object>> tree = orgService.tree();
+
+        assertEquals(1, tree.size());
+        assertEquals("116.4", tree.get(0).get("longitude"));
+        assertEquals("39.9", tree.get(0).get("latitude"));
     }
 }

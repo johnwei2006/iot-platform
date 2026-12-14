@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Search } from '@element-plus/icons-vue';
+import { Search, WarningFilled } from '@element-plus/icons-vue';
 import {
   createArea,
   deleteArea,
@@ -14,16 +14,31 @@ import {
   type AreaPoint,
 } from '@/api/iot/area';
 import { useUserStore } from '@/stores/modules/user';
+import { mapCenterForOrg } from '@/utils/map';
 import AreaMap from './components/area-map.vue';
 import AreaFormDialog from './components/area-form-dialog.vue';
 import AreaEntityPanel from './components/area-entity-panel.vue';
 
 const store = useUserStore();
 const { t } = useI18n();
-const canEdit = computed(
-  () => !!store.superAdmin || (store.roles || []).some((r) => String(r).toUpperCase() === 'ADMIN'),
-);
-const keyReady = computed(() => !!(import.meta.env.VITE_AMAP_KEY && import.meta.env.VITE_AMAP_SECURITY_CODE));
+/**
+ * 可编辑判定：平台超管，或机构管理员（ORG_ADMIN / ORG_ADMIN_<本人机构码>）。
+ * 机构管理员只能在自己机构下建区域（后端按 JWT 机构强制归属），普通用户仅可浏览。
+ */
+const canEdit = computed(() => {
+  if (store.superAdmin) return true;
+  const orgCode = (store.userInfo?.orgCode || '').trim().toUpperCase();
+  return (store.roles || []).some((r) => {
+    const code = String(r || '').trim().toUpperCase();
+    if (code === 'ADMIN' || code === 'ORG_ADMIN') return true;
+    return !!orgCode && code === `ORG_ADMIN_${orgCode}`;
+  });
+});
+// 地图可用性只看 Key：安全密钥（VITE_AMAP_SECURITY_CODE）只有在高德控制台为该 Key
+// 启用了「安全密钥」时才需要，属于可选配置，不应因此挡住地图加载。
+const keyReady = computed(() => !!import.meta.env.VITE_AMAP_KEY);
+// 所属机构未设置位置时，地图只能落在默认中心，需要提示管理员去机构管理里补录。
+const hasOrgLocation = computed(() => mapCenterForOrg().hasOrgLocation);
 
 const loading = ref(false);
 const saving = ref(false);
@@ -197,6 +212,10 @@ onMounted(load);
             <el-button @click="onSearch"><el-icon><Search /></el-icon></el-button>
           </template>
         </el-input>
+        <div v-if="!hasOrgLocation" class="panel-tip">
+          <el-icon><WarningFilled /></el-icon>
+          <span>{{ $t('area.orgLocationNotSet') }}</span>
+        </div>
       </div>
       <div class="panel-list">
         <el-empty
@@ -255,6 +274,11 @@ onMounted(load);
 }
 .panel-head { padding: 14px; border-bottom: 1px solid #ebeef5; }
 .panel-title { margin-bottom: 10px; font-size: 16px; font-weight: 700; letter-spacing: 0.3px; }
+.panel-tip {
+  display: flex; align-items: flex-start; gap: 6px; margin-top: 10px;
+  padding: 6px 8px; border-radius: 6px; background: #fdf6ec;
+  color: #e6a23c; font-size: 12px; line-height: 1.5;
+}
 .panel-list { flex: 1; padding: 6px 0; overflow-y: auto; }
 .area-item { position: relative; padding: 10px 14px; cursor: pointer; border-left: 3px solid transparent; transition: background 0.15s; }
 .area-item:hover { background: #f0f6ff; }
@@ -262,6 +286,9 @@ onMounted(load);
 .item-name { margin-bottom: 6px; font-size: 14px; font-weight: 600; color: #303133; }
 .item-row { display: flex; align-items: center; gap: 8px; }
 .item-area { color: #606266; font-size: 13px; }
+/* Element Plus 的 .el-dropdown 默认 position:relative，会成为 .item-more 的包含块，
+   导致「···」按钮被推到条目左侧（落到地图上）无法点击；置为 static 让它回到 .area-item。 */
+.area-item :deep(.el-dropdown) { position: static; }
 .item-more { position: absolute; top: 10px; right: 12px; color: #909399; font-size: 18px; line-height: 1; letter-spacing: 1px; }
 .panel-foot { padding: 12px 14px; border-top: 1px solid #ebeef5; }
 </style>

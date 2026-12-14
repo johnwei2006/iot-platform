@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import AMapLoader from '@amap/amap-jsapi-loader';
 import { parseBoundary, type AreaEntity, type AreaPoint } from '@/api/iot/area';
 import { useUserStore } from '@/stores/modules/user';
+import { DEFAULT_MAP_CENTER, loadAmap, mapCenterForOrg } from '@/utils/map';
 import type { AmapLngLat, AmapMap, AmapMouseTool, AmapNamespace, AmapPolygon } from '@/types/amap';
 
 const props = defineProps<{
@@ -17,6 +17,8 @@ const emit = defineEmits<{
 }>();
 
 const host = ref<HTMLDivElement | null>(null);
+/** 地图初始化失败原因，直接展示在地图区域，避免只落在控制台里看不到。 */
+const loadError = ref('');
 let map: AmapMap | null = null;
 let mouseTool: AmapMouseTool | null = null;
 let AMap: AmapNamespace | null = null;
@@ -40,7 +42,7 @@ function polygonAreaMu(points: AreaPoint[]): number {
 }
 
 function centerOf(points: AreaPoint[]): AreaPoint {
-  if (!points.length) return [116.397428, 39.90923];
+  if (!points.length) return DEFAULT_MAP_CENTER;
   const total = points.reduce(
     (acc, p) => [acc[0] + p[0], acc[1] + p[1]] as AreaPoint,
     [0, 0] as AreaPoint,
@@ -158,20 +160,13 @@ defineExpose({ startDraw, clearDraw, focusArea });
 
 onMounted(async () => {
   if (!props.keyReady || !host.value) return;
-  const key = import.meta.env.VITE_AMAP_KEY;
-  const securityCode = import.meta.env.VITE_AMAP_SECURITY_CODE;
-  window._AMapSecurityConfig = { securityJsCode: securityCode };
   try {
-    AMap = await AMapLoader.load({
-      key,
-      version: '2.0',
-      plugins: ['AMap.MouseTool', 'AMap.PolyEditor'],
-    }) as AmapNamespace;
-    window.AMap = AMap;
+    AMap = await loadAmap();
     const configuredZoom = Number(useUserStore().parameters['020001']);
+    // 地图默认定位到当前账号所属机构的位置；机构未设置位置时回退默认中心
     map = new AMap.Map(host.value, {
       zoom: Number.isFinite(configuredZoom) && configuredZoom > 0 ? configuredZoom : 15,
-      center: [116.397428, 39.90923],
+      center: mapCenterForOrg().center,
       viewMode: '2D',
     });
     map.add(new AMap.TileLayer.Satellite());
@@ -179,6 +174,7 @@ onMounted(async () => {
     mouseTool.on('draw', handleDraw);
     renderAreas();
   } catch (error) {
+    loadError.value = (error as Error)?.message || String(error);
     console.error('[area-map] 高德地图初始化失败:', error);
   }
 });
@@ -210,7 +206,10 @@ onBeforeUnmount(() => {
         </template>
       </el-result>
     </div>
-    <div ref="host" class="map-host" :class="{ hidden: !keyReady }" />
+    <div v-else-if="loadError" class="map-placeholder">
+      <el-result icon="error" :title="$t('area.mapLoadFailed')" :sub-title="loadError" />
+    </div>
+    <div ref="host" class="map-host" :class="{ hidden: !keyReady || !!loadError }" />
   </div>
 </template>
 

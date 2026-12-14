@@ -21,6 +21,10 @@ export function createOrg(payload: {
   name: string;
   leader?: string;
   phone?: string;
+  /** 机构所在位置经度（地图选点结果） */
+  longitude?: string;
+  /** 机构所在位置纬度（地图选点结果） */
+  latitude?: string;
   sort?: string;
 }): Promise<OrgRecord> {
   return unwrap<OrgRecord>(adminHttp.post('/api/admin/orgs', payload));
@@ -28,7 +32,17 @@ export function createOrg(payload: {
 
 export function updateOrg(
   id: string,
-  payload: { name?: string; leader?: string; phone?: string; sort?: string; status?: string },
+  payload: {
+    name?: string;
+    leader?: string;
+    phone?: string;
+    /** 机构所在位置经度；空串表示清空 */
+    longitude?: string;
+    /** 机构所在位置纬度；空串表示清空 */
+    latitude?: string;
+    sort?: string;
+    status?: string;
+  },
 ): Promise<OrgRecord> {
   return unwrap<OrgRecord>(adminHttp.put(`/api/admin/orgs/${id}`, payload));
 }
@@ -38,6 +52,10 @@ export function createOrgWithAdmin(payload: {
   name: string;
   leader?: string;
   phone?: string;
+  /** 机构所在位置经度（地图选点结果） */
+  longitude?: string;
+  /** 机构所在位置纬度（地图选点结果） */
+  latitude?: string;
   sort?: string;
   productIds: string[];
   adminUsername: string;

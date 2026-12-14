@@ -141,7 +141,8 @@ public class OrgController {
             }
         }
         Org org = orgService.create(request.getCode(), request.getName(),
-                request.getLeader(), request.getPhone(), request.getSort());
+                request.getLeader(), request.getPhone(), request.getSort(),
+                request.getLongitude(), request.getLatitude());
         AdminAuditLogger.success(http, "org.create", org.getId(), "code=" + request.getCode());
         return ApiResponse.success(org);
     }
@@ -168,7 +169,7 @@ public class OrgController {
                     "org code/name, at least one product, admin username and a password of at least 8 characters are required");
         }
         Org org = orgService.create(request.getCode(), request.getName(), request.getLeader(),
-                request.getPhone(), request.getSort());
+                request.getPhone(), request.getSort(), request.getLongitude(), request.getLatitude());
         productService.assignOrgProducts(org.getId(), request.getProductIds());
         Role role = roleService.syncOrgAdminRole(org.getCode(), org.getName(),
                 productService.allowedMenuIdsForOrg(org.getCode()));
@@ -193,7 +194,8 @@ public class OrgController {
             throw AppException.forbidden("机构超出当前账号管理范围");
         }
         Org updated = orgService.update(id, request.getName(),
-                request.getLeader(), request.getPhone(), request.getSort(), request.getStatus());
+                request.getLeader(), request.getPhone(), request.getSort(), request.getStatus(),
+                request.getLongitude(), request.getLatitude());
         AdminAuditLogger.success(http, "org.update", id, "code=" + updated.getCode());
         return ApiResponse.success(updated);
     }
@@ -235,6 +237,10 @@ public class OrgController {
         private String name;
         private String leader;
         private String phone;
+        /** 机构所在位置经度（地图选点结果，可空） */
+        private String longitude;
+        /** 机构所在位置纬度（地图选点结果，可空） */
+        private String latitude;
         private String sort;
         public String getCode() { return code; }
         public void setCode(String code) { this.code = code; }
@@ -244,6 +250,10 @@ public class OrgController {
         public void setLeader(String leader) { this.leader = leader; }
         public String getPhone() { return phone; }
         public void setPhone(String phone) { this.phone = phone; }
+        public String getLongitude() { return longitude; }
+        public void setLongitude(String longitude) { this.longitude = longitude; }
+        public String getLatitude() { return latitude; }
+        public void setLatitude(String latitude) { this.latitude = latitude; }
         public String getSort() { return sort; }
         public void setSort(String sort) { this.sort = sort; }
     }
@@ -265,6 +275,10 @@ public class OrgController {
         private String name;
         private String leader;
         private String phone;
+        /** 机构所在位置经度；null 表示不修改，空串表示清空 */
+        private String longitude;
+        /** 机构所在位置纬度；null 表示不修改，空串表示清空 */
+        private String latitude;
         private String sort;
         private String status;
         public String getName() { return name; }
@@ -273,6 +287,10 @@ public class OrgController {
         public void setLeader(String leader) { this.leader = leader; }
         public String getPhone() { return phone; }
         public void setPhone(String phone) { this.phone = phone; }
+        public String getLongitude() { return longitude; }
+        public void setLongitude(String longitude) { this.longitude = longitude; }
+        public String getLatitude() { return latitude; }
+        public void setLatitude(String latitude) { this.latitude = latitude; }
         public String getSort() { return sort; }
         public void setSort(String sort) { this.sort = sort; }
         public String getStatus() { return status; }

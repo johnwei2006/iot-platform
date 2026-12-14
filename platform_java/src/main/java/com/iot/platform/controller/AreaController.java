@@ -48,14 +48,21 @@ public class AreaController {
         return ApiResponse.success(area.get());
     }
 
-    @RequireRoles({"ADMIN"})
+    /**
+     * 新建区域：平台超管可指定归属机构；机构管理员一律归属本人机构
+     * （请求体里的 orgCode 会被忽略，避免越权在其它机构下建区域）。
+     */
+    @RequireRoles({"ADMIN", "ORG_ADMIN"})
     @PostMapping
     public ApiResponse<?> create(@RequestBody Area area, HttpServletRequest request) {
         ScopeContexts ctx = ScopeContexts.of(request);
+        if (!ctx.isSuperAdmin()) {
+            area.setOrgCode(ctx.orgCode);
+        }
         return ApiResponse.success(service.create(area, ctx.subject, ctx.orgCode));
     }
 
-    @RequireRoles({"ADMIN"})
+    @RequireRoles({"ADMIN", "ORG_ADMIN"})
     @PutMapping("/{id}")
     public ApiResponse<?> update(@PathVariable String id, @RequestBody Area patch, HttpServletRequest request) {
         if (!canAccess(id, request)) {
@@ -77,7 +84,7 @@ public class AreaController {
         return ApiResponse.success(referenceService.countByArea(id));
     }
 
-    @RequireRoles({"ADMIN"})
+    @RequireRoles({"ADMIN", "ORG_ADMIN"})
     @DeleteMapping("/{id}")
     public ApiResponse<?> delete(@PathVariable String id, HttpServletRequest request) {
         if (!canAccess(id, request)) {

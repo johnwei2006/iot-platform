@@ -5,6 +5,7 @@ import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.model.Gateway;
 import com.iot.platform.model.Node;
 import com.iot.platform.model.Sensor;
+import com.iot.platform.security.AdminPermChecker;
 import com.iot.platform.security.JwtFilter;
 import com.iot.platform.service.AreaReferenceService;
 import com.iot.platform.service.AreaService;
@@ -15,6 +16,7 @@ import com.iot.platform.service.node.NodeService;
 import com.iot.platform.service.sensor.SensorService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -28,6 +30,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -37,6 +40,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,6 +85,10 @@ public class OrgScopedControllerTest {
 
     @MockBean
     private AreaReferenceService areaReferenceService;
+
+    /** 机构管理员角色归属校验器（ORG_ADMIN 命中本人机构的管理员角色）。 */
+    @MockBean
+    private AdminPermChecker adminPermChecker;
 
     private static Gateway gateway(String id, String orgCode) {
         Gateway g = new Gateway();
@@ -313,5 +321,70 @@ public class OrgScopedControllerTest {
                 .andExpect(jsonPath("$.code").value(200));
 
         verify(gatewayService).update(anyString(), any(Gateway.class));
+    }
+
+    // ---------------------------------------- 区域写操作：机构管理员可用，且只能动本机构区域
+
+    @Test
+    public void areaCreateForcesCreatorOrgForOrgAdmin() throws Exception {
+        when(adminPermChecker.isOrgAdminOf("ORG_ADMIN_000002", "000002")).thenReturn(true);
+        when(areaService.create(any(Area.class), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+
+        mvc.perform(post("/api/areas")
+                        .requestAttr("org", "000002")
+                        .requestAttr("roles", List.of(ORG_ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"areaName\":\"跨机构尝试\",\"orgCode\":\"000001\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        ArgumentCaptor<Area> captor = ArgumentCaptor.forClass(Area.class);
+        verify(areaService).create(captor.capture(), any(), any());
+        assertEquals("000002", captor.getValue().getOrgCode());
+    }
+
+    @Test
+    public void areaCreateIsForbiddenForPlainUser() throws Exception {
+        mvc.perform(post("/api/areas")
+                        .requestAttr("org", "000002")
+                        .requestAttr("roles", List.of("produce_role"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"areaName\":\"普通用户\"}"))
+                .andExpect(status().isForbidden());
+
+        verify(areaService, never()).create(any(Area.class), any(), any());
+    }
+
+    @Test
+    public void areaUpdateOfOwnOrgProceeds() throws Exception {
+        when(adminPermChecker.isOrgAdminOf("ORG_ADMIN_000002", "000002")).thenReturn(true);
+        when(areaService.get("a1")).thenReturn(Optional.of(area("a1", "000002")));
+        when(areaService.update(anyString(), any(Area.class))).thenReturn(area("a1", "000002"));
+
+        mvc.perform(put("/api/areas/a1")
+                        .requestAttr("org", "000002")
+                        .requestAttr("roles", List.of(ORG_ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"areaName\":\"改名\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        verify(areaService).update(anyString(), any(Area.class));
+    }
+
+    @Test
+    public void areaUpdateOfOtherOrgReturnsNotFound() throws Exception {
+        when(adminPermChecker.isOrgAdminOf("ORG_ADMIN_000002", "000002")).thenReturn(true);
+        when(areaService.get("a1")).thenReturn(Optional.of(area("a1", "000001")));
+
+        mvc.perform(put("/api/areas/a1")
+                        .requestAttr("org", "000002")
+                        .requestAttr("roles", List.of(ORG_ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"areaName\":\"改名\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(404));
+
+        verify(areaService, never()).update(anyString(), any(Area.class));
     }
 }

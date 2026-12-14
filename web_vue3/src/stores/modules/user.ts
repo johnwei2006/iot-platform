@@ -93,6 +93,9 @@ export const useUserStore = defineStore('user', {
             roles: me.user.roles ?? [],
             orgCode: me.user.orgCode,
             orgName: me.user.orgName,
+            // 机构位置：地图默认定位到所属机构；机构未设置位置时为空
+            orgLongitude: me.user.orgLongitude,
+            orgLatitude: me.user.orgLatitude,
             superAdmin: !!me.user.superAdmin,
           };
           storage.set('userInfo', this.userInfo);

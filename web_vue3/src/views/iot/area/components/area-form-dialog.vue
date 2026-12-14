@@ -18,11 +18,19 @@ const emit = defineEmits<{
 </script>
 
 <template>
+  <!--
+    必须用非模态 + 穿透（modal=false + modal-penetrable）：本页的流程是「开表单 → 在地图上画边界 → 表单里回显面积 → 保存」，
+    模态遮罩和全屏的 overlay-dialog 容器都会吞掉地图上的鼠标事件，导致 MouseTool 收不到点击、永远画不出边界。
+    modal-penetrable 让遮罩容器 pointer-events:none、只有表单本体可交互；draggable 让用户把表单拖到一边再画。
+  -->
   <el-dialog
     :model-value="visible"
     :title="mode === 'create' ? $t('area.createTitle') : $t('area.editTitle')"
     width="440px"
     :close-on-click-modal="false"
+    :modal="false"
+    modal-penetrable
+    draggable
     @update:model-value="emit('update:visible', Boolean($event))"
   >
     <el-form :model="form" label-width="90px">

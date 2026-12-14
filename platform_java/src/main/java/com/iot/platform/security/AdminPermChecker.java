@@ -61,6 +61,32 @@ public class AdminPermChecker {
         }
     }
 
+    /**
+     * 判断某角色是否为调用者本人机构的管理员角色。
+     *
+     * <p>口径与 admin-service 的 AdminRoleInterceptor 一致：角色编码以 ORG_ADMIN_ 开头，
+     * 且 sys_role.org_code 等于调用者机构码 —— 防止持有他机构管理员角色时越权命中。</p>
+     *
+     * <p>查库异常按拒绝处理（fail-closed）。</p>
+     */
+    public boolean isOrgAdminOf(String roleCode, String userOrgCode) {
+        if (roleCode == null || userOrgCode == null) {
+            return false;
+        }
+        String code = roleCode.trim();
+        String org = userOrgCode.trim();
+        if (code.isEmpty() || org.isEmpty()) {
+            return false;
+        }
+        try {
+            String roleOrg = permMapper.findOrgCodeByCode(code);
+            return roleOrg != null && org.equals(roleOrg.trim());
+        } catch (RuntimeException e) {
+            log.warn("Org admin lookup failed for role {} org {}: {}", code, org, e.getMessage());
+            return false;
+        }
+    }
+
     /** roles 属性转角色编码列表；支持 List 与逗号分隔字符串。 */
     private List<String> toRoleCodes(Object roles) {
         List<String> codes = new ArrayList<String>();

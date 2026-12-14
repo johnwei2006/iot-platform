@@ -1,7 +1,9 @@
 package com.iot.platform.security;
 
+import com.iot.platform.controller.AreaController;
 import com.iot.platform.controller.GatewayController;
 import com.iot.platform.controller.ProductionController;
+import com.iot.platform.model.Area;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -156,6 +158,75 @@ public class RoleInterceptorTest {
 
         boolean pass = permInterceptor.preHandle(request, response,
                 handler("delete", String.class, HttpServletRequest.class));
+
+        assertFalse(pass);
+        assertEquals(403, response.getStatus());
+    }
+
+    /* ---------- 机构管理员角色：ORG_ADMIN 命中本人机构的 ORG_ADMIN_<机构码> ---------- */
+
+    private HandlerMethod areaCreateHandler() throws Exception {
+        return new HandlerMethod(new AreaController(),
+                AreaController.class.getMethod("create", Area.class, HttpServletRequest.class));
+    }
+
+    @Test
+    public void orgAdminOfOwnOrgPassesAreaWrite() throws Exception {
+        AdminPermChecker checker = mock(AdminPermChecker.class);
+        when(checker.isOrgAdminOf("ORG_ADMIN_000002", "000002")).thenReturn(true);
+        RoleInterceptor orgInterceptor = new RoleInterceptor(checker);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/areas");
+        request.setAttribute("roles", Arrays.asList("ORG_ADMIN_000002"));
+        request.setAttribute("org", "000002");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean pass = orgInterceptor.preHandle(request, response, areaCreateHandler());
+
+        assertTrue(pass);
+    }
+
+    @Test
+    public void orgAdminOfOtherOrgIsRejected403() throws Exception {
+        AdminPermChecker checker = mock(AdminPermChecker.class);
+        when(checker.isOrgAdminOf("ORG_ADMIN_000003", "000002")).thenReturn(false);
+        RoleInterceptor orgInterceptor = new RoleInterceptor(checker);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/areas");
+        request.setAttribute("roles", Arrays.asList("ORG_ADMIN_000003"));
+        request.setAttribute("org", "000002");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean pass = orgInterceptor.preHandle(request, response, areaCreateHandler());
+
+        assertFalse(pass);
+        assertEquals(403, response.getStatus());
+    }
+
+    @Test
+    public void plainUserCannotWriteArea() throws Exception {
+        AdminPermChecker checker = mock(AdminPermChecker.class);
+        RoleInterceptor orgInterceptor = new RoleInterceptor(checker);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/areas");
+        request.setAttribute("roles", Arrays.asList("produce_role"));
+        request.setAttribute("org", "000002");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean pass = orgInterceptor.preHandle(request, response, areaCreateHandler());
+
+        assertFalse(pass);
+        assertEquals(403, response.getStatus());
+    }
+
+    @Test
+    public void orgAdminWithoutCheckerFailsClosed() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/areas");
+        request.setAttribute("roles", Arrays.asList("ORG_ADMIN_000002"));
+        request.setAttribute("org", "000002");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean pass = interceptor.preHandle(request, response, areaCreateHandler());
 
         assertFalse(pass);
         assertEquals(403, response.getStatus());

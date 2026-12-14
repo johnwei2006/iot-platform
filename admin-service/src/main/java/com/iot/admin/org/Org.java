@@ -30,6 +30,12 @@ public class Org {
     private String leader;
     private String phone;
 
+    /** 机构所在位置经度（地图选点写入，供地图默认定位使用） */
+    private String longitude;
+
+    /** 机构所在位置纬度（地图选点写入，供地图默认定位使用） */
+    private String latitude;
+
     private String sort = "0";
     private String status = "ENABLED";
 
@@ -48,6 +54,10 @@ public class Org {
     public void setLeader(String leader) { this.leader = leader; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
+    public String getLongitude() { return longitude; }
+    public void setLongitude(String longitude) { this.longitude = longitude; }
+    public String getLatitude() { return latitude; }
+    public void setLatitude(String latitude) { this.latitude = latitude; }
     public String getSort() { return sort; }
     public void setSort(String sort) { this.sort = sort; }
     public String getStatus() { return status; }

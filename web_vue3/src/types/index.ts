@@ -32,6 +32,10 @@ export interface UserInfo {
   orgCode?: string;
   /** 机构名称（顶栏"用户 | 机构"展示） */
   orgName?: string;
+  /** 所属机构经度（地图默认定位用；机构未设置位置时为空） */
+  orgLongitude?: string;
+  /** 所属机构纬度（地图默认定位用；机构未设置位置时为空） */
+  orgLatitude?: string;
 }
 
 export interface LoginPayload {
@@ -64,6 +68,10 @@ export interface OrgNode {
   parentCode: string | null;
   leader?: string;
   phone?: string;
+  /** 机构所在位置经度（地图选点写入） */
+  longitude?: string;
+  /** 机构所在位置纬度（地图选点写入） */
+  latitude?: string;
   sort?: string;
   status?: string;
   level?: number;
@@ -78,6 +86,10 @@ export interface OrgRecord {
   parentCode: string | null;
   leader?: string;
   phone?: string;
+  /** 机构所在位置经度（地图选点写入） */
+  longitude?: string;
+  /** 机构所在位置纬度（地图选点写入） */
+  latitude?: string;
   sort?: string;
   status?: string;
 }
@@ -124,7 +136,18 @@ export interface ProductRecord {
 
 /** /api/admin/me 响应 */
 export interface MeResponse {
-  user: { id: string; username: string; roles: string[]; orgCode?: string; orgName?: string; superAdmin: boolean };
+  user: {
+    id: string;
+    username: string;
+    roles: string[];
+    orgCode?: string;
+    orgName?: string;
+    /** 所属机构经度（地图默认定位用） */
+    orgLongitude?: string;
+    /** 所属机构纬度（地图默认定位用） */
+    orgLatitude?: string;
+    superAdmin: boolean;
+  };
   menus: MenuNode[];
   perms: string[];
   products: ProductRecord[];
