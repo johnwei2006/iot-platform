@@ -80,6 +80,7 @@ public class DataInitializer implements ApplicationRunner {
             initGatewayMenu();
             initSensorDataMenu();
             initAreaMenu();
+            initVideoMenu();
             initProductionMenus();
             removeGatewaySensorDeviceMenus();
             enforceControlMenuComponent();
@@ -325,6 +326,23 @@ public class DataInitializer implements ApplicationRunner {
                         "iot/area/index", "iot:area:page", "77"));
         // 新增/编辑/删除区域为僵尸权限点（页面未接权限控制），不创建（由 removeLegacyIotButtons() 清理存量）。
         log.info("Bootstrap area menu created");
+    }
+
+    /**
+     * 视频管理菜单：视频设备列表 / 视频监控两个 Tab 的单页入口，幂等。
+     *
+     * <p>侧栏只渲染「产品目录 → 一级菜单」两级，做成 DIR 会让子菜单在侧栏点不到，
+     * 故这里建成 /iot 的直接 MENU，页面内用 Tab 切换两个视图。
+     */
+    private void initVideoMenu() {
+        java.util.Optional<Menu> iotDir = menuRepository.findByPath("/iot");
+        if (!iotDir.isPresent()) {
+            return;
+        }
+        menuRepository.findByPath("/iot/video").orElseGet(() ->
+                menu("视频管理", Menu.TYPE_MENU, iotDir.get().getId(), "/iot/video",
+                        "iot/video/index", "iot:video:page", "78"));
+        log.info("Bootstrap video menu created");
     }
 
     /** 兼容旧数据：顶级 DIR 仍作为产品菜单树根节点保留。 */
@@ -757,6 +775,7 @@ public class DataInitializer implements ApplicationRunner {
     private void reorderIotMenus() {
         setMenuSort("/iot/control", "76");
         setMenuSort("/iot/area", "77");
+        setMenuSort("/iot/video", "78");
         setMenuSort("/iot/messages", "90");
     }
 
@@ -812,6 +831,7 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/iot/gateways", "Connection");
         icons.put("/iot/sensor-data", "DataLine");
         icons.put("/iot/area", "Location");
+        icons.put("/iot/video", "VideoCamera");
         icons.put("/farm", "Sunny");
         icons.put("/home", "House");
         for (java.util.Map.Entry<String, String> entry : icons.entrySet()) {

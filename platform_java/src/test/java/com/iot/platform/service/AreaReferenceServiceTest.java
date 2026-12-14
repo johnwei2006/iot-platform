@@ -4,6 +4,7 @@ import com.iot.platform.mapper.DeviceCtrlMapper;
 import com.iot.platform.mapper.GatewayMapper;
 import com.iot.platform.mapper.NodeMapper;
 import com.iot.platform.mapper.SensorMapper;
+import com.iot.platform.mapper.VideoMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,16 +32,19 @@ public class AreaReferenceServiceTest {
     private SensorMapper sensorMapper;
     @Mock
     private DeviceCtrlMapper deviceCtrlMapper;
+    @Mock
+    private VideoMapper videoMapper;
 
     @InjectMocks
     private AreaReferenceService service;
 
     @Test
-    public void countsAllFourEntityTypes() {
+    public void countsAllFiveEntityTypes() {
         when(gatewayMapper.selectCount(any())).thenReturn(2L);
         when(nodeMapper.selectCount(any())).thenReturn(1L);
         when(sensorMapper.selectCount(any())).thenReturn(3L);
         when(deviceCtrlMapper.selectCount(any())).thenReturn(0L);
+        when(videoMapper.selectCount(any())).thenReturn(4L);
 
         Map<String, Long> counts = service.countByArea("area-1");
 
@@ -48,8 +52,10 @@ public class AreaReferenceServiceTest {
         assertEquals(1L, counts.get("node"));
         assertEquals(3L, counts.get("sensor"));
         assertEquals(0L, counts.get("deviceCtrl"));
-        assertEquals(6L, counts.get("total"));
+        assertEquals(4L, counts.get("video"));
+        assertEquals(10L, counts.get("total"));
         assertTrue(service.describe(counts).contains("网关 2"));
+        assertTrue(service.describe(counts).contains("视频设备 4"));
     }
 
     @Test

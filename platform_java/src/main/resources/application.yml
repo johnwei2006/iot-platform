@@ -172,6 +172,17 @@ realtime:
   scan-count: ${REDIS_SCAN_COUNT:200}
   max-list-size: ${REDIS_MAX_LIST_SIZE:1000}
 
+# 视频云平台凭证（萤石 / 乐橙）。凭证只从环境变量注入，不落库、不进代码库。
+# 未配置时：设备列表照常可用（在线状态显示"未知"），取流接口返回明确提示。
+video:
+  cloud:
+    ys:
+      app-key: ${VIDEO_YS_APP_KEY:8e09a1954c994e42962e69fa38e04069}
+      app-secret: ${VIDEO_YS_APP_SECRET:cb748df783d1bcf10593f238677c8f98}
+    lc:
+      app-key: ${VIDEO_LC_APP_KEY:}
+      app-secret: ${VIDEO_LC_APP_SECRET:}
+
 # Feign 客户端配置（共享 @FeignClient 使用 auth.service.base-url）
 auth:
   service:

@@ -14,6 +14,7 @@ import messages from './domains/messages';
 import system from './domains/system';
 import production from './domains/production';
 import gatewayManage from './domains/gatewayManage';
+import video from './domains/video';
 
 export type AppLocale = 'zh-CN' | 'en';
 
@@ -37,6 +38,7 @@ const domainModules: Record<AppLocale, LocaleMessage>[] = [
   system,
   production,
   gatewayManage,
+  video,
 ];
 
 function pickMessages(locale: AppLocale): LocaleMessage {
