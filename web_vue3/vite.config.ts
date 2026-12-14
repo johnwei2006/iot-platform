@@ -52,6 +52,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/proxy-api/, ''),
       },
+      // AI 助手接口代理到 iot-ai（端口 9010）；rewrite 去掉 /ai-api 前缀
+      '/ai-api': {
+        target: 'http://localhost:9010',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ai-api/, ''),
+      },
     },
   },
   build: {

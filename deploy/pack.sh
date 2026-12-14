@@ -15,11 +15,12 @@ ENV_FILE="${2:-$REPO_DIR/deploy/.env}"
 if [[ ! -f "$ENV_FILE" ]]; then
   ENV_FILE="$REPO_DIR/deploy/.env.prod"
 fi
-# 组件子集（bundle 模块目录名；web_vue3 用 "web_vue3" 表示），默认全部
+# 组件子集（bundle 模块目录名；web_vue3 用 "web_vue3" 表示，AI 助手用 "iot-ai"），默认全部 Java 组件
 MODULES="${COMPONENTS:-auth-service admin-service platform_java ProxyTcp GatewayMock}"
 STAGE="$OUT_DIR/iot-platform-bundle"
 
 for m in $MODULES; do
+  [[ "$m" == "iot-ai" ]] && continue   # Python 服务无 jar，下方单独打包
   jar="$(find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -print -quit 2>/dev/null || true)"
   if [[ -z "$jar" ]]; then
     echo "jar not found for $m; run deploy/build.sh first" >&2
@@ -52,6 +53,13 @@ for m in $MODULES; do
   mkdir -p "$STAGE/$m/target"
   find "$REPO_DIR/$m/target" -maxdepth 1 -name '*.jar' ! -name 'original-*' -exec cp {} "$STAGE/$m/target/" \;
 done
+if [[ " $MODULES " == *" iot-ai "* ]]; then
+  # Python 服务没有构建产物：只带源码与锁文件，虚拟环境在服务器上由 uv 创建
+  mkdir -p "$STAGE/iot-ai"
+  (cd "$REPO_DIR/iot-ai" && tar --exclude='./.venv' --exclude='__pycache__' --exclude='./.env' \
+      --exclude='.pytest_cache' -cf - .) | (cd "$STAGE/iot-ai" && tar -xf -)
+  cp -r "$REPO_DIR/deploy/milvus" "$STAGE/deploy/"
+fi
 if [[ " $MODULES " == *" web_vue3 "* ]]; then
   mkdir -p "$STAGE/web_vue3"
   cp -a "$REPO_DIR/web_vue3/dist" "$STAGE/web_vue3/dist"

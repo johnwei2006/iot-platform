@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 把构建好的六个组件安装到 systemd + nginx 运行环境。用法：sudo deploy/install.sh [ env文件 ]
+# 把构建好的组件安装到 systemd + nginx 运行环境。用法：sudo deploy/install.sh [ env文件 ]
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENV_RAW="${1:-$SCRIPT_DIR/.env}"
@@ -38,8 +38,10 @@ ROOT="${DEPLOY_ROOT:-/opt/iot-platform}"
 ROOT="${ROOT%/}"
 JAVA_BIN="${JAVA_BIN:-/usr/bin/java}"
 SERVER_IP="${SERVER_IP:-}"
-# 组件子集（systemd 单元名）。默认全部六个；只部署部分服务时在 env 中设置：
+# 组件子集（systemd 单元名）。默认五个 Java 组件；只部署部分服务时在 env 中设置：
 #   COMPONENTS="auth-service admin-service platform-java"   （web/nginx 用 "web" 表示）
+#   iot-ai（AI 助手）为可选组件：需要服务器能联网安装 Python 3.11，并已配置 Milvus，
+#   故不放进默认清单，需要时显式加入：COMPONENTS="... web iot-ai"
 COMPONENTS="${COMPONENTS:-auth-service admin-service platform-java proxytcp gatewaymock}"
 has() { [[ " $COMPONENTS " == *" $1 "* ]]; }
 
@@ -90,9 +92,45 @@ wait_port() {
   echo "  TIMEOUT waiting $name on $port; check: journalctl -u $name -n 50" >&2
   return 1
 }
+# iot-ai 不是 jar 包：只同步源码与锁文件，不覆盖服务器上已建好的虚拟环境
+copy_iot_ai() {
+  mkdir -p "$ROOT/iot-ai"
+  (cd "$REPO_DIR/iot-ai" && tar --exclude='./.venv' --exclude='__pycache__' --exclude='./.env' \
+      --exclude='.pytest_cache' -cf - .) | (cd "$ROOT/iot-ai" && tar -xf -)
+  # 本机可能是 CRLF 换行，统一转 LF，避免服务器上 shebang 解析失败
+  find "$ROOT/iot-ai" -type f \( -name '*.py' -o -name '*.sh' -o -name '*.toml' \) -exec sed -i 's/\r$//' {} +
+  echo "  installed iot-ai -> $ROOT/iot-ai"
+}
+# 用 uv 在部署目录内安装独立的 Python 3.11 与虚拟环境，不依赖系统 Python
+ensure_iot_ai_runtime() {
+  AI_PYTHON="${AI_PYTHON:-$ROOT/iot-ai/.venv/bin/python}"
+  if [[ -x "$AI_PYTHON" ]] && "$AI_PYTHON" -c 'import fastapi, pymilvus' >/dev/null 2>&1; then
+    echo "  iot-ai runtime ready: $AI_PYTHON"
+    return 0
+  fi
+  local uv_bin="uv"
+  if ! command -v uv >/dev/null 2>&1; then
+    local uv_install="$ROOT/iot-ai/.uv-install"
+    mkdir -p "$uv_install"
+    export UV_INSTALL_DIR="$uv_install" UV_NO_MODIFY_PATH=1
+    echo "  installing uv -> $uv_install"
+    curl -LsSf https://astral.sh/uv/install.sh | sh >&2
+    uv_bin="$uv_install/uv"
+  fi
+  export UV_PYTHON_INSTALL_DIR="$ROOT/iot-ai/python"
+  "$uv_bin" python install 3.11 >&2
+  "$uv_bin" sync --directory "$ROOT/iot-ai" --no-dev >&2
+  chown -R iot:iot "$ROOT/iot-ai"
+  if [[ ! -x "$AI_PYTHON" ]]; then
+    echo "iot-ai runtime install failed; check network access to astral.sh / GitHub" >&2
+    exit 1
+  fi
+  echo "  iot-ai runtime installed: $AI_PYTHON"
+}
 
 id -u iot >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin iot
 mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp/data,gatewaymock,web/dist,secrets,backups}
+[ -d "$ROOT/iot-ai" ] || mkdir -p "$ROOT/iot-ai"
 chmod 700 "$ROOT/secrets"
 
 LOG_PATH="${LOG_PATH:-/opt/iot-platform/log}"
@@ -142,8 +180,10 @@ echo "[install] artifacts"
 declare -A MODULE_DIR=( [auth-service]=auth-service [admin-service]=admin-service [platform-java]=platform_java [proxytcp]=ProxyTcp [gatewaymock]=GatewayMock )
 declare -A JAR_NAME=(  [auth-service]=auth-service.jar [admin-service]=admin-service.jar [platform-java]=platform-java.jar [proxytcp]=proxytcp.jar [gatewaymock]=gateway-mock.jar )
 for m in $COMPONENTS; do
+  [[ "$m" == "iot-ai" ]] && continue   # 非 jar 组件，在下方单独处理
   copy_jar "${MODULE_DIR[$m]}" "$ROOT/$m/${JAR_NAME[$m]}"
 done
+has iot-ai && copy_iot_ai
 if has web; then
   if [[ ! -d "$REPO_DIR/web_vue3/dist" ]]; then
     echo "web_vue3/dist missing; run deploy/build.sh first" >&2
@@ -167,6 +207,7 @@ MINI_SECRET="$(resolve_secret AUTH_CLIENT_MINI_SECRET gen_hex)"
 ADMIN_SECRET="$(resolve_secret AUTH_SERVICE_ADMIN_SECRET gen_hex)"
 PLATFORM_SECRET="$(resolve_secret AUTH_SERVICE_PLATFORM_SECRET gen_hex)"
 PROXY_SECRET="$(resolve_secret AUTH_SERVICE_PROXY_SECRET gen_hex)"
+AI_LLM_KEY="$(resolve_secret AI_LLM_API_KEY true)"
 BOOTSTRAP_PWD="$(resolve_secret ADMIN_BOOTSTRAP_PASSWORD gen_pass)"
 MASTER_TOKEN="$(resolve_secret GATEWAY_AUTH_MASTER_TOKEN gen_token)"
 cat >"$ROOT/secrets.env" <<EOF
@@ -179,6 +220,7 @@ AUTH_SERVICE_PLATFORM_SECRET=$PLATFORM_SECRET
 AUTH_SERVICE_PROXY_SECRET=$PROXY_SECRET
 ADMIN_BOOTSTRAP_PASSWORD=$BOOTSTRAP_PWD
 GATEWAY_AUTH_MASTER_TOKEN=$MASTER_TOKEN
+AI_LLM_API_KEY=$AI_LLM_KEY
 EOF
 chmod 600 "$ROOT/secrets.env"
 chown iot:iot "$ROOT/secrets.env" "$ROOT/secrets"
@@ -206,8 +248,10 @@ chown iot:iot "$ROOT/gatewaymock/start.sh"
 fi
 
 echo "[install] systemd units"
+# iot-ai 的解释器路径在安装运行时后才能确定
+has iot-ai && ensure_iot_ai_runtime
 for unit in $COMPONENTS; do
-  sed -e "s|/opt/iot-platform|$ROOT|g" -e "s|/usr/bin/java|$JAVA_BIN|g" \
+  sed -e "s|/opt/iot-platform|$ROOT|g" -e "s|/usr/bin/java|$JAVA_BIN|g" -e "s|__AI_PYTHON__|${AI_PYTHON:-$ROOT/iot-ai/.venv/bin/python}|g" \
     "$SCRIPT_DIR/systemd/$unit.service" >"/etc/systemd/system/$unit.service"
 done
 systemctl daemon-reload
@@ -240,6 +284,7 @@ start_unit auth-service AUTH_PORT 9000
 start_unit admin-service ADMIN_PORT 9001
 start_unit platform-java PLATFORM_PORT 9002
 start_unit proxytcp PROXY_TCP_PORT 50001
+start_unit iot-ai AI_PORT 9010
 has gatewaymock && systemctl restart gatewaymock
 sleep 3
 systemctl is-active $COMPONENTS
@@ -255,4 +300,5 @@ fi
 has auth-service && echo "  auth api:      http://$SERVER_IP:${AUTH_PORT:-9000}/api/auth/login"
 has platform-java && echo "  platform api:  http://$SERVER_IP:${PLATFORM_PORT:-9002}/actuator/health"
 has proxytcp && echo "  gateway TCP:   $SERVER_IP:${PROXY_TCP_PORT:-50001}"
+has iot-ai && echo "  ai api:        http://$SERVER_IP:${WEB_PORT:-18080}/ai-api/health"
 echo "  logs:          journalctl -u $COMPONENTS -f"

@@ -55,6 +55,7 @@ export VITE_APP_ENV=production
 export VITE_APP_API_BASE_URL=""                 # 前端接口路径自带 /api 前缀，走同域
 export VITE_APP_AUTH_API_BASE_URL=""            # 认证接口路径自带 /api/auth 前缀
 export VITE_APP_ADMIN_API_BASE_URL=/admin-api   # nginx 重写为 /api/admin/
+export VITE_APP_AI_API_BASE_URL=/ai-api         # nginx 重写后转发到 iot-ai:9010
 export VITE_APP_SSO_LOGIN_URL=""
 export VITE_APP_AUTH_CLIENT_SECRET="${AUTH_CLIENT_WEB_SECRET:-}"
 export VITE_APP_TIMEOUT=15000

@@ -20,6 +20,7 @@ const PRODUCT_PATHS: Record<string, string> = {
   IOT: '/iot',
   FARM: '/farm',
   PRODUCTION: '/production',
+  AI: '/ai',
 };
 
 const DEFAULT_PRODUCTS: ProductView[] = [

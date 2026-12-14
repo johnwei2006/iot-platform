@@ -134,7 +134,9 @@ def main() -> int:
             return rc
 
         run(client, "systemctl is-active auth-service admin-service platform-java proxytcp gatewaymock", 60)
-        run(client, "ss -lntp | grep -E ':(18080|9000|9001|9002|8010|50001)\\b' || true", 60)
+        # iot-ai 为可选组件：未安装时 systemctl 返回非零，这里只汇报不中断
+        run(client, "systemctl is-active iot-ai 2>/dev/null || echo 'iot-ai: not installed (optional)'", 60)
+        run(client, "ss -lntp | grep -E ':(18080|9000|9001|9002|9010|8010|19530|50001)\\b' || true", 60)
         log("all done")
         return 0
     finally:

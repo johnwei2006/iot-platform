@@ -41,11 +41,22 @@ async function ensureDynamicRoutes(forceReload = false): Promise<boolean> {
   return added;
 }
 
+/** 菜单名翻译：按 sys_menu.path 查 menus 语言包，未命中返回空串（调用方回退数据库名）。 */
+function menuTitleOf(path: string): string {
+  if (!path) return '';
+  const key = `menus.${path}`;
+  const translated = t(key);
+  return translated !== key ? translated : '';
+}
+
 // 全局前置守卫：标题设置 + 登录鉴权 + 动态菜单路由
 router.beforeEach(async (to) => {
   const title = to.meta.title as string | undefined;
-  // 静态路由 title 存 i18n key（route.*）；动态路由 title 为数据库菜单名，原样展示
-  document.title = (title && title.startsWith('route.') ? t(title) : title) || import.meta.env.VITE_APP_TITLE;
+  // 静态路由 title 存 i18n key（route.*）；动态路由 title 为数据库菜单名，
+  // 按菜单 path（动态路由 path 与菜单 path 一致）查菜单语言包，未命中回退数据库名
+  document.title =
+    (title && title.startsWith('route.') ? t(title) : menuTitleOf(to.path) || title)
+    || import.meta.env.VITE_APP_TITLE;
   if (to.meta.requiresAuth && !tokens.access) {
     return { name: 'Login', query: { redirect: to.fullPath } };
   }

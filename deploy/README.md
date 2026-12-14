@@ -82,3 +82,26 @@ journalctl -u gatewaymock -n 80 --no-pager   # sent=37 failed=0
 - `npm run build` 末尾会执行 `scripts/check-bundle.mjs`：检测 vue/pinia/element-plus 等运行时
   是否被打进多份（重复实例会让 Pinia 读不到 active pinia，登录页整页白屏，仅生产构建暴露），
   命中即构建失败，防止坏产物上线。
+
+## AI 助手（iot-ai，可选组件）
+
+`iot-ai` 是独立的 Python 服务（FastAPI，端口 9010），提供 `/ai-api/*`：知识库管理与 SSE 流式对话。
+它不保存账号，所有平台访问都透传登录用户的令牌；向量存放在 Milvus，文档与会话存放在 MySQL。
+
+部署步骤（在上述流程基础上）：
+
+1. `deploy/.env` 的 `COMPONENTS` 加入 `iot-ai`（默认清单不含它），并填写 `AI_LLM_BASE_URL`、`AI_LLM_MODEL`、`AI_EMBEDDING_MODEL`、`AI_MILVUS_URI`。
+2. 启动 Milvus（单容器，需 docker compose）：`mkdir -p /opt/iot-platform/milvus && cp deploy/milvus/docker-compose.yml /opt/iot-platform/milvus/ && cd /opt/iot-platform/milvus && docker compose up -d`。
+3. `pack.sh` 的 `COMPONENTS` 同样带上 `iot-ai`，然后按原流程上传并安装。`install.sh` 会用 uv 在 `/opt/iot-platform/iot-ai/` 内安装独立的 Python 3.11 与虚拟环境（需要服务器能访问 astral.sh 与 GitHub）。
+4. 在 139 执行迁移 `sql/migrations/2026-12-15-iot-ai.sql`（新建四张 `ai_*` 表，并登记产品与菜单）。
+5. 把大模型密钥写入 `/opt/iot-platform/secrets.env`：`AI_LLM_API_KEY=<密钥>`（权限保持 600），再 `systemctl restart iot-ai`。
+6. 在「系统管理 → 机构产品」为需要的机构分配「AI 助手」。
+
+验证：
+
+```bash
+systemctl is-active iot-ai
+curl -s http://127.0.0.1:9010/health          # {"code":200,"data":{"status":"UP","llm":true,"km":true,...}}
+curl -s http://127.0.0.1:18080/ai-api/health
+journalctl -u iot-ai -n 50 --no-pager
+```

@@ -37,3 +37,8 @@ Thumbs.db
 
 **/build/
 
+
+# Python（iot-ai）
+__pycache__/
+*.pyc
+.venv/

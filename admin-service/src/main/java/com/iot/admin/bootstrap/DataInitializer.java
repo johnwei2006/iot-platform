@@ -86,6 +86,7 @@ public class DataInitializer implements ApplicationRunner {
             enforceControlMenuComponent();
             consolidateControlMenus();
             reorderIotMenus();
+            initAiProduct();
             initProductCatalog();
             removeLegacyIotButtons();
             ensureMenuIcons();
@@ -482,6 +483,38 @@ public class DataInitializer implements ApplicationRunner {
     }
 
     /**
+     * AI 助手：独立产品（code=AI）+ 顶级目录 /ai + 两个一级菜单（AI 对话 / 知识库管理），幂等。
+     *
+     * <p>必须在 initProductCatalog() 之前调用：在其之后创建的菜单不会被 bindMenuSubtree 绑定到产品。
+     * 与 sql/migrations/2026-12-15-iot-ai.sql 的种子数据等价。
+     */
+    private void initAiProduct() {
+        if (!productRepository.findByCode("AI").isPresent()) {
+            Product product = new Product();
+            product.setId(java.util.UUID.randomUUID().toString());
+            product.setCode("AI");
+            product.setName("AI 助手");
+            product.setDescription("按机构查询传感器与设备数据、控制设备，并基于企业知识库问答");
+            product.setSort("40");
+            product.setStatus("ENABLED");
+            product.setBuiltIn(true);
+            productRepository.save(product);
+            log.info("Bootstrap AI product created");
+        }
+        ensureProductDir("AI 助手", "/ai", "40");
+        java.util.Optional<Menu> dir = menuRepository.findByPath("/ai");
+        if (!dir.isPresent()) {
+            return;
+        }
+        menuRepository.findByPath("/ai/chat").orElseGet(() ->
+                menu("AI 对话", Menu.TYPE_MENU, dir.get().getId(), "/ai/chat",
+                        "ai/chat/index", "ai:chat:page", "10"));
+        menuRepository.findByPath("/ai/knowledge").orElseGet(() ->
+                menu("知识库管理", Menu.TYPE_MENU, dir.get().getId(), "/ai/knowledge",
+                        "ai/knowledge/index", "ai:knowledge:page", "20"));
+    }
+
+    /**
      * 产品目录来自 006 changeset 的预置数据；这里幂等维护"产品 → 菜单树"范围。
      * 系统管理/物联网绑定对应 DIR 整棵子树；大屏/农事管理暂无菜单，保留产品空态。
      */
@@ -491,6 +524,7 @@ public class DataInitializer implements ApplicationRunner {
         rootPathByCode.put("SYS", "/system");
         rootPathByCode.put("IOT", "/iot");
         rootPathByCode.put("PRODUCTION", "/production");
+        rootPathByCode.put("AI", "/ai");
         for (Product product : productRepository.findAll()) {
             java.util.Optional<Menu> root = menuRepository.findByPath(rootPathByCode.getOrDefault(product.getCode(), ""));
             if (!root.isPresent()) {
@@ -832,6 +866,9 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/iot/sensor-data", "DataLine");
         icons.put("/iot/area", "Location");
         icons.put("/iot/video", "VideoCamera");
+        icons.put("/ai", "ChatDotRound");
+        icons.put("/ai/chat", "ChatLineRound");
+        icons.put("/ai/knowledge", "Collection");
         icons.put("/farm", "Sunny");
         icons.put("/home", "House");
         for (java.util.Map.Entry<String, String> entry : icons.entrySet()) {

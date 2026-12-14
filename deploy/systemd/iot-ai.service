@@ -1,0 +1,23 @@
+[Unit]
+Description=IoT Platform AI Agent Service (iot-ai)
+After=network-online.target auth-service.service admin-service.service platform-java.service
+Wants=auth-service.service admin-service.service platform-java.service
+
+[Service]
+Type=simple
+User=iot
+Group=iot
+WorkingDirectory=/opt/iot-platform/iot-ai
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/opt/iot-platform/deploy.env
+EnvironmentFile=/opt/iot-platform/secrets.env
+# install.sh 会把 __AI_PYTHON__ 替换为服务器上的虚拟环境解释器，9010 为 iot-ai 端口
+ExecStart=__AI_PYTHON__ -m uvicorn app.main:app --host 127.0.0.1 --port 9010 --workers 1 --no-access-log
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

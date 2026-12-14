@@ -1,0 +1,27 @@
+# Milvus 单机版（内嵌 etcd + 本地存储，单容器），供 iot-ai 知识库存放向量。
+# 用法（在 158 上执行，需已安装 docker 与 docker compose）：
+#   mkdir -p /opt/iot-platform/milvus && cp deploy/milvus/docker-compose.yml /opt/iot-platform/milvus/
+#   cd /opt/iot-platform/milvus && docker compose up -d
+# 数据落在 /opt/iot-platform/milvus/data，删除该目录前请先备份。
+# iot-ai 通过 AI_MILVUS_URI=http://127.0.0.1:19530 访问，端口只监听本机。
+services:
+  milvus:
+    image: milvusdb/milvus:v2.4.15
+    container_name: iot-milvus
+    command: ["milvus", "run", "embedded"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGE_TYPE: "local"
+    ports:
+      - "127.0.0.1:19530:19530"
+    volumes:
+      - ./data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 90s
+    restart: unless-stopped
