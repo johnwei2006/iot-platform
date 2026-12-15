@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ApiResponse } from '@/types';
 import { i18n } from '@/locales';
 import { expireSession } from '@/utils/session';
@@ -76,6 +76,13 @@ export function useAiScope() {
       sessionStorage.setItem(ORG_STORAGE_KEY, code);
     }
   }
+
+  // 页面用 v-model 直接改 orgCode.value，所以在这里统一持久化，不能依赖 setOrg
+  watch(orgCode, (code) => {
+    if (!user.superAdmin) return;
+    if (code) sessionStorage.setItem(ORG_STORAGE_KEY, code);
+    else sessionStorage.removeItem(ORG_STORAGE_KEY);
+  });
 
   return {
     superAdmin: computed(() => user.superAdmin),

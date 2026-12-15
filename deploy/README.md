@@ -105,3 +105,13 @@ curl -s http://127.0.0.1:9010/health          # {"code":200,"data":{"status":"UP
 curl -s http://127.0.0.1:18080/ai-api/health
 journalctl -u iot-ai -n 50 --no-pager
 ```
+
+### 当前实际拓扑（158 后端 + 139 前端）
+
+云安全组未放行 9010，139 无法直接访问 `47.104.160.158:9010`。本次部署用反向 SSH 隧道解决：
+
+- 158 生成密钥 `~/.ssh/iot_ai_tunnel`，公钥追加到 139 的 `/root/.ssh/authorized_keys`。
+- 158 的 `iot-ai-tunnel.service`（见 `deploy/systemd/iot-ai-tunnel.service`，把 `<前端服务器IP>` 换成实际 IP）把 139 的 `127.0.0.1:9010` 映射到 158 的 `127.0.0.1:9010`。
+- 139 的 nginx `location /ai-api/` 使用 `proxy_pass http://127.0.0.1:9010`（而不是 158 公网地址），并关闭缓冲以支持 SSE。
+- 已在 139 的 `/etc/nginx/conf.d/iot-platform.conf` 备份原配置：`iot-platform.conf.bak-ai-20261215`。
+- 数据库迁移前已备份 `sys_menu`、`sys_product`、`sys_product_menu` 到 139 的 `*bak_20261215` 表。

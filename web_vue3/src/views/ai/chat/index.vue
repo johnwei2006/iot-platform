@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import {
@@ -156,7 +156,8 @@ async function send() {
   if (!text || streaming.value) return;
   input.value = '';
   messages.value.push(newMessage('user', text));
-  const reply = newMessage('assistant');
+  // 必须持有响应式代理：直接改 push 前的原始对象不会触发界面更新
+  const reply = reactive(newMessage('assistant'));
   messages.value.push(reply);
   scrollToBottom();
   await run({ content: text, session_id: sessionId.value }, reply);
@@ -165,7 +166,7 @@ async function send() {
 /** 用户对设备控制请求的答复：确认后服务端才会下发指令 */
 async function respond(message: UiMessage, payload: { pendingId: string; allow: boolean }) {
   if (message.control) message.control.state = payload.allow ? 'confirmed' : 'cancelled';
-  const reply = newMessage('assistant');
+  const reply = reactive(newMessage('assistant'));
   messages.value.push(reply);
   // 确认轮的 content 不落库，但接口要求非空
   await run(

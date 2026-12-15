@@ -118,8 +118,11 @@ ensure_iot_ai_runtime() {
     uv_bin="$uv_install/uv"
   fi
   export UV_PYTHON_INSTALL_DIR="$ROOT/iot-ai/python"
+  # CentOS 7 的 GCC 4.8 无法编译新版 numpy/pandas：pyproject 已固定为有
+  # manylinux2014 wheel 的版本；这里再用国内镜像 + --no-build 双保险。
+  export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}"
   "$uv_bin" python install 3.11 >&2
-  "$uv_bin" sync --directory "$ROOT/iot-ai" --no-dev >&2
+  "$uv_bin" sync --directory "$ROOT/iot-ai" --no-dev --no-build >&2
   chown -R iot:iot "$ROOT/iot-ai"
   if [[ ! -x "$AI_PYTHON" ]]; then
     echo "iot-ai runtime install failed; check network access to astral.sh / GitHub" >&2

@@ -1,0 +1,16 @@
+[Unit]
+Description=Reverse SSH tunnel: 139:9010 -> 158:9010 for iot-ai API
+After=network-online.target iot-ai.service
+Wants=iot-ai.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/ssh -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /root/.ssh/iot_ai_tunnel -R 127.0.0.1:9010:127.0.0.1:9010 root@<前端服务器IP>
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

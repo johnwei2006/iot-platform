@@ -16,7 +16,10 @@ dependencies = [
     "pypdf>=4.0",
     "python-docx>=1.1",
     "openpyxl>=3.1",
-    "pymilvus>=2.4",
+    # CentOS 7 的 GCC 4.8 无法编译 numpy/pandas 新源码包，固定在有 manylinux2014 预编译包的版本
+    "numpy==1.26.4",
+    "pandas==2.2.3",
+    "pymilvus==2.4.15",
 ]
 
 [dependency-groups]
