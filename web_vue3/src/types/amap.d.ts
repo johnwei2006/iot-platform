@@ -49,6 +49,42 @@ export interface AmapMarker {
   setMap(map: AmapMap | null): void;
 }
 
+/** 逆地理编码：坐标 → 行政区信息。 */
+export interface AmapGeocoder {
+  getAddress(
+    location: [number, number],
+    callback: (status: string, result: {
+      regeocode?: {
+        addressComponent?: { adcode?: string; city?: string | string[] };
+      };
+    }) => void,
+  ): void;
+}
+
+/** 天气查询：实况与未来 3~4 天预报。 */
+export interface AmapWeatherLive {
+  weather?: string;
+  temperature?: string;
+  humidity?: string;
+  windDirection?: string;
+  windPower?: string;
+  reportTime?: string;
+}
+
+export interface AmapWeatherForecastItem {
+  date?: string;
+  week?: string;
+  dayWeather?: string;
+  dayTemp?: string;
+  nightWeather?: string;
+  nightTemp?: string;
+}
+
+export interface AmapWeather {
+  getLive(city: string, callback: (err: unknown, data: AmapWeatherLive) => void): void;
+  getForecast(city: string, callback: (err: unknown, data: { forecasts?: AmapWeatherForecastItem[] }) => void): void;
+}
+
 export interface AmapNamespace {
   Map: new (container: HTMLElement | string, options?: Record<string, unknown>) => AmapMap;
   LngLat: new (lng: number, lat: number) => AmapLngLat;
@@ -57,6 +93,8 @@ export interface AmapNamespace {
   Marker: new (options?: Record<string, unknown>) => AmapMarker;
   MouseTool: new (map: AmapMap) => AmapMouseTool;
   PolyEditor: new (map: AmapMap, polygon: AmapPolygon, options?: Record<string, unknown>) => AmapPolyEditor;
+  Geocoder: new (options?: Record<string, unknown>) => AmapGeocoder;
+  Weather: new () => AmapWeather;
   TileLayer: {
     Satellite: new (options?: Record<string, unknown>) => unknown;
   };

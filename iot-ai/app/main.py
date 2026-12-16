@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI, Request
+from openai import AsyncOpenAI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -23,7 +24,7 @@ from .km.service import KnowledgeService
 from .km.store import KmStore
 from .km.vectors import build_vector_store
 from .llm.provider import OpenAICompatProvider
-from .routers import chat, health, knowledge
+from .routers import asr, chat, health, knowledge
 from .security import TokenVerifier
 
 log = logging.getLogger(__name__)
@@ -48,6 +49,17 @@ async def lifespan(app: FastAPI):
                                        settings.llm_model, settings.embedding_model or "")
         app.state.llm = llm
 
+        # 语音识别：未显式配置时继承 LLM 的 base_url / key，模型缺省 qwen3-asr-flash
+        app.state.asr = None
+        if settings.asr_ready:
+            asr_base = settings.asr_base_url or settings.llm_base_url
+            asr_key = settings.asr_api_key or settings.llm_api_key
+            asr_model = settings.asr_model or "qwen3-asr-flash"
+            app.state.asr = (
+                AsyncOpenAI(api_key=asr_key or "not-set", base_url=asr_base),
+                asr_model,
+            )
+
         app.state.km_store = KmStore.connect(settings.mysql_url) if settings.mysql_url else None
         if app.state.km_store is not None:
             try:
@@ -69,7 +81,8 @@ async def lifespan(app: FastAPI):
         km_search = app.state.km.search if app.state.km is not None else None
         app.state.runtime = AgentRuntime(llm, app.state.registry, km_search, settings.km_top_k,
                                          settings.agent_max_steps, settings.control_pending_seconds)
-        log.info("iot-ai ready: llm=%s km=%s", llm is not None, app.state.km is not None)
+        log.info("iot-ai ready: llm=%s km=%s asr=%s", llm is not None, app.state.km is not None,
+                 app.state.asr is not None)
         yield
 
 
@@ -77,6 +90,7 @@ app = FastAPI(title="iot-ai", version="0.1.0", lifespan=lifespan, docs_url=None,
 app.include_router(health.router)
 app.include_router(knowledge.router)
 app.include_router(chat.router)
+app.include_router(asr.router)
 
 
 @app.exception_handler(AppError)

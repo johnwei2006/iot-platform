@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useUserStore } from '@/stores/modules/user';
 import { listDevices } from '@/api/iot/gateway';
 import { listAlarms } from '@/api/iot/alarms';
+import WeatherCard from '@/components/WeatherCard.vue';
 import { Monitor, Warning, Connection } from '@element-plus/icons-vue';
 
 const userStore = useUserStore();
@@ -56,6 +57,11 @@ function openCard(to?: string) {
         </el-card>
       </el-col>
     </el-row>
+    <el-row class="weather-row">
+      <el-col :span="24">
+        <WeatherCard />
+      </el-col>
+    </el-row>
   </div>
 </template>
 
@@ -64,6 +70,9 @@ function openCard(to?: string) {
   padding: 8px;
 }
 .stats {
+  margin-top: 16px;
+}
+.weather-row {
   margin-top: 16px;
 }
 .is-clickable :deep(.el-card__body) { cursor: pointer; }

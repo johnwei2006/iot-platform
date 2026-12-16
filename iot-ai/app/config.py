@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     embedding_model: str | None = None
 
+    # ---------- 语音识别（OpenAI 兼容 input_audio；默认继承 LLM 配置） ----------
+    asr_base_url: str | None = None
+    asr_api_key: str | None = None
+    asr_model: str | None = None
+
     # ---------- 向量库 Milvus ----------
     milvus_uri: str | None = None
     milvus_token: str | None = None
@@ -70,6 +75,12 @@ class Settings(BaseSettings):
     @property
     def llm_ready(self) -> bool:
         return bool(self.llm_base_url and self.llm_model)
+
+    @property
+    def asr_ready(self) -> bool:
+        """未显式配置 ASR 时继承 LLM 的 base_url / key；模型缺省 qwen3-asr-flash。"""
+        base = self.asr_base_url or self.llm_base_url
+        return bool(base and (self.asr_model or "qwen3-asr-flash"))
 
     @property
     def km_ready(self) -> bool:

@@ -13,10 +13,11 @@ export interface LocationValue {
 
 /**
  * 全部页面共用的高德插件集合。
- * AMap.Marker 属于核心 API，无需插件；MouseTool / PolyEditor 供区域绘制使用。
+ * AMap.Marker 属于核心 API，无需插件；MouseTool / PolyEditor 供区域绘制使用；
+ * Geocoder 供坐标反查城市（首页天气），Weather 为天气查询插件。
  * 统一在一处加载，保证多次调用不会重复注入脚本、也不会出现插件缺失。
  */
-const AMAP_PLUGINS = ['AMap.MouseTool', 'AMap.PolyEditor'];
+const AMAP_PLUGINS = ['AMap.MouseTool', 'AMap.PolyEditor', 'AMap.Geocoder', 'AMap.Weather'];
 
 let amapPromise: Promise<AmapNamespace> | null = null;
 
@@ -97,4 +98,28 @@ export function mapCenterForOrg(): { center: [number, number]; hasOrgLocation: b
   return orgCenter
     ? { center: orgCenter, hasOrgLocation: true }
     : { center: DEFAULT_MAP_CENTER, hasOrgLocation: false };
+}
+
+export interface ReverseGeocodeResult {
+  adcode: string;
+  city: string;
+}
+
+/** 坐标 → 所在行政区（adcode/城市名）；失败或无结果返回 null。 */
+export function reverseGeocode(lng: number, lat: number): Promise<ReverseGeocodeResult | null> {
+  return loadAmap().then(
+    (amap) =>
+      new Promise<ReverseGeocodeResult | null>((resolve) => {
+        const geocoder = new amap.Geocoder();
+        geocoder.getAddress([lng, lat], (status, result) => {
+          if (status !== 'complete' || !result.regeocode?.addressComponent?.adcode) {
+            resolve(null);
+            return;
+          }
+          const component = result.regeocode.addressComponent;
+          const city = Array.isArray(component.city) ? '' : (component.city || '');
+          resolve({ adcode: component.adcode!, city });
+        });
+      }),
+  );
 }

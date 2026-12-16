@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import {
@@ -11,7 +11,9 @@ import {
   type ChatSession,
   type StreamPayload,
 } from '@/api/ai';
+import { transcribeAudio } from '@/api/ai/asr';
 import { useAiScope } from '@/api/ai/client';
+import { autoSpeakEnabled, setAutoSpeak, speak, speechSupported, stopSpeaking, stripMarkdownForSpeech } from '@/utils/speech';
 import OrgPicker from '../components/org-picker.vue';
 import MessageItem, { type UiMessage } from './components/message-item.vue';
 
@@ -31,6 +33,99 @@ let seq = 0;
 
 const canSend = computed(() => !streaming.value && !!input.value.trim() && scope.ready.value);
 const showWelcome = computed(() => messages.value.length === 0);
+
+/* ---------- 语音输入：MediaRecorder 录音 → iot-ai ASR → 回填输入框 ---------- */
+const recording = ref(false);
+const transcribing = ref(false);
+const recordSeconds = ref(0);
+let mediaStream: MediaStream | null = null;
+let mediaRecorder: MediaRecorder | null = null;
+let recordChunks: Blob[] = [];
+let recordTimer: number | undefined;
+
+/** 录音依赖安全上下文（HTTPS 或 localhost），HTTP 生产环境会被浏览器拒绝。 */
+function micAvailable(): boolean {
+  return !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+}
+
+async function startRecording() {
+  if (recording.value || transcribing.value) return;
+  if (!micAvailable() || !window.isSecureContext) {
+    ElMessage.warning(t('ai.chat.micUnsupported'));
+    return;
+  }
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    const name = (error as Error).name;
+    ElMessage.error(name === 'NotAllowedError' ? t('ai.chat.micDenied') : t('ai.chat.micFailed'));
+    return;
+  }
+  const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : undefined;
+  mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+  recordChunks = [];
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data.size > 0) recordChunks.push(event.data);
+  };
+  mediaRecorder.onstop = () => void finishRecording();
+  mediaRecorder.start();
+  recording.value = true;
+  recordSeconds.value = 0;
+  recordTimer = window.setInterval(() => {
+    recordSeconds.value += 1;
+    // 60 秒上限（qwen3-asr-flash 支持更长，但对话场景足够且省流量）
+    if (recordSeconds.value >= 60) stopRecording();
+  }, 1000);
+}
+
+function stopRecording() {
+  if (recording.value && mediaRecorder?.state === 'recording') {
+    mediaRecorder.stop();
+  }
+  recording.value = false;
+  if (recordTimer) {
+    window.clearInterval(recordTimer);
+    recordTimer = undefined;
+  }
+  mediaStream?.getTracks().forEach((track) => track.stop());
+  mediaStream = null;
+}
+
+async function finishRecording() {
+  if (!recordChunks.length) return;
+  const blob = new Blob(recordChunks, { type: mediaRecorder?.mimeType || 'audio/webm' });
+  recordChunks = [];
+  transcribing.value = true;
+  try {
+    const text = await transcribeAudio(scope.orgCode.value, blob);
+    if (text) {
+      input.value = input.value ? `${input.value} ${text}` : text;
+    } else {
+      ElMessage.warning(t('ai.chat.asrEmpty'));
+    }
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('ai.chat.asrFailed'));
+  } finally {
+    transcribing.value = false;
+  }
+}
+
+/* ---------- 语音播报：speechSynthesis 自动朗读 + 手动重听 ---------- */
+const speechOk = speechSupported();
+const autoSpeak = ref(speechOk && autoSpeakEnabled());
+
+function toggleAutoSpeak() {
+  autoSpeak.value = !autoSpeak.value;
+  setAutoSpeak(autoSpeak.value);
+  if (!autoSpeak.value) stopSpeaking();
+}
+
+function readAloud(message: UiMessage) {
+  if (!autoSpeak.value || message.error || !message.content) return;
+  speak(stripMarkdownForSpeech(message.content));
+}
 
 function newMessage(role: 'user' | 'assistant', content = ''): UiMessage {
   seq += 1;
@@ -61,6 +156,8 @@ async function loadSessions() {
 
 async function openSession(id: string) {
   if (streaming.value) stop();
+  stopRecording();
+  stopSpeaking();
   sessionId.value = id;
   messages.value = [];
   try {
@@ -74,6 +171,8 @@ async function openSession(id: string) {
 
 function newChat() {
   if (streaming.value) stop();
+  stopRecording();
+  stopSpeaking();
   sessionId.value = null;
   messages.value = [];
   input.value = '';
@@ -130,6 +229,7 @@ async function run(payload: StreamPayload, target: UiMessage) {
   streaming.value = true;
   stage.value = 'thinking';
   target.streaming = true;
+  stopSpeaking();
   controller = new AbortController();
   try {
     let needSessions = false;
@@ -148,6 +248,7 @@ async function run(payload: StreamPayload, target: UiMessage) {
     stage.value = '';
     controller = null;
     scrollToBottom();
+    readAloud(target);
   }
 }
 
@@ -193,6 +294,11 @@ watch(() => scope.ready.value, (ready) => {
 
 onMounted(() => {
   if (scope.ready.value) loadSessions();
+});
+
+onBeforeUnmount(() => {
+  stopRecording();
+  stopSpeaking();
 });
 </script>
 
@@ -265,6 +371,30 @@ onMounted(() => {
             @keydown.enter.exact.prevent="send"
           />
           <div class="chat-input__actions">
+            <el-tooltip :content="$t('ai.chat.micTip')" placement="top">
+              <el-button
+                v-if="!recording"
+                class="chat-input__icon"
+                circle
+                :disabled="!scope.ready.value || streaming || transcribing"
+                @click="startRecording"
+              >{{ transcribing ? '⏳' : '🎤' }}</el-button>
+              <el-button
+                v-else
+                class="chat-input__icon is-recording"
+                circle
+                type="danger"
+                @click="stopRecording"
+              >⏹ {{ recordSeconds }}s</el-button>
+            </el-tooltip>
+            <el-tooltip v-if="speechOk" :content="$t('ai.chat.autoSpeakTip')" placement="top">
+              <el-button
+                class="chat-input__icon"
+                circle
+                :type="autoSpeak ? 'primary' : 'default'"
+                @click="toggleAutoSpeak"
+              >🔊</el-button>
+            </el-tooltip>
             <el-button v-if="streaming" @click="stop">{{ $t('ai.chat.stop') }}</el-button>
             <el-button v-else type="primary" :disabled="!canSend" @click="send">{{ $t('ai.chat.send') }}</el-button>
           </div>
@@ -296,5 +426,8 @@ onMounted(() => {
 .chat-stage { padding: 4px 16px; font-size: 12px; color: var(--el-text-color-secondary); }
 .chat-input { display: flex; flex: none; gap: 12px; align-items: flex-end; padding: 12px; border-top: 1px solid var(--el-border-color-lighter); }
 .chat-input :deep(.el-textarea) { flex: 1; }
-.chat-input__actions { display: flex; flex: none; }
+.chat-input__actions { display: flex; flex: none; gap: 6px; align-items: center; }
+.chat-input__icon { font-size: 16px; }
+.chat-input__icon.is-recording { animation: mic-pulse 1.2s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { opacity: 0.55; } }
 </style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { renderMarkdown } from '@/utils/markdown';
+import { speak, stopSpeaking, stripMarkdownForSpeech } from '@/utils/speech';
 import ControlCard from './control-card.vue';
 
 export interface ChatStep {
@@ -37,6 +38,25 @@ function toolLabel(name: string, t: (key: string) => string): string {
 }
 
 const rendered = computed(() => renderMarkdown(props.message.content));;
+
+/* ---------- 手动播报：仅 assistant 且已完成的消息显示 ---------- */
+const speaking = ref(false);
+
+function toggleSpeak() {
+  if (speaking.value) {
+    stopSpeaking();
+    speaking.value = false;
+    return;
+  }
+  const started = speak(stripMarkdownForSpeech(props.message.content), () => {
+    speaking.value = false;
+  });
+  speaking.value = started;
+}
+
+onBeforeUnmount(() => {
+  if (speaking.value) stopSpeaking();
+});
 </script>
 
 <template>
@@ -72,6 +92,14 @@ const rendered = computed(() => renderMarkdown(props.message.content));;
       <div v-if="message.content" class="msg__markdown markdown-body" v-html="rendered" />
       <span v-else-if="message.streaming && !message.control" class="msg__cursor" />
       <div v-if="message.error" class="msg__error">{{ message.error }}</div>
+      <div
+        v-if="message.role === 'assistant' && message.content && !message.streaming && !message.error"
+        class="msg__speak"
+      >
+        <el-button link size="small" @click="toggleSpeak">
+          {{ speaking ? $t('ai.chat.stopSpeak') : $t('ai.chat.speak') }}
+        </el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -90,6 +118,8 @@ const rendered = computed(() => renderMarkdown(props.message.content));;
 .msg__sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 .msg__sources-label { font-size: 12px; color: var(--el-text-color-secondary); }
 .msg__error { margin-top: 6px; font-size: 13px; color: var(--el-color-danger); }
+.msg__speak { display: flex; justify-content: flex-end; margin-top: 2px; }
+.msg__speak .el-button { font-size: 12px; color: var(--el-text-color-secondary); }
 .msg__cursor { display: inline-block; width: 2px; height: 16px; background: var(--el-color-primary); vertical-align: -2px; animation: msg-blink 1s steps(2) infinite; }
 @keyframes msg-blink { to { opacity: 0; } }
 .markdown-body :deep(p) { margin: 0 0 8px; }
