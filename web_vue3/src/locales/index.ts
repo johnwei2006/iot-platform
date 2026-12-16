@@ -13,6 +13,7 @@ import alarm from './domains/alarm';
 import messages from './domains/messages';
 import system from './domains/system';
 import production from './domains/production';
+import equipment from './domains/equipment';
 import gatewayManage from './domains/gatewayManage';
 import video from './domains/video';
 import ai from './domains/ai';
@@ -38,6 +39,7 @@ const domainModules: Record<AppLocale, LocaleMessage>[] = [
   messages,
   system,
   production,
+  equipment,
   gatewayManage,
   video,
   ai,

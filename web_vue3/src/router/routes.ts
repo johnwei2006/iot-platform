@@ -47,6 +47,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: 'route.controlDeviceDetail', requiresAuth: true },
       },
       {
+        path: 'iot/equipments/:id',
+        name: 'IotEquipmentForm',
+        component: () => import('@/views/iot/equipment/equipment-form.vue'),
+        meta: { title: 'route.iotEquipmentForm', requiresAuth: true },
+      },
+      {
         path: 'production/nodes/:id',
         name: 'ProductionNodeDetail',
         component: () => import('@/views/production/node/node-detail.vue'),

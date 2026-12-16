@@ -610,6 +610,23 @@ public class DataInitializer implements ApplicationRunner {
         ensureGatewayMenu(gwDir, "网关配置", "/production/gateway/config", "production/gateway/config", "gateway:config:page", "25");
         ensureGatewayMenu(gwDir, "网关节点", "/production/gateway/nodes", "production/gateway/nodes", "gateway:node:page", "30");
         ensureGatewayMenu(gwDir, "网关任务", "/production/gateway/tasks", "production/gateway/tasks", "gateway:task:page", "60");
+
+        Menu equipmentDir = menuRepository.findByPath("/production/equipment-manage").orElseGet(() ->
+                menu("装备管理", Menu.TYPE_DIR, dir.get().getId(), "/production/equipment-manage", null, null, "35"));
+        Menu equipmentTypeMenu = menuRepository.findByPath("/production/equipment-types").orElseGet(() ->
+                menu("装备类型管理", Menu.TYPE_MENU, equipmentDir.getId(), "/production/equipment-types",
+                        "production/equipment/equipment-types", "production:equipment_type:page", "10"));
+        buttonOnce(equipmentTypeMenu.getId(), "查看", "production:equipment_type:view");
+        buttonOnce(equipmentTypeMenu.getId(), "新增", "production:equipment_type:create");
+        buttonOnce(equipmentTypeMenu.getId(), "编辑", "production:equipment_type:edit");
+        buttonOnce(equipmentTypeMenu.getId(), "删除", "production:equipment_type:delete");
+        Menu equipmentMenu = menuRepository.findByPath("/production/equipments").orElseGet(() ->
+                menu("装备管理", Menu.TYPE_MENU, equipmentDir.getId(), "/production/equipments",
+                        "production/equipment/equipments", "production:equipment:page", "20"));
+        buttonOnce(equipmentMenu.getId(), "查看", "production:equipment:view");
+        buttonOnce(equipmentMenu.getId(), "新增", "production:equipment:create");
+        buttonOnce(equipmentMenu.getId(), "编辑", "production:equipment:edit");
+        buttonOnce(equipmentMenu.getId(), "删除", "production:equipment:delete");
         log.info("Bootstrap gateway management menus ensured");
     }
 
@@ -858,6 +875,9 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/production/sensors", "Odometer");
         icons.put("/production/control-devices", "SwitchButton");
         icons.put("/production/device-control", "SwitchButton");
+        icons.put("/production/equipment-manage", "Tools");
+        icons.put("/production/equipment-types", "Files");
+        icons.put("/production/equipments", "Box");
         icons.put("/iot/control", "Cpu");
         icons.put("/iot/control/rules", "Timer");
         icons.put("/iot/control/logs", "Document");
