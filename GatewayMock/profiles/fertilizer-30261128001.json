@@ -1,0 +1,24 @@
+{
+  "gatewayId": "30261128001",
+  "nodes": [
+    {
+      "nodeId": "a0261216001",
+      "sensors": [
+        { "channel": 1, "code": "a126121600101", "type": 9002, "mode": "device-state", "device": "b226121600104", "min": 0, "max": 100 },
+        { "channel": 2, "code": "a126121600102", "type": 1401, "mode": "wave", "base": 1520, "amplitude": 150, "period": 900, "min": 0, "max": 4000 },
+        { "channel": 3, "code": "a126121600103", "type": 1501, "mode": "wave", "base": 650, "amplitude": 40, "period": 600, "min": 0, "max": 1400 },
+        { "channel": 4, "code": "a126121600104", "type": 4301, "mode": "device-flow", "device": "b226121600103", "base": 120, "amplitude": 25, "period": 300, "min": 0, "max": 500 },
+        { "channel": 5, "code": "a126121600105", "type": 4401, "mode": "accumulate", "perHour": 3.5, "start": 0, "max": 99999999 }
+      ]
+    },
+    {
+      "nodeId": "b0261216001",
+      "devices": [
+        { "channel": 1, "code": "b226121600101", "type": 6301, "kind": "switch", "initial": 0 },
+        { "channel": 2, "code": "b226121600102", "type": 6401, "kind": "switch", "initial": 0 },
+        { "channel": 3, "code": "b226121600103", "type": 6501, "kind": "switch", "initial": 0 },
+        { "channel": 4, "code": "b226121600104", "type": 9002, "kind": "level", "initial": 65 }
+      ]
+    }
+  ]
+}

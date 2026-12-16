@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.model.DeviceSimRuntime;
 import com.iot.gatewaymock.model.GatewayVirtualProfile;
 import com.iot.gatewaymock.net.GatewayConnection;
 import com.iot.gatewaymock.uplink.UplinkResendQueue.PendingUplink;
@@ -122,11 +123,11 @@ public final class PeriodicUplinkReporter {
                 lastHeartbeatMs = now;
             }
             if (now - lastSensorMs >= config.getSensorIntervalMs()) {
-                sendScheduled(SENSOR_DATA_SERVICE_TYPE, "sensor data", now, true);
+                sendPerNode(SENSOR_DATA_SERVICE_TYPE, "sensor data", now, true);
                 lastSensorMs = now;
             }
             if (now - lastDeviceStatusMs >= config.getDeviceStatusIntervalMs()) {
-                sendScheduled(DEVICE_STATUS_SERVICE_TYPE, "device status", now, true);
+                sendPerNode(DEVICE_STATUS_SERVICE_TYPE, "device status", now, true);
                 lastDeviceStatusMs = now;
             }
         }
@@ -158,7 +159,7 @@ public final class PeriodicUplinkReporter {
             int messageId = nextMessageId();
             int eventId = nextEventId();
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
-                    config.getNodeId(), TIME_SYNC_REQUEST_SERVICE_TYPE, GatewayFrameCodec.SERVICE_VERSION,
+                    transportNodeId(), TIME_SYNC_REQUEST_SERVICE_TYPE, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, messageId,
                     tokenSupplier.get(), new byte[0]);
@@ -171,13 +172,38 @@ public final class PeriodicUplinkReporter {
     }
 
     void sendScheduled(int serviceType, String label, long now, boolean trackResend) {
+        sendNodeScheduled(serviceType, label, transportNodeId(), now, trackResend);
+    }
+
+    /** 画像模式按节点逐帧发送：每个业务节点一帧，transport nodeId 即业务节点。 */
+    private void sendPerNode(int serviceType, String label, long now, boolean trackResend) {
+        DeviceSimRuntime sim = GatewayVirtualProfile.boundRuntime();
+        if (sim == null) {
+            sendNodeScheduled(serviceType, label, transportNodeId(), now, trackResend);
+            return;
+        }
+        for (DeviceSimRuntime.NodeDef node : sim.getNodes()) {
+            sendNodeScheduled(serviceType, label, node.getNodeId(), now, trackResend);
+        }
+    }
+
+    /** 画像模式的传输层 nodeId 取首个业务节点；否则回退配置 nodeId。 */
+    private String transportNodeId() {
+        DeviceSimRuntime sim = GatewayVirtualProfile.boundRuntime();
+        if (sim != null && !sim.getNodes().isEmpty()) {
+            return sim.getNodes().get(0).getNodeId();
+        }
+        return GatewayVirtualProfile.nodeId(config.getNodeId());
+    }
+
+    void sendNodeScheduled(int serviceType, String label, String nodeId, long now, boolean trackResend) {
         int sequence = cycle.incrementAndGet();
         try {
-            byte[] serviceData = codec.encode(serviceType, scheduledServiceData(serviceType));
+            byte[] serviceData = codec.encode(serviceType, scheduledServiceData(serviceType, nodeId));
             int messageId = nextMessageId();
             int eventId = nextEventId();
             byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
-                    config.getNodeId(), serviceType, GatewayFrameCodec.SERVICE_VERSION,
+                    nodeId, serviceType, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, messageId,
                     tokenSupplier.get(), serviceData);
@@ -201,8 +227,7 @@ public final class PeriodicUplinkReporter {
         }
     }
 
-    private JsonNode scheduledServiceData(int serviceType) {
-        String nodeId = GatewayVirtualProfile.nodeId(config.getNodeId());
+    private JsonNode scheduledServiceData(int serviceType, String nodeId) {
         switch (serviceType) {
             case SENSOR_DATA_SERVICE_TYPE:
                 return GatewayVirtualProfile.sensorDataReport(codec, nodeId);

@@ -10,6 +10,8 @@ import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
 import com.iot.gatewaymock.fault.FaultScheduler;
+import com.iot.gatewaymock.model.DeviceSimRuntime;
+import com.iot.gatewaymock.model.GatewayVirtualProfile;
 import com.iot.gatewaymock.net.DownlinkReceiver;
 import com.iot.gatewaymock.net.GatewayAuthenticator;
 import com.iot.gatewaymock.net.GatewayTcpClient;
@@ -50,6 +52,27 @@ public final class GatewayMockApplication {
         ProtocolCodec codec = new ProtocolCodec();
         if (codec.size() != 38) {
             throw new IllegalStateException("expected 38 protocols but schema has " + codec.size());
+        }
+
+        // --profile：加载 JSON 画像运行时；未显式传 --device-id/--node-id 时取画像值。
+        if (config.getProfilePath() != null) {
+            DeviceSimRuntime sim;
+            try {
+                sim = DeviceSimRuntime.load(config.getProfilePath());
+            } catch (Exception e) {
+                System.err.println("invalid profile: " + e.getMessage());
+                return;
+            }
+            GatewayVirtualProfile.bindRuntime(sim);
+            if (!config.isDeviceIdExplicit()) {
+                config.setDeviceId(sim.getGatewayId());
+            }
+            if (!config.isNodeIdExplicit()) {
+                config.setNodeId(sim.getNodes().get(0).getNodeId());
+            }
+            log.info("device profile loaded: path={} gateway={} nodes={} sensors={} devices={}",
+                    config.getProfilePath(), sim.getGatewayId(), sim.getNodes().size(),
+                    sim.sensorCount(), sim.deviceCount());
         }
 
         FaultScheduler faultScheduler = new FaultScheduler(System.currentTimeMillis(),

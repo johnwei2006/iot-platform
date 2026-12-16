@@ -50,6 +50,18 @@ public final class GatewayVirtualProfile {
     private GatewayVirtualProfile() {
     }
 
+    private static volatile DeviceSimRuntime runtime;
+
+    /** 绑定 JSON 画像运行时（--profile）；绑定后各上报按画像多节点生成。 */
+    public static void bindRuntime(DeviceSimRuntime sim) {
+        runtime = sim;
+    }
+
+    /** 当前绑定的画像运行时；未启用 --profile 时为 null（保持单节点静态画像行为）。 */
+    public static DeviceSimRuntime boundRuntime() {
+        return runtime;
+    }
+
     /** 命令行未显式指定节点时使用本地库中的虚拟节点。 */
     public static String nodeId(String configuredNodeId) {
         return configuredNodeId == null || configuredNodeId.isEmpty()
@@ -64,9 +76,24 @@ public final class GatewayVirtualProfile {
         return DEVICES.size();
     }
 
-    /** 0x0C 节点配置上报：一个虚拟节点，上报周期与传感器/设备数量取自本地画像。 */
+    /** 0x0C 节点配置上报：画像模式下上报全部节点，否则单虚拟节点。 */
     public static JsonNode nodeReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_CONFIG_NODE_REPORT);
+        DeviceSimRuntime sim = runtime;
+        if (sim != null) {
+            ArrayNode nodes = report.putArray("nodes");
+            for (DeviceSimRuntime.NodeDef node : sim.getNodes()) {
+                ObjectNode item = nodes.addObject();
+                item.put("nodeType", NODE_TYPE);
+                item.put("nodeId", node.getNodeId());
+                item.put("reportInterval", NODE_REPORT_INTERVAL);
+                item.put("sensorCount", node.getSensors().size());
+                item.put("deviceCount", node.getDevices().size());
+            }
+            report.put("nodeSize", sim.getNodes().size());
+            report.set("configTime", currentTime6());
+            return report;
+        }
         report.put("nodeSize", 1);
         ArrayNode nodes = report.putArray("nodes");
         ObjectNode node = nodes.addObject();
@@ -79,9 +106,27 @@ public final class GatewayVirtualProfile {
         return report;
     }
 
-    /** 0x10 传感器配置上报：两路传感器，编码与 sensor_class_type 取自本地库。 */
+    /** 0x10 传感器配置上报：画像模式按节点画像生成，否则两路静态传感器。 */
     public static JsonNode sensorConfigReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_CONFIG_SENSOR_REPORT);
+        DeviceSimRuntime sim = runtime;
+        if (sim != null) {
+            DeviceSimRuntime.NodeDef node = sim.node(nodeId);
+            List<DeviceSimRuntime.SensorDef> sensors = node == null
+                    ? Collections.emptyList() : node.getSensors();
+            report.put("result", RESULT_OK);
+            report.put("sensorSize", sensors.size());
+            ArrayNode items = report.putArray("sensors");
+            for (DeviceSimRuntime.SensorDef sensor : sensors) {
+                ObjectNode item = items.addObject();
+                item.put("channel", sensor.getChannel());
+                item.put("sensorType", sensor.getType());
+                item.put("sensorCode", sensor.getCode());
+                item.put("readHex", SENSOR_READ_HEX);
+            }
+            report.set("configTime", currentTime6());
+            return report;
+        }
         report.put("result", RESULT_OK);
         report.put("sensorSize", SENSORS.size());
         ArrayNode sensors = report.putArray("sensors");
@@ -96,9 +141,31 @@ public final class GatewayVirtualProfile {
         return report;
     }
 
-    /** 0x14 控制设备配置上报：一路外遮阳设备。 */
+    /** 0x14 控制设备配置上报：画像模式按节点画像生成，否则一路静态设备。 */
     public static JsonNode deviceConfigReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_CONFIG_DEVICE_REPORT);
+        DeviceSimRuntime sim = runtime;
+        if (sim != null) {
+            DeviceSimRuntime.NodeDef node = sim.node(nodeId);
+            List<DeviceSimRuntime.DeviceDef> devices = node == null
+                    ? Collections.emptyList() : node.getDevices();
+            report.put("nodeId", nodeId);
+            report.put("result", RESULT_OK);
+            report.put("deviceSize", devices.size());
+            ArrayNode items = report.putArray("devices");
+            for (DeviceSimRuntime.DeviceDef device : devices) {
+                ObjectNode item = items.addObject();
+                item.put("channel", device.getChannel());
+                item.put("switchType", 0);
+                item.put("deviceType", device.getType());
+                item.put("deviceCode", device.getCode());
+                item.put("onHex", DEVICE_COMMAND_HEX);
+                item.put("offHex", DEVICE_COMMAND_HEX);
+                item.put("setHex", DEVICE_COMMAND_HEX);
+            }
+            report.set("configTime", currentTime6());
+            return report;
+        }
         report.put("nodeId", nodeId);
         report.put("result", RESULT_OK);
         report.put("deviceSize", DEVICES.size());
@@ -117,9 +184,28 @@ public final class GatewayVirtualProfile {
         return report;
     }
 
-    /** 0x18 传感器数据上报：两路通道均为有效读数，采集时间取当前时间。 */
+    /** 0x18 传感器数据上报：画像模式按节点画像实时计算读数，否则两路静态读数。 */
     public static JsonNode sensorDataReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_SENSOR_DATA_REPORT);
+        DeviceSimRuntime sim = runtime;
+        if (sim != null) {
+            DeviceSimRuntime.NodeDef node = sim.node(nodeId);
+            List<DeviceSimRuntime.SensorDef> sensors = node == null
+                    ? Collections.emptyList() : node.getSensors();
+            long now = System.currentTimeMillis();
+            report.put("nodeId", nodeId);
+            report.set("collectTime", currentTime6());
+            report.put("collectResponse", RESULT_OK);
+            report.put("sensorSize", sensors.size());
+            ArrayNode items = report.putArray("sensors");
+            for (DeviceSimRuntime.SensorDef sensor : sensors) {
+                ObjectNode item = items.addObject();
+                item.put("channel", sensor.getChannel());
+                item.put("channelResult", RESULT_OK);
+                item.put("sensorValue", sim.sensorValue(sensor, now));
+            }
+            return report;
+        }
         report.put("nodeId", nodeId);
         report.set("collectTime", currentTime6());
         report.put("collectResponse", RESULT_OK);
@@ -142,8 +228,29 @@ public final class GatewayVirtualProfile {
         return dbStatus == 0 ? 2 : 1;
     }
 
+    /** 0x1A 设备状态上报：画像模式回真实运行状态（status/value），否则静态画像。 */
     public static JsonNode deviceStatusReport(ProtocolCodec codec, String nodeId) {
         ObjectNode report = sample(codec, GATEWAY_DEVICE_CONTROL_RESPONSE);
+        DeviceSimRuntime sim = runtime;
+        if (sim != null) {
+            DeviceSimRuntime.NodeDef node = sim.node(nodeId);
+            List<DeviceSimRuntime.DeviceDef> devices = node == null
+                    ? Collections.emptyList() : node.getDevices();
+            report.put("nodeId", nodeId);
+            report.put("controlResponse", CONTROL_RESULT_OK);
+            report.put("deviceSize", devices.size());
+            ArrayNode items = report.putArray("devices");
+            for (DeviceSimRuntime.DeviceDef device : devices) {
+                DeviceSimRuntime.DeviceState state = sim.stateOf(device.getCode());
+                ObjectNode item = items.addObject();
+                item.put("channel", device.getChannel());
+                item.put("channelResult", CONTROL_RESULT_OK);
+                item.put("status", state != null && state.isOn()
+                        ? protocolDeviceStatus(1) : protocolDeviceStatus(0));
+                item.put("value", state == null ? 0 : state.reportValue(device));
+            }
+            return report;
+        }
         report.put("nodeId", nodeId);
         report.put("controlResponse", CONTROL_RESULT_OK);
         report.put("deviceSize", DEVICES.size());

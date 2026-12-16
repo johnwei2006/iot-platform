@@ -18,6 +18,7 @@ import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.FaultControlMode;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.model.DeviceSimRuntime;
 import com.iot.gatewaymock.model.GatewayVirtualProfile;
 import com.iot.gatewaymock.model.TransportMessage;
 import com.iot.gatewaymock.uplink.UplinkResendQueue;
@@ -69,6 +70,15 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
      */
     private static int deviceStatusByAction(int action) {
         return action == 1 ? 1 : 2;
+    }
+
+    /** 下行报文里的业务 nodeId；缺失时回退配置 nodeId（画像模式已设为首节点）。 */
+    private String reportNodeId(JsonNode downlink) {
+        String nodeId = downlink == null ? null : downlink.path("nodeId").asText(null);
+        if (nodeId != null && !nodeId.isEmpty()) {
+            return nodeId;
+        }
+        return GatewayVirtualProfile.nodeId(config.getNodeId());
     }
 
     private final GatewayConfig config;
@@ -161,15 +171,18 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_NODE) {
             sendGatewayNodeResponse(eventId, message.getMessageId());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_SENSOR_QUERY) {
-            sendGatewaySensorReport(eventId, message.getMessageId());
+            sendGatewaySensorReport(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_SENSOR) {
             sendGatewaySensorResponse(eventId, message.getMessageId());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_DEVICE_QUERY) {
-            sendGatewayDeviceReport(eventId, message.getMessageId());
+            sendGatewayDeviceReport(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_DEVICE) {
             sendGatewayDeviceResponse(eventId, message.getMessageId());
         } else if (!duplicate && serviceType == GATEWAY_SENSOR_DATA_UPLOAD_NOTICE) {
-            sendSensorDataReport(eventId, message.getMessageId());
+            sendSensorDataReport(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
         } else if (!duplicate && serviceType == GATEWAY_DEVICE_CONTROL) {
             sendDeviceControlResponse(eventId, message.getMessageId(),
                     business == null ? null : business.getBusiness());
@@ -346,14 +359,14 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         }
     }
 
-    /** 0x0F 传感器配置查询 -> 0x10 传感器配置上报：eventId 原样回显，messageId 重新生成。 */
-    private void sendGatewaySensorReport(int eventId, int queryMessageId) {
+    /** 0x0F 传感器配置查询 -> 0x10 传感器配置上报：按 downlink nodeId 应答。 */
+    private void sendGatewaySensorReport(int eventId, int queryMessageId, JsonNode downlink) {
         try {
-            JsonNode sample = GatewayVirtualProfile.sensorConfigReport(codec,
-                    GatewayVirtualProfile.nodeId(config.getNodeId()));
+            String nodeId = reportNodeId(downlink);
+            JsonNode sample = GatewayVirtualProfile.sensorConfigReport(codec, nodeId);
             byte[] serviceData = codec.encode(GATEWAY_CONFIG_SENSOR_REPORT, sample);
             int reportMessageId = nextReportMessageId(queryMessageId);
-            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), nodeId,
                     GATEWAY_CONFIG_SENSOR_REPORT, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
@@ -401,14 +414,14 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         }
     }
 
-    /** 0x13 控制设备配置查询 -> 0x14 控制设备配置上报：eventId 原样回显，messageId 重新生成。 */
-    private void sendGatewayDeviceReport(int eventId, int queryMessageId) {
+    /** 0x13 控制设备配置查询 -> 0x14 控制设备配置上报：按 downlink nodeId 应答。 */
+    private void sendGatewayDeviceReport(int eventId, int queryMessageId, JsonNode downlink) {
         try {
-            JsonNode sample = GatewayVirtualProfile.deviceConfigReport(codec,
-                    GatewayVirtualProfile.nodeId(config.getNodeId()));
+            String nodeId = reportNodeId(downlink);
+            JsonNode sample = GatewayVirtualProfile.deviceConfigReport(codec, nodeId);
             byte[] serviceData = codec.encode(GATEWAY_CONFIG_DEVICE_REPORT, sample);
             int reportMessageId = nextReportMessageId(queryMessageId);
-            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), nodeId,
                     GATEWAY_CONFIG_DEVICE_REPORT, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
@@ -456,14 +469,14 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         }
     }
 
-    /** 0x17 通知传感器数据上报 -> 0x18 传感器数据上报：eventId 原样回显，messageId 重新生成。 */
-    private void sendSensorDataReport(int eventId, int noticeMessageId) {
+    /** 0x17 通知传感器数据上报 -> 0x18 传感器数据上报：按 downlink nodeId 应答。 */
+    private void sendSensorDataReport(int eventId, int noticeMessageId, JsonNode downlink) {
         try {
-            JsonNode sample = GatewayVirtualProfile.sensorDataReport(codec,
-                    GatewayVirtualProfile.nodeId(config.getNodeId()));
+            String nodeId = reportNodeId(downlink);
+            JsonNode sample = GatewayVirtualProfile.sensorDataReport(codec, nodeId);
             byte[] serviceData = codec.encode(GATEWAY_SENSOR_DATA_REPORT, sample);
             int reportMessageId = nextReportMessageId(noticeMessageId);
-            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), nodeId,
                     GATEWAY_SENSOR_DATA_REPORT, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
@@ -492,7 +505,7 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             JsonNode report = GatewayVirtualProfile.deviceStatusReport(codec, nodeId);
             byte[] serviceData = codec.encode(GATEWAY_DEVICE_CONTROL_RESPONSE, report);
             int reportMessageId = nextReportMessageId(queryMessageId);
-            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), nodeId,
                     GATEWAY_DEVICE_CONTROL_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, reportMessageId,
@@ -518,14 +531,12 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             return;
         }
         boolean faultFail = config.getFaultControl() == FaultControlMode.FAIL;
+        DeviceSimRuntime sim = GatewayVirtualProfile.boundRuntime();
         try {
             JsonNode sample = codec.sample(GATEWAY_DEVICE_CONTROL_RESPONSE).deepCopy();
             if (sample instanceof ObjectNode) {
                 ObjectNode response = (ObjectNode) sample;
-                String nodeId = downlink == null ? null : downlink.path("nodeId").asText(null);
-                if (nodeId == null || nodeId.isEmpty()) {
-                    nodeId = GatewayVirtualProfile.nodeId(config.getNodeId());
-                }
+                String nodeId = reportNodeId(downlink);
                 response.put("nodeId", nodeId);
                 response.put("controlResponse", RESULT_OK);
                 JsonNode devices = downlink == null ? null : downlink.path("devices");
@@ -534,11 +545,21 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
                     ArrayNode results = response.putArray("devices");
                     for (JsonNode device : devices) {
                         ObjectNode result = results.addObject();
+                        int channel = device.path("channel").asInt(1);
                         int action = device.path("action").asInt(0);
-                        result.put("channel", device.path("channel").asInt(1));
+                        int value = device.path("value").asInt(0);
+                        result.put("channel", channel);
                         result.put("channelResult", faultFail ? RESULT_FAIL : RESULT_OK);
-                        result.put("status", deviceStatusByAction(action));
-                        result.put("value", device.path("value").asInt(0));
+                        DeviceSimRuntime.DeviceState state =
+                                sim != null && !faultFail ? sim.applyControl(nodeId, channel, action, value) : null;
+                        if (state != null) {
+                            DeviceSimRuntime.DeviceDef def = sim.deviceOf(nodeId, channel);
+                            result.put("status", state.isOn() ? 1 : 2);
+                            result.put("value", state.reportValue(def));
+                        } else {
+                            result.put("status", deviceStatusByAction(action));
+                            result.put("value", value);
+                        }
                     }
                 } else {
                     response.put("deviceSize", 1);
@@ -553,7 +574,8 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             }
             byte[] serviceData = codec.encode(GATEWAY_DEVICE_CONTROL_RESPONSE, sample);
             int responseMessageId = nextReportMessageId(controlMessageId);
-            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(),
+                    reportNodeId(downlink),
                     GATEWAY_DEVICE_CONTROL_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
                     ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
                     ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,

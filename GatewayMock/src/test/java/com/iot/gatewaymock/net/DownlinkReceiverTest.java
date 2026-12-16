@@ -373,7 +373,8 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
-        assertEquals("c0261203001", fields.path("nodeId").asText());
+        assertEquals("NODE0000001", fields.path("nodeId").asText(),
+                "0x14 report echoes the query nodeId");
         assertEquals(0, fields.path("result").asInt());
         assertEquals(1, fields.path("deviceSize").asInt());
         assertEquals("c226120300101", fields.path("devices").path(0).path("deviceCode").asText());
@@ -444,7 +445,8 @@ public class DownlinkReceiverTest {
         assertNotEquals(9, report.getMessageId(), "report needs a new transport messageId");
         assertArrayEquals(TOKEN, report.getToken());
         var fields = report.getBusiness().getBusiness();
-        assertEquals("c0261203001", fields.path("nodeId").asText());
+        assertEquals("NODE0000001", fields.path("nodeId").asText(),
+                "0x18 report echoes the notice nodeId");
         assertEquals(0, fields.path("collectResponse").asInt());
         assertEquals(2, fields.path("sensorSize").asInt());
         assertEquals(1, fields.path("sensors").path(0).path("channel").asInt());

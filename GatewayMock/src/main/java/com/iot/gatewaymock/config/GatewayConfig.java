@@ -24,6 +24,9 @@ public final class GatewayConfig {
     private int faultDropAfterSec = 0;
     private int faultDropDurationSec = 10;
     private int faultDropPeriodSec = 0;
+    private String profilePath;
+    private boolean deviceIdExplicit;
+    private boolean nodeIdExplicit;
     private boolean help;
 
     public static GatewayConfig parse(String[] args) {
@@ -43,8 +46,15 @@ public final class GatewayConfig {
             switch (key) {
                 case "--host": config.host = value(args, i, inline, key); break;
                 case "--port": config.port = Integer.parseInt(value(args, i, inline, key)); break;
-                case "--device-id": config.deviceId = value(args, i, inline, key); break;
-                case "--node-id": config.nodeId = value(args, i, inline, key); break;
+                case "--device-id":
+                    config.deviceId = value(args, i, inline, key);
+                    config.deviceIdExplicit = true;
+                    break;
+                case "--node-id":
+                    config.nodeId = value(args, i, inline, key);
+                    config.nodeIdExplicit = true;
+                    break;
+                case "--profile": config.profilePath = value(args, i, inline, key); break;
                 case "--auth-secret": config.authSecret = value(args, i, inline, key); break;
                 case "--token": config.masterToken = value(args, i, inline, key); break;
                 case "--heartbeat-interval": config.heartbeatIntervalMs = Integer.parseInt(value(args, i, inline, key)); break;
@@ -123,6 +133,8 @@ public final class GatewayConfig {
                 "  --port=50001                ProxyTcp TCP port",
                 "  --device-id=30261203001     gateway id (<=11 chars)",
                 "  --node-id=c0261203001       virtual node id (one node, two sensors, one device)",
+                "  --profile=PATH              JSON device profile: multi-node runtime simulation;"
+                        + " gatewayId/nodeId fall back to profile values when not explicit",
                 "  --auth-secret=SECRET        pre-shared key, 0x69/0x6A handshake",
                 "  --token=MST1                master token: 4 ASCII chars or 8 hex chars",
                 "  --heartbeat-interval=180000 gateway heartbeat (0x01) period in ms",
@@ -143,6 +155,7 @@ public final class GatewayConfig {
     public void setAuthSecret(String authSecret) { this.authSecret = authSecret; }
     public void setAuthTimeoutMs(int authTimeoutMs) { this.authTimeoutMs = authTimeoutMs; }
     public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+    public void setNodeId(String nodeId) { this.nodeId = nodeId; }
     public void setHeartbeatIntervalMs(int heartbeatIntervalMs) { this.heartbeatIntervalMs = heartbeatIntervalMs; }
     public void setSensorIntervalMs(int sensorIntervalMs) { this.sensorIntervalMs = sensorIntervalMs; }
     public void setDeviceStatusIntervalMs(int deviceStatusIntervalMs) { this.deviceStatusIntervalMs = deviceStatusIntervalMs; }
@@ -161,6 +174,7 @@ public final class GatewayConfig {
     public void setFaultDropAfterSec(int faultDropAfterSec) { this.faultDropAfterSec = faultDropAfterSec; }
     public void setFaultDropDurationSec(int faultDropDurationSec) { this.faultDropDurationSec = faultDropDurationSec; }
     public void setFaultDropPeriodSec(int faultDropPeriodSec) { this.faultDropPeriodSec = faultDropPeriodSec; }
+    public void setProfilePath(String profilePath) { this.profilePath = profilePath; }
 
     public String getHost() { return host; }
     public int getPort() { return port; }
@@ -186,5 +200,8 @@ public final class GatewayConfig {
     public int getFaultDropAfterSec() { return faultDropAfterSec; }
     public int getFaultDropDurationSec() { return faultDropDurationSec; }
     public int getFaultDropPeriodSec() { return faultDropPeriodSec; }
+    public String getProfilePath() { return profilePath; }
+    public boolean isDeviceIdExplicit() { return deviceIdExplicit; }
+    public boolean isNodeIdExplicit() { return nodeIdExplicit; }
     public boolean isHelp() { return help; }
 }
