@@ -17,7 +17,7 @@ export interface LocationValue {
  * Geocoder 供坐标反查城市（首页天气），Weather 为天气查询插件。
  * 统一在一处加载，保证多次调用不会重复注入脚本、也不会出现插件缺失。
  */
-const AMAP_PLUGINS = ['AMap.MouseTool', 'AMap.PolyEditor', 'AMap.Geocoder', 'AMap.Weather'];
+const AMAP_PLUGINS = ['AMap.MouseTool', 'AMap.PolyEditor', 'AMap.Geocoder', 'AMap.Weather', 'AMap.MarkerCluster'];
 
 let amapPromise: Promise<AmapNamespace> | null = null;
 
