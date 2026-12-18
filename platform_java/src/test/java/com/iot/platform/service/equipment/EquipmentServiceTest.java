@@ -206,10 +206,53 @@ public class EquipmentServiceTest {
         request.setSensors(List.of());
         request.setDevices(List.of());
 
-        service.update("eq-1", request, "user-1", "000002");
+        service.update("eq-1", request, "user-1", "000002", "000002", false);
 
         assertEquals("EQCUSTOM1", existing.getCode());
         assertEquals("改名", existing.getName());
+    }
+
+    @Test
+    public void updateSuperAdminChangesOrgCode() {
+        Equipment existing = new Equipment();
+        existing.setId("eq-1");
+        existing.setCode("EQOLD001");
+        existing.setClassCode("ABC123");
+        existing.setOrgCode(null);
+        when(repository.findById("eq-1")).thenReturn(Optional.of(existing));
+        when(repository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
+        request.setOrgCode(" 000002 ");
+        request.setName("改名");
+        request.setSensors(List.of());
+        request.setDevices(List.of());
+
+        service.update("eq-1", request, "user-1", "000001", null, true);
+
+        assertEquals("000002", existing.getOrgCode());
+        assertEquals("改名", existing.getName());
+    }
+
+    @Test
+    public void updateNonSuperAdminForcesOwnOrgCode() {
+        Equipment existing = new Equipment();
+        existing.setId("eq-1");
+        existing.setCode("EQOLD001");
+        existing.setClassCode("ABC123");
+        existing.setOrgCode("000002");
+        when(repository.findById("eq-1")).thenReturn(Optional.of(existing));
+        when(repository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
+        request.setOrgCode("000003");
+        request.setName("改名");
+        request.setSensors(List.of());
+        request.setDevices(List.of());
+
+        service.update("eq-1", request, "user-1", "000002", "000002", false);
+
+        assertEquals("000002", existing.getOrgCode());
     }
 
     @Test
@@ -228,7 +271,7 @@ public class EquipmentServiceTest {
         request.setDevices(List.of());
 
         assertThrows(IllegalArgumentException.class,
-                () -> service.update("eq-1", request, "user-1", "000002"));
+                () -> service.update("eq-1", request, "user-1", "000002", "000002", false));
     }
 
     @Test

@@ -87,6 +87,12 @@ public class EquipmentRepositoryImpl implements EquipmentRepository {
             mapper.insert(equipment);
         } else {
             mapper.updateById(equipment);
+            // MyBatis-Plus updateById 忽略 null 字段；超管清空归属时需显式置 null。
+            if (equipment.getOrgCode() == null) {
+                mapper.update(null, Wrappers.<Equipment>lambdaUpdate()
+                        .set(Equipment::getOrgCode, null)
+                        .eq(Equipment::getId, equipment.getId()));
+            }
         }
         return equipment;
     }

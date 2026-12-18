@@ -8,10 +8,12 @@ import { listAreas, type AreaEntity } from '@/api/iot/area';
 import { listNodes, type NodeEntity } from '@/api/iot/node';
 import {
   getSensorHistory,
+  getSensorHistoryPage,
   listSensorGroups,
   listSensors,
   type SensorEntity,
   type SensorGroupEntity,
+  type SensorHistoryPoint,
 } from '@/api/iot/sensor';
 
 interface ChartSeries {
@@ -49,6 +51,9 @@ const activeTab = ref<'chart' | 'table'>('chart');
 const chartSeries = ref<ChartSeries[]>([]);
 const tableColumns = ref<TableColumn[]>([]);
 const tableRows = ref<TableRow[]>([]);
+const tablePage = ref(1);
+const tablePageSize = ref(20);
+const tableTotal = ref(0);
 
 const groupOptions = computed(() => groups.value.map((g) => ({ label: g.groupName, value: g.id })));
 const areaOptions = computed(() => areas.value.map((a) => ({ label: a.areaName, value: a.id })));
@@ -162,12 +167,36 @@ async function loadData() {
   }
 }
 
-/** 表格数据与传感器组合无关：按当前区域下全部传感器 + 时间范围透视展示。 */
-async function loadTableData() {
+interface SensorPoints {
+  sensor: SensorEntity;
+  points: SensorHistoryPoint[];
+}
+
+/** 按时间戳把多传感器读数合并成表格行，时间倒序。 */
+function pivotRows(results: SensorPoints[]): TableRow[] {
+  const rows = new Map<number, TableRow>();
+  for (const { sensor, points } of results) {
+    for (const point of points) {
+      let row = rows.get(point.ts);
+      if (!row) {
+        row = { ts: point.ts };
+        rows.set(point.ts, row);
+      }
+      row[sensor.sensorCode] = point.senval;
+    }
+  }
+  return Array.from(rows.values()).sort((a, b) => b.ts - a.ts);
+}
+
+/** 表格数据与传感器组合无关：按当前区域下全部传感器 + 时间范围服务端分页展示。 */
+async function loadTableData(resetPage = false) {
+  if (resetPage) tablePage.value = 1;
   const list = selectedNodeCode.value ? nodeSensors.value : areaSensors.value;
   if (!list.length || range.value.length !== 2) {
     tableColumns.value = [];
     tableRows.value = [];
+    tableTotal.value = 0;
+    tablePage.value = 1;
     return;
   }
   const [from, to] = range.value;
@@ -175,28 +204,23 @@ async function loadTableData() {
   loading.value = true;
   try {
     const results = await Promise.all(
-      list.map(async (s) => ({
-        sensor: s,
-        points: (await getSensorHistory(s.id, from, to)).data || [],
-      })),
+      list.map(async (s) => {
+        const res = await getSensorHistoryPage(s.id, from, to, tablePage.value, tablePageSize.value);
+        return {
+          sensor: s,
+          points: res.data?.data || [],
+          total: res.data?.total || 0,
+        };
+      }),
     );
     tableColumns.value = results.map(({ sensor }) => ({
       key: sensor.sensorCode,
       label: `${sensor.sensorCode} - ${sensor.sensorName || ''}`,
       unit: sensor.unit || undefined,
     }));
-    const rows = new Map<number, TableRow>();
-    for (const { sensor, points } of results) {
-      for (const point of points) {
-        let row = rows.get(point.ts);
-        if (!row) {
-          row = { ts: point.ts };
-          rows.set(point.ts, row);
-        }
-        row[sensor.sensorCode] = point.senval;
-      }
-    }
-    tableRows.value = Array.from(rows.values()).sort((a, b) => b.ts - a.ts);
+    tableRows.value = pivotRows(results);
+    // 同一区域/节点下传感器同步上报，点数一致；以第一个传感器的点数作为分页总数。
+    tableTotal.value = results[0]?.total || 0;
   } catch (error) {
     ElMessage.error((error as Error).message || t('sensorData.historyLoadFailed'));
   } finally {
@@ -204,28 +228,20 @@ async function loadTableData() {
   }
 }
 
-function exportCsv() {
-  const hasData = activeTab.value === 'table'
-    ? tableRows.value.length > 0
-    : chartSeries.value.some((s) => s.points.length > 0);
-  if (!hasData) {
-    ElMessage.warning(t('sensorData.noExportData'));
-    return;
-  }
-  const head = activeTab.value === 'table'
-    ? [t('sensorData.time'), ...tableColumns.value.map((c) => c.label)]
-    : [t('sensorData.time'), t('sensor.name'), t('sensorData.value'), t('sensor.unit')];
-  const lines = activeTab.value === 'table'
-    ? tableRows.value.map((r) =>
-      [new Date(r.ts).toLocaleString('zh-CN'), ...tableColumns.value.map((c) => r[c.key] ?? '')]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(','),
-    )
-    : chartSeries.value.flatMap((s) => s.points.map((p) =>
-      [new Date(p.ts).toLocaleString('zh-CN'), s.name, p.value, s.unit || '']
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-        .join(','),
-    ));
+function onTablePageChange(page: number) {
+  if (page === tablePage.value) return;
+  tablePage.value = page;
+  void loadTableData();
+}
+
+function onTableSizeChange(size: number) {
+  if (size === tablePageSize.value) return;
+  tablePageSize.value = size;
+  tablePage.value = 1;
+  void loadTableData();
+}
+
+function downloadCsv(head: string[], lines: string[]) {
   const blob = new Blob(['\uFEFF' + [head.join(','), ...lines].join('\r\n')], {
     type: 'text/csv;charset=utf-8',
   });
@@ -235,6 +251,62 @@ function exportCsv() {
   link.download = `${t('sensorData.title')}_${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+async function exportCsv() {
+  if (activeTab.value === 'chart') {
+    if (!chartSeries.value.some((s) => s.points.length > 0)) {
+      ElMessage.warning(t('sensorData.noExportData'));
+      return;
+    }
+    downloadCsv(
+      [t('sensorData.time'), t('sensor.name'), t('sensorData.value'), t('sensor.unit')],
+      chartSeries.value.flatMap((s) => s.points.map((p) =>
+        [new Date(p.ts).toLocaleString('zh-CN'), s.name, p.value, s.unit || '']
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(','),
+      )),
+    );
+    return;
+  }
+
+  // 表格导出保留全量历史，不受当前页限制。
+  const list = selectedNodeCode.value ? nodeSensors.value : areaSensors.value;
+  if (!list.length || range.value.length !== 2) {
+    ElMessage.warning(t('sensorData.noExportData'));
+    return;
+  }
+  const [from, to] = range.value;
+  loading.value = true;
+  try {
+    const results = await Promise.all(
+      list.map(async (s) => ({
+        sensor: s,
+        points: (await getSensorHistory(s.id, from, to)).data || [],
+      })),
+    );
+    const cols = results.map(({ sensor }) => ({
+      key: sensor.sensorCode,
+      label: `${sensor.sensorCode} - ${sensor.sensorName || ''}`,
+    }));
+    const rows = pivotRows(results);
+    if (!rows.length) {
+      ElMessage.warning(t('sensorData.noExportData'));
+      return;
+    }
+    downloadCsv(
+      [t('sensorData.time'), ...cols.map((c) => c.label)],
+      rows.map((r) =>
+        [new Date(r.ts).toLocaleString('zh-CN'), ...cols.map((c) => r[c.key] ?? '')]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(','),
+      ),
+    );
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('sensorData.historyLoadFailed'));
+  } finally {
+    loading.value = false;
+  }
 }
 
 function goGroups() {
@@ -251,18 +323,18 @@ function refresh() {
 
 watch([activeGroupId, selectedNodeCode, () => range.value[0], () => range.value[1]], () => {
   if (activeTab.value === 'table') {
-    void loadTableData();
+    void loadTableData(true);
   } else {
     void loadData();
   }
 });
 
 watch(selectedAreaId, () => {
-  if (activeTab.value === 'table') void loadTableData();
+  if (activeTab.value === 'table') void loadTableData(true);
 });
 
 watch(activeTab, (tab) => {
-  if (tab === 'table') void loadTableData();
+  if (tab === 'table') void loadTableData(true);
 });
 
 onMounted(() => {
@@ -374,7 +446,17 @@ onMounted(() => {
             </el-table-column>
           </el-table>
           <el-empty v-else :description="$t('sensorData.noTableData')" :image-size="90" />
-          <div class="table-foot">{{ $t('sensorData.totalRecords', { count: tableRows.length }) }}</div>
+          <div v-if="tableColumns.length" class="pagination-bar">
+            <el-pagination
+              :current-page="tablePage"
+              :page-size="tablePageSize"
+              :page-sizes="[20, 50, 100]"
+              :total="tableTotal"
+              layout="total, sizes, prev, pager, next, jumper"
+              @current-change="onTablePageChange"
+              @size-change="onTableSizeChange"
+            />
+          </div>
         </el-tab-pane>
       </el-tabs>
     </el-card>
@@ -397,5 +479,5 @@ onMounted(() => {
   border: 1px solid #409eff;
   border-bottom: 0;
 }
-.table-foot { margin-top: 8px; color: #909399; font-size: 12px; text-align: right; }
+.pagination-bar { display: flex; justify-content: flex-end; margin-top: 10px; }
 </style>

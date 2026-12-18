@@ -39,6 +39,11 @@ export interface SensorHistoryPoint {
   unit?: string;
 }
 
+export interface SensorHistoryPage {
+  total: number;
+  data: SensorHistoryPoint[];
+}
+
 /** 传感器组合：sensorCodes 为 JSON 数组字符串 */
 export interface SensorGroupEntity {
   id: string;
@@ -111,6 +116,21 @@ export function getSensorHistory(
     url: `/api/sensors/${id}/history`,
     method: 'GET',
     params: { from, to },
+  });
+}
+
+/** 服务端分页历史：表格按页加载，避免把全部点位传输到前端。 */
+export function getSensorHistoryPage(
+  id: string,
+  from: number,
+  to: number,
+  page: number,
+  size: number,
+): Promise<ApiResponse<SensorHistoryPage>> {
+  return request<SensorHistoryPage>({
+    url: `/api/sensors/${id}/history/page`,
+    method: 'GET',
+    params: { from, to, page, size },
   });
 }
 

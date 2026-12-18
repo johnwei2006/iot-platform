@@ -75,7 +75,8 @@ public class EquipmentController {
             return ApiResponse.fail(ResultCode.NOT_FOUND);
         }
         ScopeContexts ctx = ScopeContexts.of(servletRequest);
-        return ApiResponse.success(service.update(id, request, ctx.subject, ctx.orgPrefix()));
+        return ApiResponse.success(service.update(id, request, ctx.subject, ctx.orgCode,
+                ctx.orgPrefix(), ctx.isSuperAdmin()));
     }
 
     @DeleteMapping("/{id}")

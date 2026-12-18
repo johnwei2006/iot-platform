@@ -137,11 +137,19 @@ public class EquipmentService {
     public EquipmentDtos.EquipmentDetail update(String id,
                                                 EquipmentDtos.EquipmentSaveRequest request,
                                                 String subject,
-                                                String orgPrefix) {
+                                                String currentOrgCode,
+                                                String orgPrefix,
+                                                boolean superAdmin) {
         Equipment equipment = getRaw(id);
         if (request == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
+        // 归属机构：超管可任意指定或清空；非超管强制保持本机构，不能把装备改到机构范围外。
+        String orgCode = superAdmin ? trimToNull(request.getOrgCode()) : trimToNull(currentOrgCode);
+        if (!superAdmin && orgCode == null) {
+            throw new IllegalArgumentException("当前用户未绑定机构，不能编辑装备");
+        }
+        equipment.setOrgCode(orgCode);
         String requestedCode = trimToNull(request.getCode());
         if (requestedCode != null && !requestedCode.equals(equipment.getCode())) {
             if (repository.existsByCode(requestedCode, id)) {

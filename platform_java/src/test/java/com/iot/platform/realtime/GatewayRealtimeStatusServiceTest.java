@@ -13,6 +13,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -83,6 +86,24 @@ public class GatewayRealtimeStatusServiceTest {
         assertEquals("NODE-2", status.getNodeId());
         assertNull(status.getLatestBusinessData());
         assertNull(status.getSensors());
+    }
+
+    @Test
+    public void preservesPreviousSensorsWhenNewReportHasNoReadings() throws Exception {
+        GatewayRealtimeStatus previous = new GatewayRealtimeStatus();
+        GatewayRealtimeStatus.SensorSnapshot snapshot = new GatewayRealtimeStatus.SensorSnapshot();
+        snapshot.setSensorCode("a126121600101");
+        snapshot.setSensorValue(65);
+        previous.setSensors(List.of(snapshot));
+        when(store.find("D1")).thenReturn(Optional.of(previous));
+
+        UplinkMessage up = uplink("D1");
+        up.setServiceDataDecoded(mapper.readTree("{\"nodeId\":\"b0261216001\",\"sensors\":[]}"));
+        service.refresh(up);
+
+        GatewayRealtimeStatus status = captureWritten();
+        assertEquals(1, status.getSensors().size());
+        assertEquals("a126121600101", status.getSensors().get(0).getSensorCode());
     }
 
     @Test

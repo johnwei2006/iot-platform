@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.config.TdEngineConfig;
 import com.iot.platform.config.TdEngineProperties;
 import com.iot.platform.model.Sensor;
+import com.iot.platform.model.SensorHistoryPage;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.timeseries.TdEngineRestReader;
@@ -162,6 +163,22 @@ public class SensorService {
             log.warn("TDengine history query failed: sensorCode={} message={}", sensorCode, e.getMessage());
             return List.of();
         }
+    }
+
+    /** 服务端分页查询；无 REST 读取器时退化为对完整历史做内存分页。 */
+    public SensorHistoryPage historyPage(String sensorCode, long from, long to, int page, int size) {
+        if (sensorCode == null || sensorCode.trim().isEmpty() || from > to) {
+            return new SensorHistoryPage(0, List.of());
+        }
+        if (tdEngineRestReader != null) {
+            return tdEngineRestReader.historyPage(sensorCode, from, to, page, size);
+        }
+        List<SensorReading> all = history(sensorCode, from, to);
+        int safeSize = Math.max(1, Math.min(size, HISTORY_LIMIT));
+        int safePage = Math.max(1, page);
+        int start = (int) Math.min(((long) safePage - 1L) * safeSize, all.size());
+        int end = Math.min(start + safeSize, all.size());
+        return new SensorHistoryPage(all.size(), all.subList(start, end));
     }
 
     /** 上报状态维护：最后上报时间 + 状态。 */

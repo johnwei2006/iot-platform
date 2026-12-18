@@ -67,6 +67,25 @@ public class SensorController {
         return ApiResponse.success(sensorService.history(sensor.get().getSensorCode(), start, end));
     }
 
+    /** 传感器历史分页：表格按页加载，默认每页 20 条。 */
+    @GetMapping("/{id}/history/page")
+    public ApiResponse<?> historyPage(@PathVariable String id,
+                                      @RequestParam(required = false) Long from,
+                                      @RequestParam(required = false) Long to,
+                                      @RequestParam(defaultValue = "1") int page,
+                                      @RequestParam(defaultValue = "20") int size,
+                                      HttpServletRequest request) {
+        ScopeContexts ctx = ScopeContexts.of(request);
+        Optional<Sensor> sensor = sensorService.get(id);
+        if (!sensor.isPresent() || !ctx.canAccess(sensor.get().getOrgCode())) {
+            return ApiResponse.fail(ResultCode.NOT_FOUND);
+        }
+        long end = to == null ? System.currentTimeMillis() : to;
+        long start = from == null ? end - 24L * 60 * 60 * 1000 : from;
+        return ApiResponse.success(sensorService.historyPage(
+                sensor.get().getSensorCode(), start, end, page, size));
+    }
+
     /** 新建传感器，仅 ADMIN。 */
     @RequireRoles({"ADMIN"})
     @PostMapping
