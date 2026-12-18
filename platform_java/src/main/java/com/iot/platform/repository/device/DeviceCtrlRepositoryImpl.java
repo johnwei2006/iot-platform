@@ -88,6 +88,30 @@ public class DeviceCtrlRepositoryImpl implements DeviceCtrlRepository {
     }
 
     @Override
+    public int markOnlineByNodeCode(String nodeCode) {
+        if (nodeCode == null || nodeCode.isBlank()) {
+            return 0;
+        }
+        return mapper.update(null, new LambdaUpdateWrapper<DeviceCtrl>()
+                .eq(DeviceCtrl::getNodeCode, nodeCode)
+                .eq(DeviceCtrl::getIsDeleted, 0)
+                .ne(DeviceCtrl::getOnline, 1)
+                .set(DeviceCtrl::getOnline, 1));
+    }
+
+    @Override
+    public int markOfflineByNodeCodes(java.util.Collection<String> nodeCodes) {
+        if (nodeCodes == null || nodeCodes.isEmpty()) {
+            return 0;
+        }
+        return mapper.update(null, new LambdaUpdateWrapper<DeviceCtrl>()
+                .in(DeviceCtrl::getNodeCode, nodeCodes)
+                .eq(DeviceCtrl::getIsDeleted, 0)
+                .eq(DeviceCtrl::getOnline, 1)
+                .set(DeviceCtrl::getOnline, 0));
+    }
+
+    @Override
     public void deleteById(String id) {
         mapper.update(null, new LambdaUpdateWrapper<DeviceCtrl>()
                 .eq(DeviceCtrl::getId, id).set(DeviceCtrl::getIsDeleted, 1));

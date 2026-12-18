@@ -162,8 +162,11 @@ tdengine:
     "2": "%"
     "3": "hPa"
 
-# 设备实时状态（Redis String JSON + TTL）。TTL 过期即视为 OFFLINE，不做定时离线扫描。
+# 设备实时状态（Redis String JSON + TTL）。TTL 过期即视为 OFFLINE（Redis 实时快照层）。
 # 默认 enabled=true 但写入失败只告警，不影响上行 ACK；口令不写日志。
+# offline-scan：MySQL 持久在线状态的兜底扫描（TCP 断链事件为主通道，扫描只兜漏报）。
+#   网关 last_seen 超过 gateway-offline-seconds 置 OFFLINE 并级联节点/控制设备；
+#   节点 last_report_time 超过 node-offline-seconds 或为空置离线并级联控制设备。
 realtime:
   enabled: ${REDIS_ENABLED:true}
   ttl-seconds: ${REDIS_TTL_SECONDS:120}
@@ -171,6 +174,11 @@ realtime:
   max-json-bytes: ${REDIS_MAX_JSON_BYTES:8192}
   scan-count: ${REDIS_SCAN_COUNT:200}
   max-list-size: ${REDIS_MAX_LIST_SIZE:1000}
+  offline-scan:
+    enabled: ${OFFLINE_SCAN_ENABLED:true}
+    interval-seconds: ${OFFLINE_SCAN_INTERVAL_SECONDS:60}
+    gateway-offline-seconds: ${GATEWAY_OFFLINE_SECONDS:180}
+    node-offline-seconds: ${NODE_OFFLINE_SECONDS:300}
 
 # 视频云平台凭证（萤石 / 乐橙）。凭证只从环境变量注入，不落库、不进代码库。
 # 未配置时：设备列表照常可用（在线状态显示"未知"），取流接口返回明确提示。

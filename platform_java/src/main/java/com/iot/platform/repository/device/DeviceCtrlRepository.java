@@ -32,5 +32,11 @@ public interface DeviceCtrlRepository {
 
     DeviceCtrl save(DeviceCtrl device);
 
+    /** 控制设备在线状态跟随节点：节点上报可达时把其下离线设备批量置在线。 */
+    int markOnlineByNodeCode(String nodeCode);
+
+    /** 控制设备在线状态跟随节点：节点离线时把其下在线设备批量置离线。 */
+    int markOfflineByNodeCodes(java.util.Collection<String> nodeCodes);
+
     void deleteById(String id);
 }

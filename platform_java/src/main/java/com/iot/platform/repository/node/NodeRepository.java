@@ -30,5 +30,14 @@ public interface NodeRepository {
 
     Node save(Node node);
 
+    /** 节点上报状态维护用：把挂靠在指定网关（deviceId/gateway_code 集合）下且仍在线的节点批量置离线。 */
+    int markOfflineByGatewayCodes(java.util.Collection<String> gatewayCodes);
+
+    /** 离线兜底：把 online=1 但 last_report_time 为空或早于 cutoff 的节点批量置离线。 */
+    int markOfflineStale(java.util.Date cutoff);
+
+    /** 当前 offline 节点编码集合（is_deleted=0），用于向控制设备传导离线状态。 */
+    java.util.List<String> findOfflineNodeCodes();
+
     void deleteById(String id);
 }

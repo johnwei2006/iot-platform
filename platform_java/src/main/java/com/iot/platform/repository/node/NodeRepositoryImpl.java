@@ -7,7 +7,10 @@ import com.iot.platform.mapper.NodeMapper;
 import com.iot.platform.model.Node;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -79,6 +82,37 @@ public class NodeRepositoryImpl implements NodeRepository {
             mapper.updateById(node);
         }
         return node;
+    }
+
+    @Override
+    public int markOfflineByGatewayCodes(Collection<String> gatewayCodes) {
+        if (gatewayCodes == null || gatewayCodes.isEmpty()) {
+            return 0;
+        }
+        return mapper.update(null, Wrappers.<Node>lambdaUpdate()
+                .set(Node::getOnline, 0)
+                .eq(Node::getOnline, 1)
+                .in(Node::getGatewayCode, gatewayCodes));
+    }
+
+    @Override
+    public int markOfflineStale(Date cutoff) {
+        return mapper.update(null, Wrappers.<Node>lambdaUpdate()
+                .set(Node::getOnline, 0)
+                .eq(Node::getOnline, 1)
+                .and(w -> w.lt(Node::getLastReportTime, cutoff).or().isNull(Node::getLastReportTime)));
+    }
+
+    @Override
+    public List<String> findOfflineNodeCodes() {
+        return mapper.selectList(Wrappers.<Node>lambdaQuery()
+                        .select(Node::getNodeCode)
+                        .eq(Node::getOnline, 0)
+                        .eq(Node::getIsDeleted, 0))
+                .stream()
+                .map(Node::getNodeCode)
+                .filter(code -> code != null && !code.isBlank())
+                .toList();
     }
 
     @Override

@@ -98,6 +98,15 @@ public class GatewayRepositoryImpl implements GatewayRepository {
     }
 
     @Override
+    public int markOfflineStale(Date cutoff) {
+        return mapper.update(null, Wrappers.<Gateway>lambdaUpdate()
+                .set(Gateway::getStatus, "OFFLINE")
+                .set(Gateway::getUpdatedAt, new Date())
+                .eq(Gateway::getStatus, "ONLINE")
+                .lt(Gateway::getLastSeen, cutoff));
+    }
+
+    @Override
     public void deleteById(String id) {
         mapper.deleteById(id);
     }

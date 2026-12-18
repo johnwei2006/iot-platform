@@ -32,7 +32,7 @@ class ControlLogStateMachineTest {
 
     private ControlExecutionService executionService() {
         return new ControlExecutionService(downlinkService, logRepository,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                null, new com.fasterxml.jackson.databind.ObjectMapper());
     }
 
     private static ControlLog logOf(String id, String result) {
@@ -103,5 +103,24 @@ class ControlLogStateMachineTest {
             DownlinkMessage message = svc.buildControlMessage(entry, "ON", null);
             assertTrue(message.getEventId() > 0 && message.getEventId() <= Integer.MAX_VALUE);
         }
+    }
+
+    @Test
+    void downlinkDeviceIdNormalizedToNodeGatewayCode() {
+        com.iot.platform.repository.node.NodeRepository nodeRepository =
+                org.mockito.Mockito.mock(com.iot.platform.repository.node.NodeRepository.class);
+        com.iot.platform.model.Node node = new com.iot.platform.model.Node();
+        node.setNodeCode("b0261216001");
+        node.setGatewayCode("30261128001");
+        when(nodeRepository.findByNodeCode("b0261216001")).thenReturn(java.util.Optional.of(node));
+        ControlExecutionService svc = new ControlExecutionService(downlinkService, logRepository,
+                nodeRepository, new com.fasterxml.jackson.databind.ObjectMapper());
+        // 前端场景：entry.deviceId 是控制设备编码，节点归属网关才是真正的下行目标
+        GatewayEntry entry = new GatewayEntry("b226121600101", "b0261216001", 1, "加水阀", "PUMP");
+
+        DownlinkMessage message = svc.buildControlMessage(entry, "ON", null);
+
+        assertEquals("30261128001", message.getDeviceId());
+        assertEquals("b0261216001", message.getNodeId());
     }
 }

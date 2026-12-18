@@ -10,6 +10,7 @@ import com.iot.platform.model.Sensor;
 import com.iot.platform.model.SensorMetadata;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.mq.UplinkMessage;
+import com.iot.platform.repository.device.DeviceCtrlRepository;
 import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.service.converter.ProcessResult;
@@ -17,6 +18,7 @@ import com.iot.platform.service.converter.JsonNodeUtils;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
 import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import com.iot.platform.service.protocol.AbstractUplinkProtocolService;
+import com.iot.platform.service.sensor.SensorService;
 import com.iot.platform.timeseries.SensorReadingWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +29,9 @@ import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** 0x18 网关节点传感器数据上报：元数据补全后写入 TDengine。 */
 @Component
@@ -42,6 +46,9 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
     private final SensorRepository sensorRepository;
     private final NodeRepository nodeRepository;
     private final GatewayUplinkFeedbackService feedbackService;
+    private final NodeService nodeService;
+    private final SensorService sensorService;
+    private final DeviceCtrlRepository deviceCtrlRepository;
 
     @Autowired
     public SensorDataReportProtocolService(SensorMetadataRegistry registry,
@@ -49,7 +56,10 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
                                            SensorReadingWriter writer,
                                            @Autowired(required = false) SensorRepository sensorRepository,
                                            @Autowired(required = false) NodeRepository nodeRepository,
-                                           GatewayUplinkFeedbackService feedbackService) {
+                                           GatewayUplinkFeedbackService feedbackService,
+                                           @Autowired(required = false) NodeService nodeService,
+                                           @Autowired(required = false) SensorService sensorService,
+                                           @Autowired(required = false) DeviceCtrlRepository deviceCtrlRepository) {
         super(ServiceType.GATEWAY_SENSOR_DATA_REPORT);
         this.registry = registry;
         this.properties = properties;
@@ -57,6 +67,9 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         this.sensorRepository = sensorRepository;
         this.nodeRepository = nodeRepository;
         this.feedbackService = feedbackService;
+        this.nodeService = nodeService;
+        this.sensorService = sensorService;
+        this.deviceCtrlRepository = deviceCtrlRepository;
     }
 
     @Override
@@ -66,18 +79,17 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         if (sensors == null || !sensors.isArray()) {
             log.warn("sensor data report without sensors array: deviceId={} serviceType={}",
                     message.getDeviceId(), message.getServiceType());
+            markNodeOnline(resolveNodeCode(message, decoded));
             markFeedback(message, decoded);
             return ProcessResult.success(0, 1);
         }
 
         long ts = resolveTimestamp(decoded.get("collectTime"), fallbackMillis(message));
         String stationcode = JsonNodeUtils.text(message.getDeviceId());
-        String nodecode = JsonNodeUtils.text(decoded.get("nodeId"));
-        if (nodecode.isEmpty()) {
-            nodecode = JsonNodeUtils.text(message.getNodeId());
-        }
+        String nodecode = resolveNodeCode(message, decoded);
 
         List<SensorReading> readings = new ArrayList<SensorReading>();
+        Set<String> realSensorCodes = new LinkedHashSet<String>();
         int skipped = 0;
         int fallbackCount = 0;
         for (JsonNode sensor : sensors) {
@@ -89,6 +101,8 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
             SensorMetadata meta = resolveMetadata(stationcode, nodecode, channel);
             if (meta.isFallback()) {
                 fallbackCount++;
+            } else if (meta.getSensorCode() != null && !meta.getSensorCode().isBlank()) {
+                realSensorCodes.add(meta.getSensorCode());
             }
             double sensorValue = sensor.path("sensorValue").asDouble();
             readings.add(new SensorReading(ts, meta.getSensorType(), stationcode, nodecode,
@@ -98,6 +112,8 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         if (!readings.isEmpty() && writer != null) {
             writer.write(readings);
         }
+        markNodeOnline(nodecode);
+        markSensorsReport(realSensorCodes);
         if (fallbackCount > 0) {
             log.warn("sensor metadata missing, fallback to channel: deviceId={} nodecode={} count={}",
                     stationcode, nodecode, fallbackCount);
@@ -122,6 +138,50 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
                 : "sensor data report failed: " + collectResponse);
         feedbackService.markCommandFeedback(message.getDeviceId(), serviceType().getCode(),
                 feedback, message.getEventId());
+    }
+
+    private String resolveNodeCode(UplinkMessage message, JsonNode decoded) {
+        String nodecode = decoded != null && decoded.isObject()
+                ? JsonNodeUtils.text(decoded.get("nodeId")) : "";
+        if (nodecode.isEmpty()) {
+            nodecode = JsonNodeUtils.text(message.getNodeId());
+        }
+        return nodecode;
+    }
+
+    /** 0x18 上报即节点可达：同步节点在线 + 上报时间，并联动恢复其下控制设备在线。 */
+    private void markNodeOnline(String nodecode) {
+        if (nodecode == null || nodecode.isEmpty()) {
+            return;
+        }
+        if (nodeService != null) {
+            try {
+                nodeService.markReport(nodecode, 1, null, null, null, null, null);
+            } catch (Exception e) {
+                log.warn("node online mark failed: nodecode={} reason={}", nodecode, e.getMessage());
+            }
+        }
+        if (deviceCtrlRepository != null) {
+            try {
+                deviceCtrlRepository.markOnlineByNodeCode(nodecode);
+            } catch (Exception e) {
+                log.warn("device ctrl online mark failed: nodecode={} reason={}", nodecode, e.getMessage());
+            }
+        }
+    }
+
+    /** 仅对真实传感器编码回写上报时间；fallback 编码（CH1 等）不自动建档。 */
+    private void markSensorsReport(Set<String> sensorCodes) {
+        if (sensorService == null || sensorCodes == null) {
+            return;
+        }
+        for (String sensorCode : sensorCodes) {
+            try {
+                sensorService.markReport(sensorCode, null);
+            } catch (Exception e) {
+                log.warn("sensor report mark failed: sensorCode={} reason={}", sensorCode, e.getMessage());
+            }
+        }
     }
 
     private static boolean isValidSensor(JsonNode sensor) {

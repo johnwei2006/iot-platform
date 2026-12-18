@@ -9,11 +9,13 @@ import com.iot.platform.model.Node;
 import com.iot.platform.model.Sensor;
 import com.iot.platform.model.SensorReading;
 import com.iot.platform.mq.UplinkMessage;
+import com.iot.platform.repository.device.DeviceCtrlRepository;
 import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.repository.sensor.SensorRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
 import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
+import com.iot.platform.service.sensor.SensorService;
 import com.iot.platform.timeseries.SensorReadingWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,9 @@ public class SensorDataReportProtocolServiceTest {
     private TdEngineProperties properties;
     private SensorReadingWriter writer;
     private GatewayUplinkFeedbackService feedbackService;
+    private NodeService nodeService;
+    private SensorService sensorService;
+    private DeviceCtrlRepository deviceCtrlRepository;
     private SensorDataReportProtocolService service;
 
     @BeforeEach
@@ -53,7 +58,11 @@ public class SensorDataReportProtocolServiceTest {
         writer = mock(SensorReadingWriter.class);
         when(writer.write(any())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).size());
         feedbackService = mock(GatewayUplinkFeedbackService.class);
-        service = new SensorDataReportProtocolService(registry, properties, writer, null, null, feedbackService);
+        nodeService = mock(NodeService.class);
+        sensorService = mock(SensorService.class);
+        deviceCtrlRepository = mock(DeviceCtrlRepository.class);
+        service = new SensorDataReportProtocolService(registry, properties, writer, null, null,
+                feedbackService, nodeService, sensorService, deviceCtrlRepository);
     }
 
     @Test
@@ -210,7 +219,8 @@ public class SensorDataReportProtocolServiceTest {
         when(sensorRepository.findByNodeCode("NODE1")).thenReturn(Collections.singletonList(sensor));
         properties.getUnitBySensorType().put("2", "K");
         service = new SensorDataReportProtocolService(
-                emptyRegistry, properties, writer, sensorRepository, nodeRepository, feedbackService);
+                emptyRegistry, properties, writer, sensorRepository, nodeRepository, feedbackService,
+                nodeService, sensorService, deviceCtrlRepository);
 
         service.process(message("{\"nodeId\":\"NODE1\",\"sensors\":[{\"channel\":1,"
                 + "\"channelResult\":0,\"sensorValue\":1}]}"));
@@ -220,6 +230,44 @@ public class SensorDataReportProtocolServiceTest {
         assertEquals("2", reading.getSensortype());
         assertEquals("K", reading.getUnit());
         assertEquals(1, emptyRegistry.size());
+    }
+
+    @Test
+    public void marksNodeDeviceCtrlAndRealSensorOnlineOnReport() throws Exception {
+        UplinkMessage up = message(
+                "{\"nodeId\":\"NODE1\",\"collectResponse\":0,\"sensorSize\":2,\"sensors\":["
+                        + "{\"channel\":1,\"channelResult\":0,\"sensorValue\":235},"
+                        + "{\"channel\":3,\"channelResult\":0,\"sensorValue\":42}]}");
+
+        service.process(up);
+
+        verify(nodeService).markReport("NODE1", 1, null, null, null, null, null);
+        verify(deviceCtrlRepository).markOnlineByNodeCode("NODE1");
+        verify(sensorService).markReport("TEMP01", null);
+        verify(sensorService, never()).markReport(eq("CH3"), any());
+    }
+
+    @Test
+    public void marksNodeOnlineEvenWhenSensorsArrayMissing() throws Exception {
+        service.process(message("{\"nodeId\":\"NODE1\"}"));
+
+        verify(nodeService).markReport("NODE1", 1, null, null, null, null, null);
+        verify(deviceCtrlRepository).markOnlineByNodeCode("NODE1");
+        verify(sensorService, never()).markReport(any(), any());
+        verify(writer, never()).write(any());
+    }
+
+    @Test
+    public void toleratesNullStateServices() throws Exception {
+        service = new SensorDataReportProtocolService(registry, properties, writer, null, null,
+                feedbackService, null, null, null);
+
+        ProcessResult result = service.process(message(
+                "{\"nodeId\":\"NODE1\",\"sensors\":[{\"channel\":1,"
+                        + "\"channelResult\":0,\"sensorValue\":1}]}"));
+
+        assertEquals(ProcessResult.STATUS_OK, result.getStatus());
+        assertEquals(1, result.getProcessed());
     }
 
     @SuppressWarnings("unchecked")

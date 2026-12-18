@@ -41,5 +41,15 @@ public interface GatewayRepository {
      */
     int bindOrg(String gatewayCode, String orgCode, String ownerUserId);
 
+    /**
+     * 离线兜底：把状态仍为 ONLINE 但 last_seen 早于 cutoff 的网关批量置 OFFLINE。
+     *
+     * <p>TCP 断开事件（ProxyTcp -> MQ）是离线的第一来源；该扫描仅兜底事件丢失
+     * （ProxyTcp/平台重启、MQ 异常）导致 DB 永远 ONLINE 的场景。
+     *
+     * @return 影响行数
+     */
+    int markOfflineStale(java.util.Date cutoff);
+
     void deleteById(String id);
 }

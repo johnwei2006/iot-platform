@@ -3,7 +3,9 @@ package com.iot.platform.service.control;
 import com.iot.platform.codec.protocol.ServiceType;
 
 import com.iot.platform.mq.DownlinkMessage;
+import com.iot.platform.model.Node;
 import com.iot.platform.repository.ControlLogRepository;
+import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.service.DownlinkService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -58,13 +60,17 @@ public class ControlExecutionService {
 
     private final DownlinkService downlinkService;
     private final ControlLogRepository controlLogRepository;
+    private final NodeRepository nodeRepository;
     private final ObjectMapper objectMapper;
 
     public ControlExecutionService(DownlinkService downlinkService,
                                    ControlLogRepository controlLogRepository,
+                                   @org.springframework.beans.factory.annotation.Autowired(required = false)
+                                   NodeRepository nodeRepository,
                                    ObjectMapper objectMapper) {
         this.downlinkService = downlinkService;
         this.controlLogRepository = controlLogRepository;
+        this.nodeRepository = nodeRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -152,7 +158,7 @@ public class ControlExecutionService {
         d.put("value", value);
 
         DownlinkMessage message = new DownlinkMessage();
-        message.setDeviceId(entry.getDeviceId());
+        message.setDeviceId(resolveGatewayCode(entry));
         message.setNodeId(entry.getNodeId());
         message.setServiceType(ServiceType.GATEWAY_DEVICE_CONTROL.getCode());
         message.setServiceVersion(1);
@@ -162,6 +168,26 @@ public class ControlExecutionService {
         message.setServiceDataDecoded(decoded);
         message.setEventId(nextEventId());
         return message;
+    }
+
+    /**
+     * 下行报文的 deviceId 必须是网关编码：ProxyTcp 按 deviceId 查 TCP 终端注册表
+     * （注册键为网关编码），且报文传输头的网关 ID 也取自该字段。
+     * 前端/规则里的 entry.deviceId 可能是控制设备编码，这里按节点归属网关归一化；
+     * 查不到时回退 entry.deviceId（网关级目标保持不变）。
+     */
+    private String resolveGatewayCode(GatewayEntry entry) {
+        if (nodeRepository != null && entry.getNodeId() != null && !entry.getNodeId().isBlank()) {
+            try {
+                Node node = nodeRepository.findByNodeCode(entry.getNodeId()).orElse(null);
+                if (node != null && node.getGatewayCode() != null && !node.getGatewayCode().isBlank()) {
+                    return node.getGatewayCode();
+                }
+            } catch (RuntimeException e) {
+                log.warn("resolve gateway code failed: node={} err={}", entry.getNodeId(), e.getMessage());
+            }
+        }
+        return entry.getDeviceId();
     }
 
     private int nextEventId() {

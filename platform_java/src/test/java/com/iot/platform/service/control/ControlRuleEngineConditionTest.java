@@ -46,7 +46,7 @@ class ControlRuleEngineConditionTest {
     @BeforeEach
     void setUp() {
         ControlExecutionService executionService = new ControlExecutionService(downlinkService,
-                logRepository, new ObjectMapper());
+                logRepository, null, new ObjectMapper());
         engine = new ControlRuleEngine(ruleRepository, logRepository, executionService);
 
         rule = new ControlRule();
