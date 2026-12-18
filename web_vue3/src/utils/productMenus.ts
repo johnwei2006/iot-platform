@@ -16,15 +16,19 @@ const IOT_STATIC: MenuNode[] = [
 
 const PRODUCT_PATHS: Record<string, string> = {
   SYS: '/system',
-  SCREEN: '/screen',
+  COCKPIT: '/cockpit',
   IOT: '/iot',
   FARM: '/farm',
   PRODUCTION: '/production',
   AI: '/ai',
 };
 
+const COCKPIT_STATIC: MenuNode[] = [
+  { id: 'static-cockpit', parentId: null, name: '中心运营驾驶舱', type: 'MENU', path: '/cockpit/map', component: 'cockpit/index' },
+];
+
 const DEFAULT_PRODUCTS: ProductView[] = [
-  { id: 'product-screen', name: '大屏', path: '/screen', sort: 5, menus: [] },
+  { id: 'product-cockpit', name: '驾驶舱', path: '/cockpit', sort: 6, menus: COCKPIT_STATIC },
   { id: 'product-iot', name: '物联网', path: '/iot', sort: 10, menus: IOT_STATIC },
   { id: 'product-farm', name: '农事管理', path: '/farm', sort: 20, menus: [] },
   { id: 'product-system', name: '系统管理', path: '/system', sort: 99, menus: [] },

@@ -23,6 +23,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: 'route.home', requiresAuth: true },
       },
       {
+        path: 'cockpit/map',
+        name: 'CockpitMap',
+        component: () => import('@/views/cockpit/index.vue'),
+        meta: { title: 'route.cockpitMap', requiresAuth: true },
+      },
+      {
         path: 'iot/gateways/:id',
         name: 'GatewayDetail',
         component: () => import('@/views/iot/gateway/gateway-detail.vue'),

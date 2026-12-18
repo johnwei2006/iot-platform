@@ -11,6 +11,7 @@ export interface AmapMap {
   add(overlay: unknown): void;
   remove(overlay: unknown): void;
   clearMap(): void;
+  setFitView(overlays?: unknown[], immediately?: boolean, avoid?: number[]): void;
   destroy(): void;
   on(event: string, handler: (event?: unknown) => void): void;
   off(event: string, handler: (event?: unknown) => void): void;
@@ -47,6 +48,17 @@ export interface AmapMarker {
   setPosition(position: [number, number] | AmapLngLat): void;
   getPosition(): AmapLngLat;
   setMap(map: AmapMap | null): void;
+  on(event: string, handler: (event?: unknown) => void): void;
+  off(event: string, handler: (event?: unknown) => void): void;
+}
+
+export interface AmapMarkerCluster {
+  setMap(map: AmapMap | null): void;
+}
+
+/** 自定义点标记图标，用于区分网关、节点与装备。 */
+export interface AmapIcon {
+  [key: string]: unknown;
 }
 
 /** 逆地理编码：坐标 → 行政区信息。 */
@@ -90,7 +102,9 @@ export interface AmapNamespace {
   LngLat: new (lng: number, lat: number) => AmapLngLat;
   Text: new (options?: Record<string, unknown>) => AmapText;
   Polygon: new (options?: Record<string, unknown>) => AmapPolygon;
+  Icon: new (options?: Record<string, unknown>) => AmapIcon;
   Marker: new (options?: Record<string, unknown>) => AmapMarker;
+  MarkerCluster?: new (map: AmapMap, markers: AmapMarker[], options?: Record<string, unknown>) => AmapMarkerCluster;
   MouseTool: new (map: AmapMap) => AmapMouseTool;
   PolyEditor: new (map: AmapMap, polygon: AmapPolygon, options?: Record<string, unknown>) => AmapPolyEditor;
   Geocoder: new (options?: Record<string, unknown>) => AmapGeocoder;
