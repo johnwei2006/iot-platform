@@ -11,7 +11,7 @@ import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.Message;
 import com.proxy.model.MessageHeader;
 import com.proxy.model.UplinkTransportMessage;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.utils.ByteUtil;
 import com.proxy.utils.MD5Util;
 import com.proxy.utils.ShowFlakeIdGanerator;
@@ -81,7 +81,7 @@ public class TransportDataEncoder {
 //    }
 //    
 //    public static byte[] createUplinkMessageByte(short serviceType) {
-//    	String vehicleIdentifier = "NJHYKBOAS0000115";
+//    	String gatewayIdentifier = "NJHYKBOAS0000115";
 //    	Date messageCreationTime = new Date();
 //    	String messageId = "123456";
 //    	//short serviceType = serviceType;//ServiceType.SERVICETYPE_QUALITY_ALARM;
@@ -90,7 +90,7 @@ public class TransportDataEncoder {
 //    	short serviceDataEncryption = 0;
 //    	
 //    	byte[] transportBytes = new byte[16+6+8+4];
-//    	System.arraycopy(vehicleIdentifier.getBytes(), 0, transportBytes, 0, vehicleIdentifier.length());
+//    	System.arraycopy(gatewayIdentifier.getBytes(), 0, transportBytes, 0, gatewayIdentifier.length());
 //    	byte[] dateByte = new byte[6];
 //    	System.arraycopy(new byte[]{(byte)(messageCreationTime.getYear())}, 0, dateByte, 0, 1);
 //    	System.arraycopy(new byte[]{(byte)messageCreationTime.getMonth()}, 0, dateByte, 1, 1);
@@ -149,7 +149,7 @@ public class TransportDataEncoder {
 			decodedUplinkTransportMessage = messageCodeHandler.decodeUplinkRawMessage(header, transportMessageBytes);
 			logger.debug("Decoded transport data, message id			:" + decodedUplinkTransportMessage.getMessageId());
 			logger.debug("Decoded transport data, event   id			:" + decodedUplinkTransportMessage.getEventId());
-			logger.debug("Decoded transport data, message deviceId	:" + decodedUplinkTransportMessage.getDeviceId());
+			logger.debug("Decoded transport data, message gatewayId	:" + decodedUplinkTransportMessage.getGatewayId());
 			logger.debug("Decoded transport data, service type		:" + decodedUplinkTransportMessage.getServiceType());
 			logger.debug("Decoded transport data, message time		:" + decodedUplinkTransportMessage.getMessageCreationTime());			
 		} catch (Exception err) {
@@ -163,7 +163,7 @@ public class TransportDataEncoder {
 		byte resultSignature = MD5Util.calculate_checksum(crcMessageBody);
 		if(resultSignature != payload[payload.length - header.getTRANSPORT_CRC_SIZE()]) {
 		//if (!HexConvert.toHexString(resultSignature).equals(HexConvert.toHexString(signatureBytes))) {
-			String source = uplinkMsg == null ? "device-mock"
+			String source = uplinkMsg == null ? "gateway-mock"
 					: uplinkMsg.getIp() + ":" + uplinkMsg.getPort();
 			logger.error("From " + source + "(gateway signature=" + resultSignature + ")!=(proxy signature=" + payload[payload.length - header.getTRANSPORT_CRC_SIZE()] + ")");
 			throw new DecodeException(DecodeException.ERRORCODE_SIGNATURE_NOT_SAME, "(gateway signature=" + resultSignature + ")!=(proxy signature=" + payload[payload.length - header.getTRANSPORT_CRC_SIZE()] + ")");
@@ -227,7 +227,7 @@ public class TransportDataEncoder {
 
 		//3. crc calculation
 		byte resultCrc = MD5Util.calculate_checksum(crcBytes);
-		//logger.info("Send to device MD5 result:" + HexUtils.toHex(resultSignature));
+		//logger.info("Send to gateway MD5 result:" + HexUtils.toHex(resultSignature));
 		/*
 		int serviceType = md5Bytes[35] & 0xFF;
 		if (serviceType == 250) {
@@ -250,19 +250,19 @@ public class TransportDataEncoder {
 		return completeBytes;
 	}	
 	
-	public DownlinkTransportMessage mockDownlinkTransportMessage(String deviceId, int serviceType, byte[] serviceData) {
-		return mockDownlinkTransportMessage(deviceId, serviceType, serviceData, 2, 1, 0, null, null);
+	public DownlinkTransportMessage mockDownlinkTransportMessage(String gatewayId, int serviceType, byte[] serviceData) {
+		return mockDownlinkTransportMessage(gatewayId, serviceType, serviceData, 2, 1, 0, null, null);
 	}
 
-	public DownlinkTransportMessage mockDownlinkTransportMessage(String deviceId, int serviceType, byte[] serviceData,
+	public DownlinkTransportMessage mockDownlinkTransportMessage(String gatewayId, int serviceType, byte[] serviceData,
 			int serviceDataEncoding, int serviceDataProtocolVersion, int serviceDataEncryption,
 			Integer eventId, Integer messageId) {
-		return mockDownlinkTransportMessage(deviceId, serviceType, serviceData, serviceDataEncoding,
+		return mockDownlinkTransportMessage(gatewayId, serviceType, serviceData, serviceDataEncoding,
 				serviceDataProtocolVersion, serviceDataEncryption, eventId, messageId, null);
 	}
 
 	/** 带网关认证 token 的构造：token 为 null 时由 V3 编码器填全 0（认证请求/未认证场景）。 */
-	public DownlinkTransportMessage mockDownlinkTransportMessage(String deviceId, int serviceType, byte[] serviceData,
+	public DownlinkTransportMessage mockDownlinkTransportMessage(String gatewayId, int serviceType, byte[] serviceData,
 			int serviceDataEncoding, int serviceDataProtocolVersion, int serviceDataEncryption,
 			Integer eventId, Integer messageId, byte[] token) {
 		DownlinkTransportMessage message = new DownlinkTransportMessage();
@@ -274,7 +274,7 @@ public class TransportDataEncoder {
 		header.setTransportVersion((byte)2);
 		message.setHeader(header);
 		
-		message.setDeviceId(deviceId);
+		message.setGatewayId(gatewayId);
 		message.setNodeId("");
 		message.setServiceType(serviceType);
 		message.setServiceData(serviceData);

@@ -156,7 +156,7 @@ public class MockProtocolCodecTest {
         assertEquals(null, MockFrameCodec.readFrame(in));
 
         MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
-        assertEquals(message.getDeviceId(), "30261203001");
+        assertEquals(message.getGatewayId(), "30261203001");
         assertEquals(99, message.getServiceType());
         assertEquals(7, message.getEventId());
         assertEquals(9, message.getMessageId());

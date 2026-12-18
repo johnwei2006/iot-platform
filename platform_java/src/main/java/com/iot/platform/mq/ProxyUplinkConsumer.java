@@ -58,7 +58,7 @@ public class ProxyUplinkConsumer extends AckConsumerSupport {
             return;
         }
         log.info("Received uplink from platform MQ\n"
-                        + "Device  Id      : {}\n"
+                        + "Gateway Id      : {}\n"
                         + "Node    Id      : {}\n"
                         + "Service type    : {}\n"
                         + "Service version : {}\n"

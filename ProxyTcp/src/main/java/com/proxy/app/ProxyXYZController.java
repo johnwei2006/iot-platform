@@ -12,13 +12,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.UplinkMessageService;
-import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.GatewayInfoService;
 
 @Controller
 public class ProxyXYZController {
 
 	@Autowired
-	DeviceInfoService deviceInfoService;
+	GatewayInfoService gatewayInfoService;
 	
 	@Autowired
 	DownlinkMessageService downlinkMessageService;
@@ -26,31 +26,31 @@ public class ProxyXYZController {
 	@Autowired
 	UplinkMessageService uplinkMessageService;
 
-	@RequestMapping("/DownlinkMessages/delete/{deviceId}/{messageId}")
+	@RequestMapping("/DownlinkMessages/delete/{gatewayId}/{messageId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public int deleteDownlinkMessage(@PathVariable String deviceId, @PathVariable long messageId) {
-		return downlinkMessageService.deleteDownlinkMessageByMessageId(deviceId, messageId);
+	public int deleteDownlinkMessage(@PathVariable String gatewayId, @PathVariable long messageId) {
+		return downlinkMessageService.deleteDownlinkMessageByMessageId(gatewayId, messageId);
 	}
 
-	@RequestMapping("/UplinkMessages/delete/{deviceId}/{messageId}")
+	@RequestMapping("/UplinkMessages/delete/{gatewayId}/{messageId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public int deleteUplinkMessages(@PathVariable String deviceId, @PathVariable long messageId) {
-		return uplinkMessageService.deleteUplinkMessageStatus(deviceId, messageId);
+	public int deleteUplinkMessages(@PathVariable String gatewayId, @PathVariable long messageId) {
+		return uplinkMessageService.deleteUplinkMessageStatus(gatewayId, messageId);
 	}
 
-	@RequestMapping("/UplinkMessages/delete/{deviceId}")
+	@RequestMapping("/UplinkMessages/delete/{gatewayId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public int deleteUplinkMessagesByDevice(@PathVariable String deviceId) {
-		return uplinkMessageService.deleteUplinkMessageStatusByVehicle(deviceId);
+	public int deleteUplinkMessagesByGateway(@PathVariable String gatewayId) {
+		return uplinkMessageService.deleteUplinkMessageStatusByGateway(gatewayId);
 	}
 
-	@RequestMapping("/DeviceInfos/delete/{deviceId}")
+	@RequestMapping("/GatewayInfos/delete/{gatewayId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public int deleteDeviceInfo(@PathVariable String deviceId) {
-		return deviceInfoService.deleteDeviceInfo(deviceId);
+	public int deleteGatewayInfo(@PathVariable String gatewayId) {
+		return gatewayInfoService.deleteGatewayInfo(gatewayId);
 	}
 }

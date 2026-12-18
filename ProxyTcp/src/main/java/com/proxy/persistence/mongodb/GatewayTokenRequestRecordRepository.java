@@ -11,7 +11,7 @@ import com.proxy.persistence.mongodb.model.GatewayTokenRequestRecord;
 @Repository
 public interface GatewayTokenRequestRecordRepository extends MongoRepository<GatewayTokenRequestRecord, String> {
 
-	List<GatewayTokenRequestRecord> findByDeviceIdOrderByRequestTimeDesc(String deviceId, Pageable pageable);
+	List<GatewayTokenRequestRecord> findByGatewayIdOrderByRequestTimeDesc(String gatewayId, Pageable pageable);
 
-	long countByDeviceId(String deviceId);
+	long countByGatewayId(String gatewayId);
 }

@@ -9,7 +9,7 @@ public class UplinkRawMessage {
 	  private byte[] payload;
 	  private String connectType;
 	  private DateTime receivedTime;
-//	  private VehicleIdentifier vehicleIdentifier;
+//	  private GatewayIdentifier gatewayIdentifier;
 //	  private Integer uplinkMessageId;
 //	  private Integer downlinkMessageId;
 //	  private boolean isCreateEventRequest;

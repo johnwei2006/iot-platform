@@ -20,10 +20,10 @@ import com.proxy.model.ServiceResponse;
 import com.proxy.model.UplinkTransportMessage;
 import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.SendFailureMessageService;
-import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.GatewayInfoService;
 import com.proxy.persistence.model.DownlinkMessage;
 import com.proxy.persistence.model.SendFailureMessage;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.utils.ByteUtil;
 import com.proxy.utils.MD5Util;
 
@@ -32,7 +32,7 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 	private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
 	@Autowired
-	DeviceInfoService deviceInfoService;
+	GatewayInfoService gatewayInfoService;
 
 	@Autowired
 	DownlinkMessageService downlinkMessageService;
@@ -48,27 +48,27 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 
 	public ServiceResponse process(DownlinkTransportMessage downlinkMessage) {
 		ServiceResponse serviceResponse = new ServiceResponse();
-		serviceResponse.setDeviceId(downlinkMessage.getDeviceId());
+		serviceResponse.setGatewayId(downlinkMessage.getGatewayId());
 		serviceResponse.setEventId(downlinkMessage.getEventId());
 		serviceResponse.setServiceType(downlinkMessage.getServiceType());
 		serviceResponse.setServiceVersion(downlinkMessage.getServiceVersion());
 		//serviceResponse.setMessageId(downlinkMessage.getMessageId());
 		
-		DeviceInfo deviceStatus = deviceInfoService.queryDeviceInfo(downlinkMessage.getDeviceId());
+		GatewayInfo gatewayStatus = gatewayInfoService.queryGatewayInfo(downlinkMessage.getGatewayId());
 		
 		SendFailureMessage sendFailureMessage = new SendFailureMessage();
-		sendFailureMessage.setDeviceId(downlinkMessage.getDeviceId());
+		sendFailureMessage.setGatewayId(downlinkMessage.getGatewayId());
 		sendFailureMessage.setSourceServiceType(downlinkMessage.getServiceType());
 		sendFailureMessage.setServiceType(-1);
 		sendFailureMessage.setEventId(downlinkMessage.getEventId());
 		sendFailureMessage.setMessageId(downlinkMessage.getMessageId());
-		if (deviceStatus == null) {
-			logger.error("No terminal information found for vehicle:" + downlinkMessage.getDeviceId());
+		if (gatewayStatus == null) {
+			logger.error("No terminal information found for gateway:" + downlinkMessage.getGatewayId());
 			serviceResponse.setStatus(Constants.STATUS_ERROR);
-			serviceResponse.setMessage("No terminal information found for " + downlinkMessage.getDeviceId() + ", please check!");
+			serviceResponse.setMessage("No terminal information found for " + downlinkMessage.getGatewayId() + ", please check!");
 			
-			sendFailureMessage.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_UNKNOW_VEHICLE);
-			sendFailureMessage.setErrorMessage("No terminal information found with " + downlinkMessage.getDeviceId());
+			sendFailureMessage.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_UNKNOW_GATEWAY);
+			sendFailureMessage.setErrorMessage("No terminal information found with " + downlinkMessage.getGatewayId());
 			sendFailureMessageService.saveSendFailureMessage(sendFailureMessage);
 
 			return serviceResponse;
@@ -80,29 +80,29 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 			// 填充下行 token：认证响应已显式携带新签发 token；其余报文取当前有效 token，
 			// 未认证设备填全 0（由网关侧校验拒绝）
 			if (downlinkMessage.getToken() == null) {
-				downlinkMessage.setToken(gatewayAuthService.getTokenForDownlink(downlinkMessage.getDeviceId()));
+				downlinkMessage.setToken(gatewayAuthService.getTokenForDownlink(downlinkMessage.getGatewayId()));
 			}
-			completeMessage = this.createCompleteMessage(downlinkMessage, deviceStatus);
+			completeMessage = this.createCompleteMessage(downlinkMessage, gatewayStatus);
 	
 			// 本网关为 TCP（Netty 按连接下发），连接类型由连接层决定，无需设置 UDP
 			message.setPayload(completeMessage);
-			message.setIp(deviceStatus.getIp());
-			message.setPort(deviceStatus.getPort());
+			message.setIp(gatewayStatus.getIp());
+			message.setPort(gatewayStatus.getPort());
 			message.setMessageTime(new Date());
-			message.setDeviceId(downlinkMessage.getDeviceId());
+			message.setGatewayId(downlinkMessage.getGatewayId());
 		} catch(Exception err) {
-			logger.error("Error to encode message sending to " + downlinkMessage.getDeviceId() + " for messageId:" + downlinkMessage.getMessageId() + ", error message:" + err.getMessage());
+			logger.error("Error to encode message sending to " + downlinkMessage.getGatewayId() + " for messageId:" + downlinkMessage.getMessageId() + ", error message:" + err.getMessage());
 			serviceResponse.setStatus(Constants.STATUS_ERROR);
-			serviceResponse.setMessage("Error to encode message sending to " + downlinkMessage.getDeviceId() + " for messageId:" + downlinkMessage.getMessageId() + ", error message:" + err.getMessage());
+			serviceResponse.setMessage("Error to encode message sending to " + downlinkMessage.getGatewayId() + " for messageId:" + downlinkMessage.getMessageId() + ", error message:" + err.getMessage());
 			
 			sendFailureMessage.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_ENCODE_ERROR);
-			sendFailureMessage.setErrorMessage("Error to encode message sending to" + downlinkMessage.getDeviceId() + ", error message:" + err.getMessage());
+			sendFailureMessage.setErrorMessage("Error to encode message sending to" + downlinkMessage.getGatewayId() + ", error message:" + err.getMessage());
 			sendFailureMessageService.saveSendFailureMessage(sendFailureMessage);
 			return serviceResponse;
 		}
 
 		DownlinkMessage status = new DownlinkMessage();
-		status.setDeviceId(downlinkMessage.getDeviceId());
+		status.setGatewayId(downlinkMessage.getGatewayId());
 		status.setEventId(downlinkMessage.getEventId());
 		status.setServiceType(downlinkMessage.getServiceType());
 		status.setMessageId(downlinkMessage.getMessageId());
@@ -116,8 +116,8 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 		try {
 			send(message);
 			status.setStatus(Status.SENT);
-			logger.info("Success to send message to device: ###############################################");
-			logger.info("Gateway Id      : " + downlinkMessage.getDeviceId());
+			logger.info("Success to send message to gateway: ###############################################");
+			logger.info("Gateway Id      : " + downlinkMessage.getGatewayId());
 			logger.info("Node    Id      : " + downlinkMessage.getNodeId());
 			logger.info("ip/port         : " + message.getIp() + "/" + message.getPort());
 			logger.info("Service type    : " + downlinkMessage.getServiceType());
@@ -134,11 +134,11 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 			status.setResendCount(0);
 			
 			serviceResponse.setStatus(Constants.STATUS_ERROR);
-			serviceResponse.setMessage("Exception happened for " + downlinkMessage.getDeviceId() + "," + err.getMessage());
-			logger.error("Error to send message to vehicle: " + downlinkMessage.getDeviceId() + " with service type " + downlinkMessage.getServiceType() + " for messageId:" + downlinkMessage.getMessageId());
+			serviceResponse.setMessage("Exception happened for " + downlinkMessage.getGatewayId() + "," + err.getMessage());
+			logger.error("Error to send message to gateway: " + downlinkMessage.getGatewayId() + " with service type " + downlinkMessage.getServiceType() + " for messageId:" + downlinkMessage.getMessageId());
 
 			sendFailureMessage.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_OTHER);
-			sendFailureMessage.setErrorMessage("Error to send message to vehicle: " + downlinkMessage.getDeviceId() + " for messageId:" + downlinkMessage.getMessageId() + " error:" +  err.getMessage());
+			sendFailureMessage.setErrorMessage("Error to send message to gateway: " + downlinkMessage.getGatewayId() + " for messageId:" + downlinkMessage.getMessageId() + " error:" +  err.getMessage());
 			sendFailureMessageService.saveSendFailureMessage(sendFailureMessage);
 			return serviceResponse;
 		}
@@ -150,16 +150,16 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 		return serviceResponse;
 	}
 
-	private byte[] createCompleteMessage(DownlinkTransportMessage downlinkMessage, DeviceInfo deviceInfo) throws Exception {
+	private byte[] createCompleteMessage(DownlinkTransportMessage downlinkMessage, GatewayInfo gatewayInfo) throws Exception {
 
 		//header information
 		MessageHeader header = new MessageHeader();
-		if (deviceInfo == null) {
+		if (gatewayInfo == null) {
 			header.setTransportDataEncoding((byte)0);
 			header.setTransportVersion((byte)1);
 		} else {
-			header.setTransportDataEncoding((byte)deviceInfo.getTransportProtocol());
-			header.setTransportVersion((byte)deviceInfo.getTransportProtocolVersion());
+			header.setTransportDataEncoding((byte)gatewayInfo.getTransportProtocol());
+			header.setTransportVersion((byte)gatewayInfo.getTransportProtocolVersion());
 		}
 
 		byte[] serviceData = downlinkMessage.getServiceData();
@@ -191,7 +191,7 @@ public class TransportDownlinkProcessor extends DownlinkProcessor {
 
 		//3. crc calculation
 		byte resultCrc = MD5Util.calculate_checksum(crcBytes);
-		//logger.info("Send to device MD5 result:" + HexUtils.toHex(resultSignature));
+		//logger.info("Send to gateway MD5 result:" + HexUtils.toHex(resultSignature));
 		/*
 		int serviceType = md5Bytes[35] & 0xFF;
 		if (serviceType == 250) {

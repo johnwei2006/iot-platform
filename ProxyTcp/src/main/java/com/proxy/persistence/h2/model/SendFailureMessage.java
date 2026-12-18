@@ -15,8 +15,8 @@ public class SendFailureMessage {
 	@Column(name="id")
 	private Integer id;	
 	
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 	
 	@Column(name = "eventId")
 	private long eventId;
@@ -45,12 +45,12 @@ public class SendFailureMessage {
 	@Column(name = "errorMessage")
 	private String errorMessage;
 
-	public synchronized String getDeviceId() {
-		return deviceId;
+	public synchronized String getGatewayId() {
+		return gatewayId;
 	}
 
-	public synchronized void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public synchronized void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public Integer getId() {
@@ -139,7 +139,7 @@ public class SendFailureMessage {
 		msg.setMessageId(messageId);
 		msg.setPort(port);
 		msg.setServiceType(serviceType);
-		msg.setDeviceId(deviceId);
+		msg.setGatewayId(gatewayId);
 		msg.setServiceVersion(serviceVersion);
 		msg.setSourceServiceType(sourceServiceType);
 		msg.setErrorCode(errorCode);
@@ -149,7 +149,7 @@ public class SendFailureMessage {
 	
 	public static SendFailureMessage fromSendFailureMessage(com.proxy.persistence.model.SendFailureMessage msg) {
 		SendFailureMessage message = new SendFailureMessage();
-		message.setDeviceId(msg.getDeviceId());
+		message.setGatewayId(msg.getGatewayId());
 		message.setEventId(msg.getEventId());
 		message.setServiceType(msg.getServiceType());
 		message.setServiceVersion(msg.getServiceVersion());

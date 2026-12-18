@@ -1,15 +1,15 @@
 package com.proxy.model;
 
 public class ResendMessage {
-	private String deviceId;
+	private String gatewayId;
 	private String messageByteHex;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 	public String getMessageByteHex() {
 		return messageByteHex;

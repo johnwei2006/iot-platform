@@ -80,15 +80,20 @@ public class PlatformDownlinkReceiver {
             return;
         }
 
-        String deviceIdForLog = null;
-        JsonElement deviceIdElement = rootObject.get("deviceId");
-        if (deviceIdElement != null && !deviceIdElement.isJsonNull() && deviceIdElement.isJsonPrimitive()) {
-            deviceIdForLog = deviceIdElement.getAsString();
+        // 兼容部署窗口：gatewayId 为新契约 key；旧 platform_java 仍可能发 deviceId，回退读取
+        JsonElement gatewayIdElement = rootObject.get("gatewayId");
+        if (gatewayIdElement == null || gatewayIdElement.isJsonNull()
+                || !gatewayIdElement.isJsonPrimitive()) {
+            gatewayIdElement = rootObject.get("deviceId");
+        }
+        String gatewayIdForLog = null;
+        if (gatewayIdElement != null && !gatewayIdElement.isJsonNull() && gatewayIdElement.isJsonPrimitive()) {
+            gatewayIdForLog = gatewayIdElement.getAsString();
         }
 
         JsonElement eventIdElement = rootObject.get("eventId");
         if (eventIdElement == null || eventIdElement.isJsonNull()) {
-            logger.error("Downlink invalid eventId (missing or null), deviceId=" + deviceIdForLog + ", ignore");
+            logger.error("Downlink invalid eventId (missing or null), gatewayId=" + gatewayIdForLog + ", ignore");
             return;
         }
         long eventId;
@@ -96,12 +101,12 @@ public class PlatformDownlinkReceiver {
             eventId = eventIdElement.getAsLong();
         } catch (Exception e) {
             logger.error("Downlink invalid eventId (not a number): actual=" + eventIdElement
-                    + ", deviceId=" + deviceIdForLog + ", ignore");
+                    + ", gatewayId=" + gatewayIdForLog + ", ignore");
             return;
         }
         if (eventId < 1 || eventId > Integer.MAX_VALUE) {
             logger.error("Downlink eventId out of 4-byte int range [1, " + Integer.MAX_VALUE
-                    + "]: actual=" + eventId + ", deviceId=" + deviceIdForLog + ", ignore");
+                    + "]: actual=" + eventId + ", gatewayId=" + gatewayIdForLog + ", ignore");
             return;
         }
 
@@ -112,8 +117,8 @@ public class PlatformDownlinkReceiver {
             logger.error("Downlink JSON parse error: " + e.getMessage());
             return;
         }
-        if (req == null || req.getDeviceId() == null) {
-            logger.error("Downlink missing deviceId, ignore");
+        if (req == null || req.getGatewayId() == null) {
+            logger.error("Downlink missing gatewayId, ignore");
             return;
         }
         try {
@@ -129,12 +134,12 @@ public class PlatformDownlinkReceiver {
             transportMessage.setServiceDataEncryption(req.getServiceEncryption());
             transportMessage.setServiceType(req.getServiceType());
             transportMessage.setServiceVersion(req.getServiceVersion());
-            transportMessage.setDeviceId(req.getDeviceId());
+            transportMessage.setGatewayId(req.getGatewayId());
             transportMessage.setNodeId(req.getNodeId());
 
             transportDownlinkProcessor.process(transportMessage);
         } catch (Exception e) {
-            logger.error("Downlink process error for device " + req.getDeviceId() + ": " + e.getMessage());
+            logger.error("Downlink process error for gateway " + req.getGatewayId() + ": " + e.getMessage());
         }
     }
 }

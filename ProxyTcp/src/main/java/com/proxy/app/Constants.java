@@ -1,9 +1,9 @@
 package com.proxy.app;
 
 public class Constants {
-	public static int VEHICLEIDENTIFIERTYPE_VIN 		= 0;
-	public static int VEHICLEIDENTIFIERTYPE_TERMINALNO 	= 1;
-	public static int VEHICLEIDENTIFIERTYPE_DEVICEID 	= 2;
+	public static int GATEWAYIDENTIFIERTYPE_VIN 		= 0;
+	public static int GATEWAYIDENTIFIERTYPE_TERMINALNO 	= 1;
+	public static int GATEWAYIDENTIFIERTYPE_GATEWAYID 	= 2;
 	
 	public static final byte TRANSPORT_VERSION_1 		= 1;
 	public static final byte TRANSPORT_VERSION_2 		= 2;
@@ -18,7 +18,7 @@ public class Constants {
 	public static String SENDFAILUREPROXY 				= "sendfailureproxy";
 
 	public static int SERVICETYPE_ACK 					= 0;
-	public static short SERVICETYPE_HEART_BEAT 			= 1;//vehicle
+	public static short SERVICETYPE_HEART_BEAT 			= 1;//gateway
 	public static short SERVICETYPE_ONLINE_CHECK 		= 2;//dual
 	
 	public static int DEFAULT_TTL 						= 60*1000;
@@ -50,7 +50,7 @@ public class Constants {
 	
 	public static final int SEND_FAILURE_ERROR_CODE_OFFLINE 				= 1;
 	public static final int SEND_FAILURE_ERROR_CODE_MULTIPLE_SEND_FAILURE 	= 2;
-	public static final int SEND_FAILURE_ERROR_CODE_UNKNOW_VEHICLE   		= 3;
+	public static final int SEND_FAILURE_ERROR_CODE_UNKNOW_GATEWAY   		= 3;
 	public static final int SEND_FAILURE_ERROR_CODE_ENCODE_ERROR			= 4;
 	public static final int SEND_FAILURE_ERROR_CODE_OTHER					= 5;
 	

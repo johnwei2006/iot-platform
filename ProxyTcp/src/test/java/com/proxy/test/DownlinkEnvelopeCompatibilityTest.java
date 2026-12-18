@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 public class DownlinkEnvelopeCompatibilityTest {
 
     private static final String DTM_OUTPUT_JSON = "{"
-            + "\"deviceId\":\"30261203001\","
+            + "\"gatewayId\":\"30261203001\","
             + "\"nodeId\":\"\","
             + "\"eventId\":1,"
             + "\"serviceType\":101,"
@@ -35,7 +35,7 @@ public class DownlinkEnvelopeCompatibilityTest {
     @Test
     public void dtmOutputParsesIntoServiceRequestWithBinaryPayload() {
         ServiceRequest req = JsonUtils.gson().fromJson(DTM_OUTPUT_JSON, ServiceRequest.class);
-        assertEquals(req.getDeviceId(), "30261203001");
+        assertEquals(req.getGatewayId(), "30261203001");
         assertEquals(101, req.getServiceType());
         assertArrayEquals(new byte[]{1, 9}, req.getServiceData());
     }
@@ -58,7 +58,7 @@ public class DownlinkEnvelopeCompatibilityTest {
         receiver.handleDownlink(DTM_OUTPUT_JSON);
 
         assertNotNull(captured[0]);
-        assertEquals(captured[0].getDeviceId(), "30261203001");
+        assertEquals(captured[0].getGatewayId(), "30261203001");
         assertArrayEquals(new byte[]{1, 9}, captured[0].getServiceData());
     }
 
@@ -74,9 +74,33 @@ public class DownlinkEnvelopeCompatibilityTest {
 
     @Test
     public void emptyPayloadProtocolUsesEmptyBase64String() {
-        String json = "{\"deviceId\":\"g1\",\"serviceType\":1,\"serviceData\":\"\"}";
+        String json = "{\"gatewayId\":\"g1\",\"serviceType\":1,\"serviceData\":\"\"}";
         ServiceRequest req = JsonUtils.gson().fromJson(json, ServiceRequest.class);
         assertNotNull(req.getServiceData());
         assertEquals(0, req.getServiceData().length);
+    }
+
+    /** 部署窗口兼容：旧 platform_java（改名前）发出的 deviceId key 仍可被消费。 */
+    @Test
+    public void legacyDeviceIdKeyIsAcceptedForDeployWindow() throws Exception {
+        final DownlinkTransportMessage[] captured = {null};
+        TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
+            @Override
+            public ServiceResponse process(DownlinkTransportMessage msg) {
+                captured[0] = msg;
+                return new ServiceResponse();
+            }
+        };
+        PlatformDownlinkReceiver receiver = new PlatformDownlinkReceiver();
+        Field field = receiver.getClass().getDeclaredField("transportDownlinkProcessor");
+        field.setAccessible(true);
+        field.set(receiver, stub);
+
+        String legacyJson = DTM_OUTPUT_JSON.replace("\"gatewayId\":\"30261203001\"",
+                "\"deviceId\":\"30261203001\"");
+        receiver.handleDownlink(legacyJson);
+
+        assertNotNull(captured[0]);
+        assertEquals("30261203001", captured[0].getGatewayId());
     }
 }

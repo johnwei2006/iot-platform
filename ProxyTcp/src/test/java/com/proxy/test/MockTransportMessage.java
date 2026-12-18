@@ -13,7 +13,7 @@ public class MockTransportMessage {
     private int transportVersion;
     private int transportDataLength;
 
-    private String deviceId;
+    private String gatewayId;
     private String nodeId;
     private String messageCreationTime;
     private int messageId;
@@ -52,12 +52,12 @@ public class MockTransportMessage {
         this.transportDataLength = transportDataLength;
     }
 
-    public String getDeviceId() {
-        return deviceId;
+    public String getGatewayId() {
+        return gatewayId;
     }
 
-    public void setDeviceId(String deviceId) {
-        this.deviceId = deviceId;
+    public void setGatewayId(String gatewayId) {
+        this.gatewayId = gatewayId;
     }
 
     public String getNodeId() {

@@ -19,8 +19,8 @@ public class DownlinkMessage {
 	@Column(name="id")
 	private Integer id;	
 	
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 	
 	@Column(name = "eventId")
 	private long eventId;
@@ -55,12 +55,12 @@ public class DownlinkMessage {
 	@Column(name = "status")
 	private Status status;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public Integer getId() {
@@ -172,14 +172,14 @@ public class DownlinkMessage {
 		msg.setSendTime(sendTime);
 		msg.setLastSendTime(lastSendTime);
 		msg.setServiceType(serviceType);
-		msg.setDeviceId(deviceId);
+		msg.setGatewayId(gatewayId);
 		msg.setStatus(status);
 		return msg;
 	}
 	
 	public static DownlinkMessage fromDownlinkMessage(com.proxy.persistence.model.DownlinkMessage msg) {
 		DownlinkMessage downlink = new DownlinkMessage();
-		downlink.setDeviceId(msg.getDeviceId());
+		downlink.setGatewayId(msg.getGatewayId());
 		downlink.setEventId(msg.getEventId());
 		downlink.setServiceType(msg.getServiceType());
 		downlink.setMessageBytes(msg.getMessageBytes());

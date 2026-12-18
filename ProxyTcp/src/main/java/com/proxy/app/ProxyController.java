@@ -22,10 +22,10 @@ import com.proxy.model.ServiceRequest;
 import com.proxy.model.ServiceResponse;
 import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.UplinkMessageService;
-import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.GatewayInfoService;
 import com.proxy.persistence.model.DownlinkMessage;
 import com.proxy.persistence.model.UplinkMessage;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.netty.ChannelRegistry;
 import com.proxy.transport.ResendDownlinkProcessor;
 import com.proxy.transport.TransportDownlinkProcessor;
@@ -40,7 +40,7 @@ public class ProxyController {
 	TransportDownlinkProcessor transportDownlinkProcessor;
 	
 	@Autowired
-	DeviceInfoService deviceInfoService;
+	GatewayInfoService gatewayInfoService;
 	
 	@Autowired
 	DownlinkMessageService downlinkMessageService;
@@ -67,18 +67,18 @@ public class ProxyController {
 	public ServiceResponse downlink(@RequestBody ServiceRequest message) {
 		if (message.getEventId() <= 0) {
 			logger.error("Invalid downlink eventId=" + message.getEventId()
-					+ " for device " + message.getDeviceId() + ", must be in [1, "
+					+ " for gateway " + message.getGatewayId() + ", must be in [1, "
 					+ Integer.MAX_VALUE + "]");
 			ServiceResponse errorResponse = new ServiceResponse();
 			errorResponse.setStatus(Constants.STATUS_ERROR);
 			errorResponse.setErrorCode(Constants.SEND_FAILURE_ERROR_CODE_OTHER);
 			errorResponse.setMessage("Invalid eventId: must be between 1 and " + Integer.MAX_VALUE);
-			errorResponse.setDeviceId(message.getDeviceId());
+			errorResponse.setGatewayId(message.getGatewayId());
 			errorResponse.setEventId(message.getEventId());
 			return errorResponse;
 		}
 		long before = System.currentTimeMillis();
-		logger.info("Proxy Controller start to process downlink message eventId=" + message.getEventId() + " for " + message.getDeviceId());
+		logger.info("Proxy Controller start to process downlink message eventId=" + message.getEventId() + " for " + message.getGatewayId());
 		
 		DownlinkTransportMessage transportMessage = new DownlinkTransportMessage();
 		transportMessage.setEventId(message.getEventId());
@@ -92,12 +92,12 @@ public class ProxyController {
 		transportMessage.setServiceDataEncryption(message.getServiceEncryption());
 		transportMessage.setServiceType(message.getServiceType());
 		transportMessage.setServiceVersion(message.getServiceVersion());
-		transportMessage.setDeviceId(message.getDeviceId());
+		transportMessage.setGatewayId(message.getGatewayId());
 		transportMessage.setNodeId(message.getNodeId());
 		
 		ServiceResponse response = transportDownlinkProcessor.process(transportMessage);
 		long after = System.currentTimeMillis();
-		logger.info("Spend " + (after - before) + " millisecond to process the downlink message from " + message.getDeviceId() + " for service type " + message.getServiceType() + " with event id " + message.getEventId());;
+		logger.info("Spend " + (after - before) + " millisecond to process the downlink message from " + message.getGatewayId() + " for service type " + message.getServiceType() + " with event id " + message.getEventId());;
 		return response;
 		
 	}
@@ -108,23 +108,23 @@ public class ProxyController {
 	@Produces({MediaType.APPLICATION_JSON})
 	public ServiceResponse resendDownlink(@RequestBody ResendMessage message) {
 		ServiceResponse serviceResponse = new ServiceResponse();
-		DeviceInfo vehicleStatus = deviceInfoService.queryDeviceInfo(message.getDeviceId());
-		if (vehicleStatus == null) {
-			logger.error("No terminal information found for vehicle:" + message.getDeviceId());
+		GatewayInfo gatewayStatus = gatewayInfoService.queryGatewayInfo(message.getGatewayId());
+		if (gatewayStatus == null) {
+			logger.error("No terminal information found for gateway:" + message.getGatewayId());
 			serviceResponse.setStatus(Constants.STATUS_ERROR);
-			serviceResponse.setMessage("No terminal information found for " + message.getDeviceId() + ", please check!");
+			serviceResponse.setMessage("No terminal information found for " + message.getGatewayId() + ", please check!");
 			return serviceResponse;
 		}
-		if (!channelRegistry.getOnlineDeviceIds().contains(message.getDeviceId())) {
-			logger.warn("Device " + message.getDeviceId() + " is not online, skip manual resend");
+		if (!channelRegistry.getOnlineGatewayIds().contains(message.getGatewayId())) {
+			logger.warn("gateway " + message.getGatewayId() + " is not online, skip manual resend");
 			serviceResponse.setStatus(Constants.STATUS_ERROR);
-			serviceResponse.setMessage("Device " + message.getDeviceId() + " is not online, cannot resend now");
+			serviceResponse.setMessage("gateway " + message.getGatewayId() + " is not online, cannot resend now");
 			return serviceResponse;
 		}
 
 		DownlinkMessage downlinkSendStatus = new DownlinkMessage();
-		downlinkSendStatus.setIp(vehicleStatus.getIp());
-		downlinkSendStatus.setPort(vehicleStatus.getPort());
+		downlinkSendStatus.setIp(gatewayStatus.getIp());
+		downlinkSendStatus.setPort(gatewayStatus.getPort());
 		downlinkSendStatus.setMessageBytes(message.getMessageByteHex().getBytes());
 		downlinkSendStatus.setMessageTime(new Date());
 		
@@ -148,29 +148,29 @@ public class ProxyController {
 		return uplinkMessageService.queryAllUplinkMessages();
 	}
 
-	@RequestMapping("/DeviceInfos")
+	@RequestMapping("/GatewayInfos")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public List<DeviceInfo> queryAllDeviceInfo() {
-		List<DeviceInfo> devices = deviceInfoService.getAllDeviceInfo();
-		if (devices != null) {
-			// DeviceInfo 表只是最近一次上行快照；真实在线状态以当前 TCP Channel 为准
-			for (DeviceInfo info : devices) {
-				info.setStatus(channelRegistry.isDeviceOnline(info.getDeviceId())
-						? DeviceInfo.STATUS_ONLINE : DeviceInfo.STATUS_OFFLINE);
+	public List<GatewayInfo> queryAllGatewayInfo() {
+		List<GatewayInfo> gateways = gatewayInfoService.getAllGatewayInfo();
+		if (gateways != null) {
+			// GatewayInfo 表只是最近一次上行快照；真实在线状态以当前 TCP Channel 为准
+			for (GatewayInfo info : gateways) {
+				info.setStatus(channelRegistry.isGatewayOnline(info.getGatewayId())
+						? GatewayInfo.STATUS_ONLINE : GatewayInfo.STATUS_OFFLINE);
 			}
 		}
-		return devices;
+		return gateways;
 	}
 
-	@RequestMapping("/DeviceInfos/{deviceId}")
+	@RequestMapping("/GatewayInfos/{gatewayId}")
 	@ResponseBody
 	@Produces({MediaType.APPLICATION_JSON})
-	public DeviceInfo queryVehicleInfo(@PathVariable("deviceId") String deviceId) {
-		DeviceInfo info = deviceInfoService.queryDeviceInfo(deviceId);
+	public GatewayInfo queryGatewayInfo(@PathVariable("gatewayId") String gatewayId) {
+		GatewayInfo info = gatewayInfoService.queryGatewayInfo(gatewayId);
 		if (info != null) {
-			info.setStatus(channelRegistry.isDeviceOnline(deviceId)
-					? DeviceInfo.STATUS_ONLINE : DeviceInfo.STATUS_OFFLINE);
+			info.setStatus(channelRegistry.isGatewayOnline(gatewayId)
+					? GatewayInfo.STATUS_ONLINE : GatewayInfo.STATUS_OFFLINE);
 		}
 		return info;
 	}

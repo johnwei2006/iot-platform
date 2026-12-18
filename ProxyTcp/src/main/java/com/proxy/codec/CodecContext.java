@@ -1,6 +1,6 @@
 package com.proxy.codec;
 
-//import com.proxy.model.DeviceInfo;
+//import com.proxy.model.GatewayInfo;
 
 public class CodecContext {
 
@@ -9,7 +9,7 @@ public class CodecContext {
 
 	  private int mode;
 	  private long serviceType;
-	  //private DeviceInfo deviceInfo;
+	  //private GatewayInfo gatewayInfo;
 	  private Message message;
 
 	  public Message getMessage() {
@@ -36,11 +36,11 @@ public class CodecContext {
 	    this.serviceType = serviceType;
 	  }
 
-//	  public VehicleIdentifier getVehicleIdentifier() {
-//	    return vehicleIdentifier;
+//	  public GatewayIdentifier getGatewayIdentifier() {
+//	    return gatewayIdentifier;
 //	  }
 //
-//	  public void setVehicleIdentifier(VehicleIdentifier vehicleIdentifier) {
-//	    this.vehicleIdentifier = vehicleIdentifier;
+//	  public void setGatewayIdentifier(GatewayIdentifier gatewayIdentifier) {
+//	    this.gatewayIdentifier = gatewayIdentifier;
 //	  }
 }

@@ -30,9 +30,9 @@ import com.proxy.utils.ByteUtil;
  * <p>仅启动 Netty 接入层相关 Bean（NettyTcpServer / UplinkChannelHandler / ChannelRegistry /
  * NettyDownlinkSender + receiveQueue/sendQueue），不走经典阻塞 I/O，也不加载 MQ/DB。
  *
- * <p>流程：模拟设备连 50001 发上行帧 -> Netty 解码并建立 Channel -> 绑定 deviceId（真实链路由
- * TransportUplinkProcessor 完成，这里等价调用 bindDevice）-> 平台下行经 sendQueue ->
- * NettyDownlinkSender 按 deviceId 取 Channel 写回 -> 设备收到 FF EE + 小端长度 + payload 帧。
+ * <p>流程：模拟设备连 50001 发上行帧 -> Netty 解码并建立 Channel -> 绑定 gatewayId（真实链路由
+ * TransportUplinkProcessor 完成，这里等价调用 bindGateway）-> 平台下行经 sendQueue ->
+ * NettyDownlinkSender 按 gatewayId 取 Channel 写回 -> 设备收到 FF EE + 小端长度 + payload 帧。
  *
  * <p>类名以 Test 结尾，可被 `mvn test` 默认执行；也可显式 `mvn test -Dtest=NettyClosedLoopSmokeTest`。
  */
@@ -98,28 +98,28 @@ public class NettyClosedLoopSmokeTest {
             assertTrue(boundPort > 0, "Netty 应已绑定到临时端口");
             System.out.println("Netty TCP server bound on " + boundPort);
 
-            String deviceId = "30261203001";
+            String gatewayId = "30261203001";
             try (Socket sock = new Socket("127.0.0.1", boundPort)) {
                 int localPort = sock.getLocalPort();
                 OutputStream out = sock.getOutputStream();
 
-                // 上行：构造合法帧 FF EE + 小端长度 + payload（复用 DeviceMockTCP 编码逻辑）
+                // 上行：构造合法帧 FF EE + 小端长度 + payload（复用 MockGatewayTCP 编码逻辑）
                 TransportDataEncoder encoder = new TransportDataEncoder();
                 byte[] serviceData = "1234567890".getBytes();
-                DownlinkTransportMessage dmsg = encoder.mockDownlinkTransportMessage(deviceId, 2, serviceData);
+                DownlinkTransportMessage dmsg = encoder.mockDownlinkTransportMessage(gatewayId, 2, serviceData);
                 byte[] uplinkPayload = encoder.createUplinkMessage(dmsg);
                 out.write(wrapFrame(uplinkPayload));
                 out.flush();
                 Thread.sleep(300); // 等待 Netty 解码 + 注册 Channel
 
-                // 等价 TransportUplinkProcessor 解码出 deviceId 后的绑定（真实链路由处理器完成）
-                registry.bindDevice(deviceId, "127.0.0.1", localPort);
-                assertTrue(registry.getOnlineDeviceIds().contains(deviceId), "deviceId 应已绑定到 Channel");
+                // 等价 TransportUplinkProcessor 解码出 gatewayId 后的绑定（真实链路由处理器完成）
+                registry.bindGateway(gatewayId, "127.0.0.1", localPort);
+                assertTrue(registry.getOnlineGatewayIds().contains(gatewayId), "gatewayId 应已绑定到 Channel");
 
                 // 下行：平台经 sendQueue -> NettyDownlinkSender -> Channel 写回
                 byte[] downPayload = "HELLO-DOWNLINK".getBytes();
                 Message dm = new Message();
-                dm.setDeviceId(deviceId);
+                dm.setGatewayId(gatewayId);
                 dm.setPayload(downPayload);
                 sendQueue.offer(dm);
 
@@ -131,16 +131,16 @@ public class NettyClosedLoopSmokeTest {
                 assertTrue(received[0] == (byte) 0xFF && received[1] == (byte) 0xEE, "下行帧头应为 FF EE");
                 byte[] tail = Arrays.copyOfRange(received, 4, received.length);
                 assertArrayEquals(downPayload, tail, "下行 payload 应与发送一致");
-                System.out.println("CLOSED-LOOP SMOKE PASS: device " + deviceId
+                System.out.println("CLOSED-LOOP SMOKE PASS: gateway " + gatewayId
                         + " received downlink (" + new String(tail) + ")");
             }
 
-            // TCP 断开后应清除 deviceId 绑定，否则 /DeviceInfos 与重发会误判在线
-            for (int i = 0; i < 20 && registry.getOnlineDeviceIds().contains(deviceId); i++) {
+            // TCP 断开后应清除 gatewayId 绑定，否则 /GatewayInfos 与重发会误判在线
+            for (int i = 0; i < 20 && registry.getOnlineGatewayIds().contains(gatewayId); i++) {
                 Thread.sleep(50);
             }
-            assertFalse(registry.getOnlineDeviceIds().contains(deviceId),
-                    "TCP 断开后应清除 deviceId 绑定");
+            assertFalse(registry.getOnlineGatewayIds().contains(gatewayId),
+                    "TCP 断开后应清除 gatewayId 绑定");
         } finally {
             ctx.close(); // 触发 @PreDestroy 优雅关闭 Netty
         }

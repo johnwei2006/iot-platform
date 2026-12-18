@@ -34,11 +34,11 @@ import com.proxy.model.ServiceRequest;
 import com.proxy.model.UplinkTransportMessage;
 import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.UplinkMessageService;
-import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.GatewayInfoService;
 import com.proxy.persistence.model.DownlinkMessage;
 import com.proxy.persistence.model.UplinkMessage;
 import com.proxy.netty.ChannelRegistry;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.utils.ByteUtil;
 import com.proxy.utils.HexConvert;
 import com.proxy.utils.MD5Util;
@@ -66,7 +66,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	private TimeToLiveHandler timeToLiveHandler;
 
 	@Autowired
-	private DeviceInfoService deviceInfoService;
+	private GatewayInfoService gatewayInfoService;
 
 	@Autowired
 	private GatewayAuthService gatewayAuthService;
@@ -188,7 +188,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			logger.error(err.getMessage());
 		}
 		logger.info("Received message from " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort() + " size:" + completeMessage.length + "\r\n&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&");
-		logger.info("Gateway Id      : " + decodedUplinkTransportMessage.getDeviceId());
+		logger.info("Gateway Id      : " + decodedUplinkTransportMessage.getGatewayId());
 		logger.info("Node    Id      : " + decodedUplinkTransportMessage.getNodeId());
 		logger.info("Service type    : " + decodedUplinkTransportMessage.getServiceType());
 		logger.info("Service version : " + decodedUplinkTransportMessage.getServiceVersion());
@@ -201,69 +201,69 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 		// ===== 网关认证（传输版本 2）=====
 		// 0x69 认证请求本身不经 token 校验，但认证响应需要下行通道，先绑定再处理。
 		if (decodedUplinkTransportMessage.getServiceType() == GatewayAuthConstants.SERVICE_TYPE_GATEWAY_AUTH_REQUEST) {
-			gatewayAuthService.recordConnection(decodedUplinkTransportMessage.getDeviceId(), uplinkMessage.getIp(), uplinkMessage.getPort());
-			channelRegistry.bindDevice(decodedUplinkTransportMessage.getDeviceId(), uplinkMessage.getIp(), uplinkMessage.getPort());
+			gatewayAuthService.recordConnection(decodedUplinkTransportMessage.getGatewayId(), uplinkMessage.getIp(), uplinkMessage.getPort());
+			channelRegistry.bindGateway(decodedUplinkTransportMessage.getGatewayId(), uplinkMessage.getIp(), uplinkMessage.getPort());
 			handleGatewayAuthRequest(decodedUplinkTransportMessage, uplinkMessage);
 			return;
 		}
 
 		// 非认证报文先校验 token：未认证报文不得覆盖 Channel 绑定或制造 ONLINE 事件
-		boolean tokenValid = gatewayAuthService.validateToken(decodedUplinkTransportMessage.getDeviceId(),
+		boolean tokenValid = gatewayAuthService.validateToken(decodedUplinkTransportMessage.getGatewayId(),
 				decodedUplinkTransportMessage.getToken(), uplinkMessage.getIp(), uplinkMessage.getPort());
 		if (!tokenValid) {
 			if (decodedUplinkTransportMessage.getServiceType() == Constants.SERVICETYPE_ACK) {
 				// 网关 ACK 校验失败仅记录丢弃，不回 NAK，避免 ACK 风暴
-				logger.warn("Gateway ACK rejected (unauthenticated or invalid token): deviceId="
-						+ decodedUplinkTransportMessage.getDeviceId() + ", ip=" + uplinkMessage.getIp() + ":" + uplinkMessage.getPort()
+				logger.warn("Gateway ACK rejected (unauthenticated or invalid token): gatewayId="
+						+ decodedUplinkTransportMessage.getGatewayId() + ", ip=" + uplinkMessage.getIp() + ":" + uplinkMessage.getPort()
 						+ ", messageId=" + decodedUplinkTransportMessage.getMessageId());
 				return;
 			}
-			int nakCode = gatewayAuthService.hasActiveSession(decodedUplinkTransportMessage.getDeviceId())
+			int nakCode = gatewayAuthService.hasActiveSession(decodedUplinkTransportMessage.getGatewayId())
 					? GatewayAuthConstants.NAK_CODE_TOKEN_INVALID
 					: GatewayAuthConstants.NAK_CODE_NOT_AUTHENTICATED;
-			logger.warn("Gateway uplink rejected (token check failed, nakCode=" + nakCode + "): deviceId="
-					+ decodedUplinkTransportMessage.getDeviceId() + ", ip=" + uplinkMessage.getIp() + ":" + uplinkMessage.getPort()
+			logger.warn("Gateway uplink rejected (token check failed, nakCode=" + nakCode + "): gatewayId="
+					+ decodedUplinkTransportMessage.getGatewayId() + ", ip=" + uplinkMessage.getIp() + ":" + uplinkMessage.getPort()
 					+ ", serviceType=" + decodedUplinkTransportMessage.getServiceType()
 					+ ", messageId=" + decodedUplinkTransportMessage.getMessageId());
 			try {
 				sendNakMessage(decodedUplinkTransportMessage, nakCode);
 			} catch (Exception e) {
-				logger.error("Failed to send NAK to gateway: deviceId={}, nakCode={}, error={}",
-						decodedUplinkTransportMessage.getDeviceId(), nakCode, e.getMessage(), e);
+				logger.error("Failed to send NAK to gateway: gatewayId={}, nakCode={}, error={}",
+						decodedUplinkTransportMessage.getGatewayId(), nakCode, e.getMessage(), e);
 			}
 			return;
 		}
 
-		// 认证通过后再记录连接事件和绑定 Channel，避免伪造 deviceId 污染下行路由
-		gatewayAuthService.recordConnection(decodedUplinkTransportMessage.getDeviceId(), uplinkMessage.getIp(), uplinkMessage.getPort());
-		channelRegistry.bindDevice(decodedUplinkTransportMessage.getDeviceId(), uplinkMessage.getIp(), uplinkMessage.getPort());
-		logDeviceConnectStatus(decodedUplinkTransportMessage.getDeviceId(), uplinkMessage.getIp(), uplinkMessage.getPort(), decodedUplinkTransportMessage.getHeader());
+		// 认证通过后再记录连接事件和绑定 Channel，避免伪造 gatewayId 污染下行路由
+		gatewayAuthService.recordConnection(decodedUplinkTransportMessage.getGatewayId(), uplinkMessage.getIp(), uplinkMessage.getPort());
+		channelRegistry.bindGateway(decodedUplinkTransportMessage.getGatewayId(), uplinkMessage.getIp(), uplinkMessage.getPort());
+		logGatewayConnectStatus(decodedUplinkTransportMessage.getGatewayId(), uplinkMessage.getIp(), uplinkMessage.getPort(), decodedUplinkTransportMessage.getHeader());
 
-		// ack message which comes from vehicle, it will stop the process after deleting the send record
+		// ack message which comes from gateway, it will stop the process after deleting the send record
 		if (decodedUplinkTransportMessage.getServiceType() == Constants.SERVICETYPE_ACK) {
-			logger.info("Received ack message from " + decodedUplinkTransportMessage.getDeviceId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
+			logger.info("Received ack message from " + decodedUplinkTransportMessage.getGatewayId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
 			try {
 				dealAckMessage(decodedUplinkTransportMessage);
 			} catch (Exception e) {
 				// 删除失败保留下行记录，交由下行重发继续补偿，不影响本条 ACK 的接收流程。
-				logger.error("Failed to delete acked downlink message: deviceId={}, messageId={}, error={}",
-						decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getMessageId(), e.getMessage(), e);
+				logger.error("Failed to delete acked downlink message: gatewayId={}, messageId={}, error={}",
+						decodedUplinkTransportMessage.getGatewayId(), decodedUplinkTransportMessage.getMessageId(), e.getMessage(), e);
 			}
 			long after = System.currentTimeMillis();
-			logger.info("Spend " + (after - before) + " millisecond to process ack message from vin " + decodedUplinkTransportMessage.getDeviceId()  + " with messge id " + decodedUplinkTransportMessage.getMessageId());
+			logger.info("Spend " + (after - before) + " millisecond to process ack message from vin " + decodedUplinkTransportMessage.getGatewayId()  + " with messge id " + decodedUplinkTransportMessage.getMessageId());
 		} else {
 			try {
-				logger.debug("Try to send ack message to vehicle : " + decodedUplinkTransportMessage.getDeviceId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
+				logger.debug("Try to send ack message to gateway : " + decodedUplinkTransportMessage.getGatewayId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
 				sendAckMessage(decodedUplinkTransportMessage);
 			} catch (Exception e) {
-				logger.error("Failed to send ack message to vehicle : " + decodedUplinkTransportMessage.getDeviceId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
+				logger.error("Failed to send ack message to gateway : " + decodedUplinkTransportMessage.getGatewayId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
 				logger.error("Error message : " + e.getMessage());
 			}
 	
 		// TTL 过期不再转发；ACK 已回复，设备无需重传
 		// if (timeToLiveHandler.hasExpired(decodedUplinkTransportMessage)) {
-		// 	logger.warn("Dropped expired uplink message: deviceId={}, eventId={}, messageId={}",
-		// 			decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getEventId(),
+		// 	logger.warn("Dropped expired uplink message: gatewayId={}, eventId={}, messageId={}",
+		// 			decodedUplinkTransportMessage.getGatewayId(), decodedUplinkTransportMessage.getEventId(),
 		// 			decodedUplinkTransportMessage.getMessageId());
 		// 	return;
 		// }
@@ -275,7 +275,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 		}
 
 		ServiceRequest serviceRequest = new ServiceRequest();
-		serviceRequest.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
+		serviceRequest.setGatewayId(decodedUplinkTransportMessage.getGatewayId());
 		serviceRequest.setNodeId(decodedUplinkTransportMessage.getNodeId());
 		serviceRequest.setMessageId(decodedUplinkTransportMessage.getMessageId());
 		serviceRequest.setEventId(decodedUplinkTransportMessage.getEventId());
@@ -290,11 +290,11 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 		// 发布成功但确认失败时保留 PENDING，由补偿任务继续发布。
 		String requestJsonString = mqGson.toJson(serviceRequest);
 		UplinkMessage claim = new UplinkMessage();
-		claim.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
+		claim.setGatewayId(decodedUplinkTransportMessage.getGatewayId());
 		claim.setMessageId(decodedUplinkTransportMessage.getMessageId());
 		claim.setEventId(decodedUplinkTransportMessage.getEventId());
 		claim.setReceivedTime(new Date());
-		claim.setDedupKey(UplinkMessage.buildDedupKey(decodedUplinkTransportMessage.getDeviceId(),
+		claim.setDedupKey(UplinkMessage.buildDedupKey(decodedUplinkTransportMessage.getGatewayId(),
 				decodedUplinkTransportMessage.getEventId(), decodedUplinkTransportMessage.getMessageId()));
 		claim.setPublishStatus(UplinkMessage.PUBLISH_STATUS_PENDING);
 		claim.setServiceRequestJson(requestJsonString);
@@ -303,7 +303,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			boolean claimed = uplinkMessageService.tryClaimUplinkMessage(claim);
 			if (!claimed) {
 				logger.debug("From " + uplinkMsg.getIp() + ":" + uplinkMsg.getPort()
-						+ ", received duplicated message from vehicle : " + decodedUplinkTransportMessage.getDeviceId()
+						+ ", received duplicated message from gateway : " + decodedUplinkTransportMessage.getGatewayId()
 						+ " for service type " + decodedUplinkTransportMessage.getServiceType()
 						+ " with message id " + decodedUplinkTransportMessage.getMessageId()
 						+ ", dedupKey=" + claim.getDedupKey());
@@ -311,11 +311,11 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			}
 
 			try {
-				//logger.info("try to call mq with deviceid: {}, reqeust: {}", decodedUplinkTransportMessage.getDeviceId(), requestJsonString);
-				callMQService(requestJsonString, decodedUplinkTransportMessage.getDeviceId());
+				//logger.info("try to call mq with gatewayId: {}, reqeust: {}", decodedUplinkTransportMessage.getGatewayId(), requestJsonString);
+				callMQService(requestJsonString, decodedUplinkTransportMessage.getGatewayId());
 			} catch (Exception e) {
-				logger.error("Failed to publish uplink to MQ, releasing dedup claim: deviceId={}, eventId={}, messageId={}, dedupKey={}",
-						decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getEventId(),
+				logger.error("Failed to publish uplink to MQ, releasing dedup claim: gatewayId={}, eventId={}, messageId={}, dedupKey={}",
+						decodedUplinkTransportMessage.getGatewayId(), decodedUplinkTransportMessage.getEventId(),
 						decodedUplinkTransportMessage.getMessageId(), claim.getDedupKey(), e);
 				try {
 					uplinkMessageService.deleteUplinkMessageByDedupKey(claim.getDedupKey());
@@ -337,12 +337,12 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			}
 		}
 		long after = System.currentTimeMillis();
-		logger.debug("Spend " + (after - before) + " millisecond to process the uplink message from " + decodedUplinkTransportMessage.getDeviceId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
+		logger.debug("Spend " + (after - before) + " millisecond to process the uplink message from " + decodedUplinkTransportMessage.getGatewayId() + " for service type " + decodedUplinkTransportMessage.getServiceType() + " with message id " + decodedUplinkTransportMessage.getMessageId());
 		}
 		
 	}
 
-	private void callMQService(String requestJsonString, String deviceId) {
+	private void callMQService(String requestJsonString, String gatewayId) {
 		try {
 			logger.info("Call MQ Service : " + requestJsonString);
 			MessagePostProcessor postProcessor = message -> {
@@ -351,10 +351,10 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			};
 			rabbitTemplate.convertAndSend(UPLINK_EXCHANGE, UPLINK_ROUTING_KEY,
 					requestJsonString.getBytes(StandardCharsets.UTF_8), postProcessor);
-			logger.info("Published uplink ServiceRequest to " + UPLINK_EXCHANGE + "/" + UPLINK_ROUTING_KEY + " for device " + deviceId);
+			logger.info("Published uplink ServiceRequest to " + UPLINK_EXCHANGE + "/" + UPLINK_ROUTING_KEY + " for gateway " + gatewayId);
 		} catch (Exception e) {
-			logger.error("Failed to publish uplink ServiceRequest to MQ for device "
-					+ deviceId + ": " + e.getMessage(), e);
+			logger.error("Failed to publish uplink ServiceRequest to MQ for gateway "
+					+ gatewayId + ": " + e.getMessage(), e);
 			throw new RuntimeException("Failed to publish uplink ServiceRequest to MQ", e);
 		}
 	}
@@ -377,19 +377,19 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			String dedupKey = item.getDedupKey();
 			String requestJsonString = item.getServiceRequestJson();
 			if (dedupKey == null || requestJsonString == null || requestJsonString.isEmpty()) {
-				logger.warn("Dropping invalid PENDING uplink record without dedupKey or payload: deviceId={}, dedupKey={}",
-						item.getDeviceId(), dedupKey);
+				logger.warn("Dropping invalid PENDING uplink record without dedupKey or payload: gatewayId={}, dedupKey={}",
+						item.getGatewayId(), dedupKey);
 				deletePendingClaim(dedupKey);
 				continue;
 			}
 
 			synchronized (pendingPublishLock) {
 				try {
-					//logger.info("try to call mq with deviceid: {}, reqeust: {}", item.getDeviceId(), requestJsonString);
-					callMQService(requestJsonString, item.getDeviceId());
+					//logger.info("try to call mq with gatewayId: {}, reqeust: {}", item.getGatewayId(), requestJsonString);
+					callMQService(requestJsonString, item.getGatewayId());
 				} catch (Exception e) {
-					logger.error("Failed to retry PENDING uplink message: deviceId={}, dedupKey={}",
-							item.getDeviceId(), dedupKey, e);
+					logger.error("Failed to retry PENDING uplink message: gatewayId={}, dedupKey={}",
+							item.getGatewayId(), dedupKey, e);
 					continue;
 				}
 				try {
@@ -423,21 +423,21 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			response.getStatus();
 		} catch (Exception e) {
 			e.printStackTrace();
-			logger.error("Error to call the backend service, device:" + serviceRequest.getDeviceId() + ",service type:" + serviceRequest.getServiceType());
+			logger.error("Error to call the backend service, gateway:" + serviceRequest.getGatewayId() + ",service type:" + serviceRequest.getServiceType());
 			logger.error(e.getMessage());
 		}
 	}
 
-	private int logDeviceConnectStatus(String deviceId, String ip, int port, MessageHeader header) {
-		DeviceInfo status = new DeviceInfo();
-		status.setDeviceId(deviceId);
+	private int logGatewayConnectStatus(String gatewayId, String ip, int port, MessageHeader header) {
+		GatewayInfo status = new GatewayInfo();
+		status.setGatewayId(gatewayId);
 		status.setLastConnectedTime(new Date());
 		status.setIp(ip);
 		status.setPort(port);
-		status.setStatus(DeviceInfo.STATUS_ONLINE);
+		status.setStatus(GatewayInfo.STATUS_ONLINE);
 		status.setTransportProtocol(header.getTransportDataEncoding());
 		status.setTransportProtocolVersion(header.getTransportVersion());
-		return deviceInfoService.updateDeviceStatus(status);
+		return gatewayInfoService.updateGatewayStatus(status);
 	}
 
 	private UplinkTransportMessage decodeUplinkTransportMessage(Message uplinkMsg, byte[] payload) throws DecodeException{
@@ -473,7 +473,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 			decodedUplinkTransportMessage = messageCodeHandler.decodeUplinkRawMessage(header, transportMessageBytes);
 			logger.debug("Decoded transport data, message id			:" + decodedUplinkTransportMessage.getMessageId());
 			logger.debug("Decoded transport data, event   id			:" + decodedUplinkTransportMessage.getEventId());
-			logger.debug("Decoded transport data, message deviceId	:" + decodedUplinkTransportMessage.getDeviceId());
+			logger.debug("Decoded transport data, message gatewayId	:" + decodedUplinkTransportMessage.getGatewayId());
 			logger.debug("Decoded transport data, service type		:" + decodedUplinkTransportMessage.getServiceType());
 			logger.debug("Decoded transport data, message time		:" + decodedUplinkTransportMessage.getMessageCreationTime());			
 		} catch (Exception err) {
@@ -510,7 +510,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	private void sendAckMessage(UplinkTransportMessage decodedUplinkTransportMessage) {
 		DownlinkTransportMessage downlinkMsg = new DownlinkTransportMessage();
 		downlinkMsg.setHeader(decodedUplinkTransportMessage.getHeader());
-		downlinkMsg.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
+		downlinkMsg.setGatewayId(decodedUplinkTransportMessage.getGatewayId());
 		downlinkMsg.setNodeId(decodedUplinkTransportMessage.getNodeId());
 		downlinkMsg.setMessageCreationTime(decodedUplinkTransportMessage.getMessageCreationTime());
 		downlinkMsg.setMessageId(decodedUplinkTransportMessage.getMessageId());
@@ -529,14 +529,14 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	 * 响应 serviceData：result(1) + token(4，成功时)；token 字段成功时为新 token。
 	 */
 	private void handleGatewayAuthRequest(UplinkTransportMessage authRequest, Message rawMsg) {
-		logger.info("Gateway auth request: deviceId=" + authRequest.getDeviceId()
+		logger.info("Gateway auth request: gatewayId=" + authRequest.getGatewayId()
 				+ ", ip=" + rawMsg.getIp() + ":" + rawMsg.getPort());
 		GatewayAuthService.AuthResult result = gatewayAuthService.handleAuthRequest(
-				authRequest.getDeviceId(), authRequest.getServiceData(), rawMsg.getIp(), rawMsg.getPort());
+				authRequest.getGatewayId(), authRequest.getServiceData(), rawMsg.getIp(), rawMsg.getPort());
 
 		DownlinkTransportMessage authResponse = new DownlinkTransportMessage();
 		authResponse.setHeader(authRequest.getHeader());
-		authResponse.setDeviceId(authRequest.getDeviceId());
+		authResponse.setGatewayId(authRequest.getGatewayId());
 		authResponse.setNodeId(authRequest.getNodeId());
 		authResponse.setMessageCreationTime(new Date());
 		authResponse.setMessageId(authRequest.getMessageId());
@@ -548,12 +548,12 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 		authResponse.setEventId(authRequest.getEventId());
 
 		if (result.success) {
-			// 认证成功即落一条在线快照，这样 /DeviceInfos 能看到已认证但尚未发业务报文的网关
+			// 认证成功即落一条在线快照，这样 /GatewayInfos 能看到已认证但尚未发业务报文的网关
 			try {
-				logDeviceConnectStatus(authRequest.getDeviceId(), rawMsg.getIp(), rawMsg.getPort(), authRequest.getHeader());
+				logGatewayConnectStatus(authRequest.getGatewayId(), rawMsg.getIp(), rawMsg.getPort(), authRequest.getHeader());
 			} catch (Exception e) {
-				logger.error("Failed to record online device status after auth: deviceId={}, error={}",
-						authRequest.getDeviceId(), e.getMessage(), e);
+				logger.error("Failed to record online gateway status after auth: gatewayId={}, error={}",
+						authRequest.getGatewayId(), e.getMessage(), e);
 			}
 			authResponse.setToken(result.token);
 			byte[] serviceData = new byte[1 + CommonTransportMessage.TOKEN_LENGTH];
@@ -566,10 +566,10 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 
 		try {
 			transportDownlinkProcessor.process(authResponse);
-			logger.info("Gateway auth response sent: deviceId=" + authRequest.getDeviceId()
+			logger.info("Gateway auth response sent: gatewayId=" + authRequest.getGatewayId()
 					+ ", result=" + (result.success ? "SUCCESS" : "code=" + result.code));
 		} catch (Exception e) {
-			logger.error("Failed to send auth response to gateway: deviceId=" + authRequest.getDeviceId()
+			logger.error("Failed to send auth response to gateway: gatewayId=" + authRequest.getGatewayId()
 					+ ", error=" + e.getMessage());
 		}
 	}
@@ -580,7 +580,7 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	private void sendNakMessage(UplinkTransportMessage decodedUplinkTransportMessage, int nakCode) {
 		DownlinkTransportMessage nakMsg = new DownlinkTransportMessage();
 		nakMsg.setHeader(decodedUplinkTransportMessage.getHeader());
-		nakMsg.setDeviceId(decodedUplinkTransportMessage.getDeviceId());
+		nakMsg.setGatewayId(decodedUplinkTransportMessage.getGatewayId());
 		nakMsg.setNodeId(decodedUplinkTransportMessage.getNodeId());
 		nakMsg.setMessageCreationTime(new Date());
 		nakMsg.setMessageId(decodedUplinkTransportMessage.getMessageId());
@@ -595,30 +595,30 @@ public class TransportUplinkProcessor implements UplinkProcessor {
 	}
 
 	private void dealAckMessage(UplinkTransportMessage decodedUplinkTransportMessage) {
-		int deletedCount = downlinkMessageService.deleteDownlinkMessageByMessageId(decodedUplinkTransportMessage.getDeviceId(), decodedUplinkTransportMessage.getMessageId());
-//		DownlinkMessage status = downlinkMessageService.getDownlinkMessageByMessageId(decodedUplinkTransportMessage.getVehicleIdentifier(), decodedUplinkTransportMessage.getMessageId());
+		int deletedCount = downlinkMessageService.deleteDownlinkMessageByMessageId(decodedUplinkTransportMessage.getGatewayId(), decodedUplinkTransportMessage.getMessageId());
+//		DownlinkMessage status = downlinkMessageService.getDownlinkMessageByMessageId(decodedUplinkTransportMessage.getGatewayIdentifier(), decodedUplinkTransportMessage.getMessageId());
 //		if (status != null) {
-//			int deletedCount = downlinkMessageService.deleteDownlinkMessageByMessageId(decodedUplinkTransportMessage.getVehicleIdentifier(), decodedUplinkTransportMessage.getMessageId());
+//			int deletedCount = downlinkMessageService.deleteDownlinkMessageByMessageId(decodedUplinkTransportMessage.getGatewayIdentifier(), decodedUplinkTransportMessage.getMessageId());
 //		} else {
 		if (deletedCount == 0) {
 			logger.info("Can't find the corresponding messageid in platform, message id = "  + decodedUplinkTransportMessage.getMessageId());
-			logger.info("vin = "  + decodedUplinkTransportMessage.getDeviceId());
+			logger.info("vin = "  + decodedUplinkTransportMessage.getGatewayId());
 			//logger.info("eventId = "  + decodedUplinkTransportMessage.getEventId());
 		}
 	}
 
-	private void resendVehicleDownlinkMessages(String  deviceId) {
-		DeviceInfo deviceInfo = deviceInfoService.queryDeviceInfo(deviceId);
-		if(deviceInfo != null) {
-			//1. query all the downlink messages for this vehicle
-			List<DownlinkMessage> cachedDownlinkMessageList = downlinkMessageService.findVehicleDownlinkMessagesExceptStatus(deviceInfo.getDeviceId(), Status.FAILED);
+	private void resendGatewayDownlinkMessages(String  gatewayId) {
+		GatewayInfo gatewayInfo = gatewayInfoService.queryGatewayInfo(gatewayId);
+		if(gatewayInfo != null) {
+			//1. query all the downlink messages for this gateway
+			List<DownlinkMessage> cachedDownlinkMessageList = downlinkMessageService.findGatewayDownlinkMessagesExceptStatus(gatewayInfo.getGatewayId(), Status.FAILED);
 					
 			//2. resend the downlink message
 			int size = cachedDownlinkMessageList == null ? 0 : cachedDownlinkMessageList.size();
-			logger.info("Cached downlink message size = " + size + " for device: " +  deviceInfo.getDeviceId());
+			logger.info("Cached downlink message size = " + size + " for gateway: " +  gatewayInfo.getGatewayId());
 			for(int i = 0; i < size; i ++) {
-				cachedDownlinkMessageList.get(i).setIp(deviceInfo.getIp());
-				cachedDownlinkMessageList.get(i).setPort(deviceInfo.getPort());
+				cachedDownlinkMessageList.get(i).setIp(gatewayInfo.getIp());
+				cachedDownlinkMessageList.get(i).setPort(gatewayInfo.getPort());
 				logger.info("Send downlink message index : " + (i + 1));
 				resendDownlinkProcessor.resend(cachedDownlinkMessageList.get(i));
 				try {

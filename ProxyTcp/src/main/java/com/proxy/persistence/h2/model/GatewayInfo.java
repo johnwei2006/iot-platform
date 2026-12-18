@@ -10,15 +10,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "DeviceInfo")
-public class DeviceInfo {
+@Table(name = "GatewayInfo")
+public class GatewayInfo {
 	@Id
 	@GeneratedValue(strategy = GenerationType.AUTO)
 	@Column(name="id")
 	private Integer id;	
 	
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 	
 	@Column(name = "ip")
 	private String ip;
@@ -38,12 +38,12 @@ public class DeviceInfo {
 	@Column(name = "transportProtocolVersion")
 	private short transportProtocolVersion;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {
@@ -103,27 +103,27 @@ public class DeviceInfo {
 		this.transportProtocolVersion = transportProtocolVersion;
 	}
 	
-	public com.proxy.persistence.model.DeviceInfo toDeviceInfo(){
-		com.proxy.persistence.model.DeviceInfo info = new com.proxy.persistence.model.DeviceInfo();
+	public com.proxy.persistence.model.GatewayInfo toGatewayInfo(){
+		com.proxy.persistence.model.GatewayInfo info = new com.proxy.persistence.model.GatewayInfo();
 		info.setIp(ip);
 		info.setLastConnectedTime(lastConnectedTime);
 		info.setPort(port);
 		info.setStatus(status);
 		info.setTransportProtocol(transportProtocol);
 		info.setTransportProtocolVersion(transportProtocolVersion);
-		info.setDeviceId(deviceId);
+		info.setGatewayId(gatewayId);
 		return info;
 	}
 	
-	public static DeviceInfo fromDeviceInfo(com.proxy.persistence.model.DeviceInfo info) {
-		DeviceInfo device = new DeviceInfo();
-		device.setIp(info.getIp());
-		device.setLastConnectedTime(info.getLastConnectedTime());
-		device.setPort(info.getPort());
-		device.setStatus(info.getStatus());
-		device.setTransportProtocol(info.getTransportProtocol());
-		device.setTransportProtocolVersion(info.getTransportProtocolVersion());
-		device.setDeviceId(info.getDeviceId());
-		return device;
+	public static GatewayInfo fromGatewayInfo(com.proxy.persistence.model.GatewayInfo info) {
+		GatewayInfo gateway = new GatewayInfo();
+		gateway.setIp(info.getIp());
+		gateway.setLastConnectedTime(info.getLastConnectedTime());
+		gateway.setPort(info.getPort());
+		gateway.setStatus(info.getStatus());
+		gateway.setTransportProtocol(info.getTransportProtocol());
+		gateway.setTransportProtocolVersion(info.getTransportProtocolVersion());
+		gateway.setGatewayId(info.getGatewayId());
+		return gateway;
 	}
 }

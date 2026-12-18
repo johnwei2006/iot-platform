@@ -10,16 +10,16 @@ import com.proxy.persistence.model.GatewayTokenRequestRecord;
  */
 public interface GatewayRecordService {
 
-	void saveReconnectRecord(String deviceId, String ip, int port, String type);
+	void saveReconnectRecord(String gatewayId, String ip, int port, String type);
 
-	void saveTokenRequestRecord(String deviceId, String ip, int port, String result, String tokenHex);
+	void saveTokenRequestRecord(String gatewayId, String ip, int port, String result, String tokenHex);
 
-	/** deviceId 为 null 时查询全部；按时间倒序分页 */
-	List<GatewayReconnectRecord> queryReconnectRecords(String deviceId, int page, int size);
+	/** gatewayId 为 null 时查询全部；按时间倒序分页 */
+	List<GatewayReconnectRecord> queryReconnectRecords(String gatewayId, int page, int size);
 
-	List<GatewayTokenRequestRecord> queryTokenRequestRecords(String deviceId, int page, int size);
+	List<GatewayTokenRequestRecord> queryTokenRequestRecords(String gatewayId, int page, int size);
 
-	long countReconnectRecords(String deviceId);
+	long countReconnectRecords(String gatewayId);
 
-	long countTokenRequestRecords(String deviceId);
+	long countTokenRequestRecords(String gatewayId);
 }

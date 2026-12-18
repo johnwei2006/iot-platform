@@ -2,7 +2,7 @@ package com.proxy.persistence.model;
 
 public class SendFailureMessage {
 
-	private String deviceId;
+	private String gatewayId;
 
 	private long eventId;
 
@@ -22,12 +22,12 @@ public class SendFailureMessage {
 	
 	private String errorMessage;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public long getMessageId() {

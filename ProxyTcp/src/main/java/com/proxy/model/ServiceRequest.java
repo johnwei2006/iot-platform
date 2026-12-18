@@ -2,8 +2,12 @@ package com.proxy.model;
 
 import java.util.Date;
 
+import com.google.gson.annotations.SerializedName;
+
 public class ServiceRequest {
-	private String 	deviceId;
+	/** wire key 为 gatewayId；alternate 兼容部署窗口内旧 platform_java 的 deviceId */
+	@SerializedName(value = "gatewayId", alternate = {"deviceId"})
+	private String 	gatewayId;
 	private String 	nodeId;
 	private int 	messageId;
 	private int 	eventId;
@@ -15,11 +19,11 @@ public class ServiceRequest {
 	private int 	serviceEncryption;
 	private byte[] 	serviceData;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 	public synchronized String getNodeId() {
 		return nodeId;

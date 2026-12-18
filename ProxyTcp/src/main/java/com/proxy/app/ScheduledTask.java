@@ -25,10 +25,10 @@ import com.proxy.persistence.DownlinkMessageService;
 import com.proxy.persistence.ProxyLockServiceMongo;
 import com.proxy.persistence.SendFailureMessageService;
 import com.proxy.persistence.UplinkMessageService;
-import com.proxy.persistence.DeviceInfoService;
+import com.proxy.persistence.GatewayInfoService;
 import com.proxy.persistence.model.DownlinkMessage;
 import com.proxy.persistence.model.SendFailureMessage;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.persistence.mongodb.model.ProxyLock;
 import com.proxy.netty.ChannelRegistry;
 import com.proxy.transport.ResendDownlinkProcessor;
@@ -52,7 +52,7 @@ public class ScheduledTask {
 	UplinkMessageService uplinMessageService;
 
 	@Autowired
-	DeviceInfoService deviceInfoService;
+	GatewayInfoService gatewayInfoService;
 	
 	@Autowired
 	SendFailureMessageService sendFailureMessageService;
@@ -82,7 +82,7 @@ public class ScheduledTask {
     private static final int RESEND_QUERY_BUFFER_MINUTES = 60;
 
 	@Scheduled(cron = "${downlinkResendCron}")
-	private void resendMessage2Device() {
+	private void resendMessage2Gateway() {
 		long before = System.currentTimeMillis();
 		try {
 			int duplicateMessageDurationMinutes = this.getProperty(Constants.DUPLICATE_MESSAGE_DURATION_MINUTES, 2);
@@ -100,7 +100,7 @@ public class ScheduledTask {
 				isUplinkLocked = proxyLockServiceMongo.lock(lock);
 			}
 			
-			//1. delete obsolete uplinkMessages from devices
+			//1. delete obsolete uplinkMessages from gateways
 			if (isUplinkLocked) {
 				try {
 					int deletedCount = uplinMessageService.deleteUplinkMessageLaterThanTime(noLateThanTime);
@@ -117,7 +117,7 @@ public class ScheduledTask {
 			}
 			
 			
-			//2. re-send failed downlinkMessages to devices
+			//2. re-send failed downlinkMessages to gateways
 			logger.info("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++");
 			logger.info("Start to resend cached downlink message");
 			Date currentTime = new Date();
@@ -153,16 +153,16 @@ public class ScheduledTask {
 					return;
 				}
 
-				Set<String> onlineDeviceIds = channelRegistry.getOnlineDeviceIds();
+				Set<String> onlineGatewayIds = channelRegistry.getOnlineGatewayIds();
 			
-				Map devicesMessageSizeMap = new HashMap();
-				logger.info("Online vehicle size : " + (onlineDeviceIds == null ? 0 : onlineDeviceIds.size()));
+				Map gatewaysMessageSizeMap = new HashMap();
+				logger.info("Online gateway size : " + (onlineGatewayIds == null ? 0 : onlineGatewayIds.size()));
 				logger.info("Cached downlink message size : " + cachedDownlinkMessageList.size());
 
 				for (int i = 0; i < cachedDownlinkMessageList.size(); i++)
 				{
 					DownlinkMessage cachedDownlinkMessage = cachedDownlinkMessageList.get(i);
-					boolean online = onlineDeviceIds != null && onlineDeviceIds.contains(cachedDownlinkMessage.getDeviceId());
+					boolean online = onlineGatewayIds != null && onlineGatewayIds.contains(cachedDownlinkMessage.getGatewayId());
 					Decision decision = DownlinkRetryPolicy.decide(
 							cachedDownlinkMessage, currentTime, online,
 							maxResendTimes, judgeSendFailedAferMinutes, resendIntervalSeconds);
@@ -176,7 +176,7 @@ public class ScheduledTask {
 						cachedDownlinkMessage.setStatus(Status.FAILED);
 						downlinkMessageService.updateDownlinkMessage(cachedDownlinkMessage);
 						SendFailureMessage sendFailureMessage = new SendFailureMessage();
-						sendFailureMessage.setDeviceId(cachedDownlinkMessage.getDeviceId());
+						sendFailureMessage.setGatewayId(cachedDownlinkMessage.getGatewayId());
 						sendFailureMessage.setSourceServiceType(cachedDownlinkMessage.getServiceType());
 						sendFailureMessage.setServiceType(-1);
 						sendFailureMessage.setEventId(cachedDownlinkMessage.getEventId());
@@ -190,18 +190,18 @@ public class ScheduledTask {
 					}
 
 					// RESEND：仅对在线设备重发（decide 已保证 online==true），并写入最后发送时间以便最小间隔保护
-					int deviceMessageSize = 0;
-					Object deviceMessageSizeObj = devicesMessageSizeMap.get(cachedDownlinkMessage.getDeviceId());
-					deviceMessageSize = deviceMessageSizeObj == null ? 0 : Integer.parseInt(deviceMessageSizeObj.toString());
-					devicesMessageSizeMap.put(cachedDownlinkMessage.getDeviceId(), new Integer(deviceMessageSize + 1));
-					if(deviceMessageSize > 3) {
+					int gatewayMessageSize = 0;
+					Object gatewayMessageSizeObj = gatewaysMessageSizeMap.get(cachedDownlinkMessage.getGatewayId());
+					gatewayMessageSize = gatewayMessageSizeObj == null ? 0 : Integer.parseInt(gatewayMessageSizeObj.toString());
+					gatewaysMessageSizeMap.put(cachedDownlinkMessage.getGatewayId(), new Integer(gatewayMessageSize + 1));
+					if(gatewayMessageSize > 3) {
 						logger.info("Cached downlink message is too much, rebuild the udp connector..............");
 					}
-					logger.info("    Start to resend downlink message: " + cachedDownlinkMessage.getMessageId() + " for device " + cachedDownlinkMessage.getDeviceId() + ", resend times " + (cachedDownlinkMessage.getResendCount() + 1));
+					logger.info("    Start to resend downlink message: " + cachedDownlinkMessage.getMessageId() + " for gateway " + cachedDownlinkMessage.getGatewayId() + ", resend times " + (cachedDownlinkMessage.getResendCount() + 1));
 					try {
 						resendDownlinkProcessor.resend(cachedDownlinkMessage);
 					} catch(Exception error) {
-						logger.error("    Error during resend downlink message: " + cachedDownlinkMessage.getMessageId() + " for device " + cachedDownlinkMessage.getDeviceId() + ", resend times " + (cachedDownlinkMessage.getResendCount() + 1), error);
+						logger.error("    Error during resend downlink message: " + cachedDownlinkMessage.getMessageId() + " for gateway " + cachedDownlinkMessage.getGatewayId() + ", resend times " + (cachedDownlinkMessage.getResendCount() + 1), error);
 					}
 				}
 			} else {
@@ -246,7 +246,7 @@ public class ScheduledTask {
 						SendFailureMessage sendFailureMessage = msgs.get(i);
 						
 						SendFailureRequest serviceRequest = new SendFailureRequest();
-						serviceRequest.setDeviceId(sendFailureMessage.getDeviceId());
+						serviceRequest.setGatewayId(sendFailureMessage.getGatewayId());
 						serviceRequest.setMessageId(sendFailureMessage.getMessageId());
 						serviceRequest.setEventId(sendFailureMessage.getEventId());
 						serviceRequest.setSourceServiceType(sendFailureMessage.getSourceServiceType());
@@ -255,10 +255,10 @@ public class ScheduledTask {
 						serviceRequest.setErrorCode(sendFailureMessage.getErrorCode());
 						serviceRequest.setErrorMessage(sendFailureMessage.getErrorMessage());
 						
-						logger.info("Try to send SendFailureMessage to proxyService with messageId" + sendFailureMessage.getMessageId() + " for vehicle " + sendFailureMessage.getDeviceId());
+						logger.info("Try to send SendFailureMessage to proxyService with messageId" + sendFailureMessage.getMessageId() + " for gateway " + sendFailureMessage.getGatewayId());
 						ClientResponse response = webResource.type("application/json").post(ClientResponse.class,serviceRequest);
 						if(response.getStatus() == ClientResponse.Status.OK.getStatusCode()) {
-							sendFailureMessageService.deleteSendFailureMessageByMessageId(sendFailureMessage.getDeviceId(), sendFailureMessage.getMessageId());
+							sendFailureMessageService.deleteSendFailureMessageByMessageId(sendFailureMessage.getGatewayId(), sendFailureMessage.getMessageId());
 						}
 					} catch(Exception err) {}
 				}

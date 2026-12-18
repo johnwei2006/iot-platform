@@ -23,8 +23,8 @@ import com.proxy.model.UplinkTransportMessage;
 import com.proxy.utils.HexConvert;
 import com.proxy.utils.MD5Util;
 
-public class DeviceMock {
-	private static Logger logger = LoggerFactory.getLogger(DeviceMock.class);
+public class MockGateway {
+	private static Logger logger = LoggerFactory.getLogger(MockGateway.class);
 	static final int MTU = 1024 * 1024;
 	private volatile DatagramChannel sendChannel;
 	private volatile DatagramChannel receiveChannel;
@@ -34,7 +34,7 @@ public class DeviceMock {
 	
 	public static void main(String[] args) {
 		try {
-			DeviceMock sender = new DeviceMock();
+			MockGateway sender = new MockGateway();
 //			sender.sendProtobuf();
 			sender.init();
 			sender.sendByte();
@@ -192,7 +192,7 @@ public class DeviceMock {
 			downlinkMsg.setMessageId(message.getMessageId());
 			downlinkMsg.setServiceType(Constants.SERVICETYPE_ACK);
 			downlinkMsg.setMessageCreationTime(message.getMessageCreationTime());
-			downlinkMsg.setDeviceId(message.getDeviceId());
+			downlinkMsg.setGatewayId(message.getGatewayId());
 			downlinkMsg.setServiceData(null);
 		}
 		
@@ -203,8 +203,8 @@ public class DeviceMock {
 //	
 //			sendbackMsg.setConnectType(Message.CONNECTTYPE_UDP);
 //			sendbackMsg.setPayload(completeMessage);
-//			sendbackMsg.setIp(vehicleStatus.getIp());
-//			sendbackMsg.setPort(vehicleStatus.getPort());
+//			sendbackMsg.setIp(gatewayStatus.getIp());
+//			sendbackMsg.setPort(gatewayStatus.getPort());
 //		} catch(Exception err) {
 //
 //		}

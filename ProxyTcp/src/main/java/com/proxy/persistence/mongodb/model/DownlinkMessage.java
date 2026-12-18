@@ -10,7 +10,7 @@ public class DownlinkMessage {
 	@Id
 	private ObjectId id;	
 
-	private String deviceId;
+	private String gatewayId;
 
 	private long eventId;
 
@@ -42,12 +42,12 @@ public class DownlinkMessage {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public long getMessageId() {
@@ -151,13 +151,13 @@ public class DownlinkMessage {
 		msg.setSendTime(sendTime);
 		msg.setLastSendTime(lastSendTime);
 		msg.setServiceType(serviceType);
-		msg.setDeviceId(deviceId);
+		msg.setGatewayId(gatewayId);
 		msg.setStatus(status);
 		return msg;
 	}
 	
 	public DownlinkMessage fromDownlinkMessage(com.proxy.persistence.model.DownlinkMessage downlinkSendStatus) {
-		this.setDeviceId(downlinkSendStatus.getDeviceId());
+		this.setGatewayId(downlinkSendStatus.getGatewayId());
 		this.setEventId(downlinkSendStatus.getEventId());
 		this.setServiceType(downlinkSendStatus.getServiceType());
 		this.setMessageBytes(downlinkSendStatus.getMessageBytes());

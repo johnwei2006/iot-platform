@@ -2,16 +2,19 @@ package com.iot.platform.mq;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * 下行消息 DTO：平台在进程内把 serviceDataDecoded 编码为二进制后直接发布到 proxy.downlink，送网关（ProxyTcp）。
+ * wire key 已统一为 gatewayId（与 ProxyTcp ServiceRequest 对齐）；Java 字段名保持 deviceId 不变。
  * 既支持旧的 base64 serviceData，也支持结构化 serviceDataDecoded（由内置编解码服务编码为二进制）。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class DownlinkMessage {
 
+    @JsonProperty("gatewayId")
     private String deviceId;
     private String nodeId;
     private int serviceType;

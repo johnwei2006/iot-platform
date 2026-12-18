@@ -69,12 +69,12 @@ public class ScheduledDeleteObsoleteFailedMessageTask {
 				{
 					obsoleteFailedMessageTime = new Date(cachedFailedDownlinkMessageList.get(i).getMessageTime().getTime() + 24*60*60*1000);
 					if(obsoleteFailedMessageTime.before(currentTime)) {
-						downlinMessageService.deleteDownlinkMessageByMessageId(cachedFailedDownlinkMessageList.get(i).getDeviceId(), cachedFailedDownlinkMessageList.get(i).getMessageId());
+						downlinMessageService.deleteDownlinkMessageByMessageId(cachedFailedDownlinkMessageList.get(i).getGatewayId(), cachedFailedDownlinkMessageList.get(i).getMessageId());
 						deletedNumber++;
 						logger.info("	Delete obsolete failed downlink message^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^");
 						logger.info("	Message id           : " + cachedFailedDownlinkMessageList.get(i).getMessageId());
 						logger.info("	Message Service Type : " + cachedFailedDownlinkMessageList.get(i).getServiceType());
-						logger.info("	Vehicle No           : " + cachedFailedDownlinkMessageList.get(i).getDeviceId());
+						logger.info("	Gateway No           : " + cachedFailedDownlinkMessageList.get(i).getGatewayId());
 						logger.info("	Message time         : " + cachedFailedDownlinkMessageList.get(i).getMessageTime());
 					}
 				}

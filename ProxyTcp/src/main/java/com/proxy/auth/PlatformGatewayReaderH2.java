@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import com.proxy.persistence.h2.GatewayCredentialRespository;
+import com.proxy.persistence.h2.GatewayCredentialRepository;
 import com.proxy.persistence.h2.model.GatewayCredential;
 
 /**
@@ -15,27 +15,27 @@ import com.proxy.persistence.h2.model.GatewayCredential;
  */
 @Service
 @Profile("h2")
-public class PlatformDeviceReaderH2 implements PlatformDeviceReader {
+public class PlatformGatewayReaderH2 implements PlatformGatewayReader {
 
 	@Autowired
-	private GatewayCredentialRespository gatewayCredentialRespository;
+	private GatewayCredentialRepository gatewayCredentialRepository;
 
 	@Override
-	public String getAuthSecret(String deviceId) {
-		GatewayCredential credential = gatewayCredentialRespository.findByDeviceId(deviceId);
+	public String getAuthSecret(String gatewayId) {
+		GatewayCredential credential = gatewayCredentialRepository.findByGatewayId(gatewayId);
 		return credential == null ? null : credential.getAuthSecret();
 	}
 
 	@Override
-	public boolean upsertAuthSecret(String deviceId, String secret) {
-		GatewayCredential credential = gatewayCredentialRespository.findByDeviceId(deviceId);
+	public boolean upsertAuthSecret(String gatewayId, String secret) {
+		GatewayCredential credential = gatewayCredentialRepository.findByGatewayId(gatewayId);
 		if (credential == null) {
 			credential = new GatewayCredential();
-			credential.setDeviceId(deviceId);
+			credential.setGatewayId(gatewayId);
 		}
 		credential.setAuthSecret(secret);
 		credential.setUpdatedAt(new Date());
-		gatewayCredentialRespository.save(credential);
+		gatewayCredentialRepository.save(credential);
 		return true;
 	}
 }

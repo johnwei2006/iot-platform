@@ -7,7 +7,7 @@ import type { GatewayRecordPage, GatewayReconnectRecord, GatewayTokenRequestReco
  */
 
 export function fetchReconnectRecords(
-  params: { deviceId?: string; page?: number; size?: number },
+  params: { gatewayId?: string; page?: number; size?: number },
 ): Promise<GatewayRecordPage<GatewayReconnectRecord>> {
   return request<GatewayRecordPage<GatewayReconnectRecord>>({
     url: '/proxy-api/api/gateway/reconnect-records',
@@ -17,7 +17,7 @@ export function fetchReconnectRecords(
 }
 
 export function fetchTokenRequests(
-  params: { deviceId?: string; page?: number; size?: number },
+  params: { gatewayId?: string; page?: number; size?: number },
 ): Promise<GatewayRecordPage<GatewayTokenRequestRecord>> {
   return request<GatewayRecordPage<GatewayTokenRequestRecord>>({
     url: '/proxy-api/api/gateway/token-requests',

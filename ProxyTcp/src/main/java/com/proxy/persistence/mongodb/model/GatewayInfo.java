@@ -1,13 +1,17 @@
-package com.proxy.persistence.model;
+package com.proxy.persistence.mongodb.model;
 
 import java.util.Date;
 
-public class DeviceInfo {
+import org.bson.types.ObjectId;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
 
-	public static final int STATUS_OFFLINE = 0;
-	public static final int STATUS_ONLINE = 1;
+@Document(collection = "gatewayInfo")
+public class GatewayInfo {
+	@Id
+	private ObjectId id;	
 
-	private String deviceId;
+	private String gatewayId;
 
 	private String ip;
 
@@ -20,14 +24,6 @@ public class DeviceInfo {
 	private short transportProtocol;
 
 	private short transportProtocolVersion;
-
-	public String getDeviceId() {
-		return deviceId;
-	}
-
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
-	}
 
 	public String getIp() {
 		return ip;
@@ -43,6 +39,14 @@ public class DeviceInfo {
 
 	public void setPort(int port) {
 		this.port = port;
+	}
+
+	public String getGatewayId() {
+		return gatewayId;
+	}
+
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public Date getLastConnectedTime() {
@@ -61,6 +65,14 @@ public class DeviceInfo {
 		this.status = status;
 	}
 
+	public ObjectId getId() {
+		return id;
+	}
+
+	public void setId(ObjectId id) {
+		this.id = id;
+	}
+
 	public short getTransportProtocol() {
 		return transportProtocol;
 	}
@@ -76,27 +88,28 @@ public class DeviceInfo {
 	public void setTransportProtocolVersion(short transportProtocolVersion) {
 		this.transportProtocolVersion = transportProtocolVersion;
 	}
-	
-	public com.proxy.persistence.model.DeviceInfo toDeviceInfo(){
-		com.proxy.persistence.model.DeviceInfo info = new com.proxy.persistence.model.DeviceInfo();
+
+	public com.proxy.persistence.model.GatewayInfo toGatewayInfo(){
+		com.proxy.persistence.model.GatewayInfo info = new com.proxy.persistence.model.GatewayInfo();
 		info.setIp(ip);
 		info.setLastConnectedTime(lastConnectedTime);
 		info.setPort(port);
 		info.setStatus(status);
 		info.setTransportProtocol(transportProtocol);
 		info.setTransportProtocolVersion(transportProtocolVersion);
-		info.setDeviceId(deviceId);
+		info.setGatewayId(gatewayId);
 		return info;
 	}
 	
-	public DeviceInfo fromVehicleInfo(com.proxy.persistence.model.DeviceInfo info) {
-		this.setIp(info.getIp());
-		this.setLastConnectedTime(info.getLastConnectedTime());
-		this.setPort(info.getPort());
-		this.setStatus(info.getStatus());
-		this.setTransportProtocol(info.getTransportProtocol());
-		this.setTransportProtocolVersion(info.getTransportProtocolVersion());
-		this.setDeviceId(info.getDeviceId());
-		return this;
+	public static GatewayInfo fromGatewayInfo(com.proxy.persistence.model.GatewayInfo info) {
+		GatewayInfo gateway = new GatewayInfo();
+		gateway.setIp(info.getIp());
+		gateway.setLastConnectedTime(info.getLastConnectedTime());
+		gateway.setPort(info.getPort());
+		gateway.setStatus(info.getStatus());
+		gateway.setTransportProtocol(info.getTransportProtocol());
+		gateway.setTransportProtocolVersion(info.getTransportProtocolVersion());
+		gateway.setGatewayId(info.getGatewayId());
+		return gateway;
 	}
 }

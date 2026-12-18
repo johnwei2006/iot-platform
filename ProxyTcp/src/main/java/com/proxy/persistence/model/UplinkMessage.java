@@ -4,7 +4,7 @@ import java.util.Date;
 
 public class UplinkMessage {
 
-	private String deviceId;
+	private String gatewayId;
 
 	private long messageId;
 
@@ -12,7 +12,7 @@ public class UplinkMessage {
 
 	private Date receivedTime;
 
-	/** 去重占位键：eventId>0 按 eventId，否则按 messageId；已包含 deviceId。 */
+	/** 去重占位键：eventId>0 按 eventId，否则按 messageId；已包含 gatewayId。 */
 	private String dedupKey;
 
 	/** MQ 发布状态：PENDING=已占位待发布/待补偿，PUBLISHED=发布已确认。 */
@@ -24,17 +24,17 @@ public class UplinkMessage {
 	/** PENDING 记录中保存待发布 ServiceRequest 的 JSON，供补偿重试使用。 */
 	private String serviceRequestJson;
 
-	public static String buildDedupKey(String deviceId, long eventId, long messageId) {
+	public static String buildDedupKey(String gatewayId, long eventId, long messageId) {
 		String businessKey = eventId > 0 ? "E:" + eventId : "M:" + messageId;
-		return (deviceId == null ? "" : deviceId) + "|" + businessKey;
+		return (gatewayId == null ? "" : gatewayId) + "|" + businessKey;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public long getMessageId() {

@@ -18,10 +18,10 @@ public class SendFailureMessageServiceMongo implements SendFailureMessageService
 	private final Logger logger = LoggerFactory.getLogger(this.getClass());
 
 	@Autowired
-	SendFailureMessageRepository sendFailureMessageRespository;
+	SendFailureMessageRepository sendFailureMessageRepository;
 	
 	public List<com.proxy.persistence.model.SendFailureMessage> findAllSendFailureMessages(){
-		List<com.proxy.persistence.mongodb.model.SendFailureMessage> sendFailureMessages = sendFailureMessageRespository.queryAllSendFailureMessages();
+		List<com.proxy.persistence.mongodb.model.SendFailureMessage> sendFailureMessages = sendFailureMessageRepository.queryAllSendFailureMessages();
 		if (sendFailureMessages != null) {
 			List<com.proxy.persistence.model.SendFailureMessage> results = new ArrayList<com.proxy.persistence.model.SendFailureMessage>();
 			for(int i = 0; i < sendFailureMessages.size(); i++) {
@@ -33,14 +33,14 @@ public class SendFailureMessageServiceMongo implements SendFailureMessageService
 		}
 	}
 	
-	public com.proxy.persistence.model.SendFailureMessage getSendFailureMessageByMessageId(String vehicleIdentifier, long messageId){
-		SendFailureMessage msg = sendFailureMessageRespository.getSendFailureMessageByMessageId(vehicleIdentifier, messageId);
+	public com.proxy.persistence.model.SendFailureMessage getSendFailureMessageByMessageId(String gatewayIdentifier, long messageId){
+		SendFailureMessage msg = sendFailureMessageRepository.getSendFailureMessageByMessageId(gatewayIdentifier, messageId);
 		return msg == null ? null : msg.toSendFailureMessage();
 	}
 	
 	@Transactional
-	public int  deleteSendFailureMessageByMessageId(String vehicleIdentifier, long messageId) {
-		return sendFailureMessageRespository.deleteSendFailureMessageByMessageId(vehicleIdentifier, messageId);
+	public int  deleteSendFailureMessageByMessageId(String gatewayIdentifier, long messageId) {
+		return sendFailureMessageRepository.deleteSendFailureMessageByMessageId(gatewayIdentifier, messageId);
 	}
 
 	@Transactional
@@ -49,7 +49,7 @@ public class SendFailureMessageServiceMongo implements SendFailureMessageService
 			return false;
 		com.proxy.persistence.mongodb.model.SendFailureMessage sendFailureMessage = new com.proxy.persistence.mongodb.model.SendFailureMessage();
 		
-		com.proxy.persistence.mongodb.model.SendFailureMessage result = sendFailureMessageRespository.save(sendFailureMessage.fromSendFailureMessage(msg));
+		com.proxy.persistence.mongodb.model.SendFailureMessage result = sendFailureMessageRepository.save(sendFailureMessage.fromSendFailureMessage(msg));
 		if (result == null)
 			return false;
 		else 

@@ -8,9 +8,9 @@ import org.springframework.stereotype.Repository;
 import com.proxy.persistence.h2.model.GatewayToken;
 
 @Repository
-public interface GatewayTokenRespository extends CrudRepository<GatewayToken, Long> {
+public interface GatewayTokenRepository extends CrudRepository<GatewayToken, Long> {
 
-	List<GatewayToken> findByDeviceId(String deviceId);
+	List<GatewayToken> findByGatewayId(String gatewayId);
 
-	GatewayToken findByDeviceIdAndActiveTrue(String deviceId);
+	GatewayToken findByGatewayIdAndActiveTrue(String gatewayId);
 }

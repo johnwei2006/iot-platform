@@ -43,10 +43,10 @@ import com.proxy.test.protocol.MockServiceCase;
  * 也可以直接运行 main：
  *
  * <pre>
- * DeviceMockTCP                 无参数 / --test：运行内置完整测试套件
- * DeviceMockTCP --live          连接本机 50001，发送全部 38 类业务并等待下行
- * DeviceMockTCP [host] [port] [--all] [--type=101] [--json={...}]
- *               [--listen=30] [--device-id=30261203001]
+ * MockGatewayTCP                 无参数 / --test：运行内置完整测试套件
+ * MockGatewayTCP --live          连接本机 50001，发送全部 38 类业务并等待下行
+ * MockGatewayTCP [host] [port] [--all] [--type=101] [--json={...}]
+ *               [--listen=30] [--gateway-id=30261203001]
  *               [--auth-secret=secret | --token=hex]
  * </pre>
  *
@@ -54,10 +54,10 @@ import com.proxy.test.protocol.MockServiceCase;
  * 4 字节传输头 + 41 字节 transport + serviceData + CRC，再包 FF EE 帧。
  * 接收：独立线程按帧读取，校验 CRC，解析 transport 与业务字段并打印。
  */
-public class DeviceMockTCP implements Closeable {
+public class MockGatewayTCP implements Closeable {
 
     private static final int DEFAULT_PORT = 50001;
-    private static final String DEFAULT_DEVICE_ID = "30261203001";
+    private static final String DEFAULT_GATEWAY_ID = "30261203001";
     private static final int MAX_RECEIVE_QUEUE = 256;
     private static final int RECEIVE_TIMEOUT_MS = 5000;
     private static final int DEFAULT_LISTEN_SECONDS = 20;
@@ -68,7 +68,7 @@ public class DeviceMockTCP implements Closeable {
     private static final Class<?>[] BUILTIN_TEST_CLASSES = {
             MockProtocolCodecTest.class,
             ProtocolSchemaSyncTest.class,
-            DeviceMockTcpNettyE2ETest.class
+            MockGatewayTcpNettyE2ETest.class
     };
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -86,14 +86,14 @@ public class DeviceMockTCP implements Closeable {
     private volatile InputStream in;
     private volatile boolean connected;
     private volatile Thread receiveThread;
-    private volatile String deviceId = DEFAULT_DEVICE_ID;
+    private volatile String gatewayId = DEFAULT_GATEWAY_ID;
     private volatile byte[] authToken;
 
-    public DeviceMockTCP() {
+    public MockGatewayTCP() {
         this(new MockProtocolCodec());
     }
 
-    public DeviceMockTCP(MockProtocolCodec codec) {
+    public MockGatewayTCP(MockProtocolCodec codec) {
         if (codec == null) {
             throw new IllegalArgumentException("codec must not be null");
         }
@@ -104,14 +104,14 @@ public class DeviceMockTCP implements Closeable {
         return codec;
     }
 
-    public void setDeviceId(String deviceId) {
-        if (deviceId != null && deviceId.length() > 0) {
-            this.deviceId = deviceId;
+    public void setGatewayId(String gatewayId) {
+        if (gatewayId != null && gatewayId.length() > 0) {
+            this.gatewayId = gatewayId;
         }
     }
 
-    public String getDeviceId() {
-        return deviceId;
+    public String getGatewayId() {
+        return gatewayId;
     }
 
     public void setAuthToken(byte[] token) {
@@ -137,10 +137,10 @@ public class DeviceMockTCP implements Closeable {
         }
         drainMessages();
         byte[] secretBytes = secret.getBytes(StandardCharsets.US_ASCII);
-        byte[] payload = MockFrameCodec.buildPayload(deviceId, SERVICE_TYPE_GATEWAY_AUTH_REQUEST,
+        byte[] payload = MockFrameCodec.buildPayload(gatewayId, SERVICE_TYPE_GATEWAY_AUTH_REQUEST,
                 secretBytes, MockProtocolCodec.ENCODING_BINARY, null, null, null);
         writeFrame(payload);
-        System.out.println("[DeviceMockTCP] sent 0x69 GATEWAY_AUTH_REQUEST secret=" + secretBytes.length + " bytes");
+        System.out.println("[MockGatewayTCP] sent 0x69 GATEWAY_AUTH_REQUEST secret=" + secretBytes.length + " bytes");
 
         long deadline = System.currentTimeMillis() + Math.max(1L, timeoutMillis);
         while (System.currentTimeMillis() < deadline) {
@@ -152,19 +152,19 @@ public class DeviceMockTCP implements Closeable {
             byte[] data = msg.getServiceData();
             int result = data == null || data.length == 0 ? -1 : (data[0] & 0xFF);
             if (result != 0) {
-                System.err.println("[DeviceMockTCP] gateway auth FAILED: result=" + result
-                        + " (1=UNKNOWN_DEVICE, 2=INVALID_SECRET, 3=ERROR)");
+                System.err.println("[MockGatewayTCP] gateway auth FAILED: result=" + result
+                        + " (1=UNKNOWN_GATEWAY, 2=INVALID_SECRET, 3=ERROR)");
                 return false;
             }
             if (data.length < 1 + GATEWAY_TOKEN_LENGTH) {
-                System.err.println("[DeviceMockTCP] gateway auth response missing token, dataLen=" + data.length);
+                System.err.println("[MockGatewayTCP] gateway auth response missing token, dataLen=" + data.length);
                 return false;
             }
             authToken = Arrays.copyOfRange(data, 1, 1 + GATEWAY_TOKEN_LENGTH);
-            System.out.println("[DeviceMockTCP] gateway auth SUCCESS, token(hex)=" + toHex(authToken));
+            System.out.println("[MockGatewayTCP] gateway auth SUCCESS, token(hex)=" + toHex(authToken));
             return true;
         }
-        System.err.println("[DeviceMockTCP] gateway auth response timeout");
+        System.err.println("[MockGatewayTCP] gateway auth response timeout");
         return false;
     }
 
@@ -200,7 +200,7 @@ public class DeviceMockTCP implements Closeable {
         this.out = newSocket.getOutputStream();
         this.connected = true;
         startReceiveThread();
-        System.out.println("[DeviceMockTCP] connected to " + host + ":" + port
+        System.out.println("[MockGatewayTCP] connected to " + host + ":" + port
                 + ", localPort=" + newSocket.getLocalPort());
     }
 
@@ -219,7 +219,7 @@ public class DeviceMockTCP implements Closeable {
             public void run() {
                 receiveLoop();
             }
-        }, "device-mock-tcp-receiver");
+        }, "gateway-mock-tcp-receiver");
         receiveThread.setDaemon(true);
         receiveThread.start();
     }
@@ -234,7 +234,7 @@ public class DeviceMockTCP implements Closeable {
                 MockTransportMessage message = MockFrameCodec.decodePayload(payload, codec);
                 receiveCount.incrementAndGet();
                 if (!received.offer(message)) {
-                    System.err.println("[DeviceMockTCP] receive queue full, drop serviceType="
+                    System.err.println("[MockGatewayTCP] receive queue full, drop serviceType="
                             + message.getServiceType());
                 }
                 printBusiness(message);
@@ -242,16 +242,16 @@ public class DeviceMockTCP implements Closeable {
                 if (!connected) {
                     break;
                 }
-                System.err.println("[DeviceMockTCP] receive/frame error: " + e.getMessage());
+                System.err.println("[MockGatewayTCP] receive/frame error: " + e.getMessage());
                 // 帧头/长度错误后流已无法保证对齐，退出接收线程；业务解码错误已在
                 // decodePayload 内转成 MockDecodeResult，不会走到这里。
                 break;
             } catch (Exception e) {
-                System.err.println("[DeviceMockTCP] decode error: " + e.getMessage());
+                System.err.println("[MockGatewayTCP] decode error: " + e.getMessage());
             }
         }
         if (connected) {
-            System.err.println("[DeviceMockTCP] receive loop stopped");
+            System.err.println("[MockGatewayTCP] receive loop stopped");
         }
     }
 
@@ -286,11 +286,11 @@ public class DeviceMockTCP implements Closeable {
         byte[] data = serviceData == null ? new byte[0] : serviceData;
         int eventId = eventSequence.incrementAndGet();
         int messageId = messageSequence.incrementAndGet();
-        byte[] payload = MockFrameCodec.buildPayload(deviceId, serviceType, data,
+        byte[] payload = MockFrameCodec.buildPayload(gatewayId, serviceType, data,
                 encoding, eventId, messageId, authToken);
         writeFrame(payload);
         MockTransportMessage sent = sentMessage(serviceType, data, encoding, eventId, messageId, payload);
-        System.out.println("[DeviceMockTCP] sent " + codec.hex(serviceType) + " "
+        System.out.println("[MockGatewayTCP] sent " + codec.hex(serviceType) + " "
                 + codec.name(serviceType) + " serviceData=" + data.length
                 + " bytes, messageId=" + messageId + ", eventId=" + eventId);
         return sent;
@@ -338,7 +338,7 @@ public class DeviceMockTCP implements Closeable {
         message.setTransportDataEncoding(2);
         message.setTransportVersion(1);
         message.setTransportDataLength(MockFrameCodec.TRANSPORT_PART_LENGTH + serviceData.length);
-        message.setDeviceId(deviceId);
+        message.setGatewayId(gatewayId);
         message.setNodeId("");
         message.setMessageCreationTime(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
         message.setMessageId(messageId);
@@ -362,7 +362,7 @@ public class DeviceMockTCP implements Closeable {
             throw new IllegalArgumentException("data must not be null");
         }
         writeFrameBytes(data);
-        System.out.println("[DeviceMockTCP] sent raw bytes=" + data.length);
+        System.out.println("[MockGatewayTCP] sent raw bytes=" + data.length);
     }
 
     private void writeFrame(byte[] payload) throws IOException {
@@ -417,7 +417,7 @@ public class DeviceMockTCP implements Closeable {
                 .append(" ").append(name)
                 .append(" direction=").append(codec.direction(serviceType))
                 .append(System.lineSeparator());
-        sb.append("  deviceId=").append(msg.getDeviceId())
+        sb.append("  gatewayId=").append(msg.getGatewayId())
                 .append(", nodeId=").append(msg.getNodeId())
                 .append(", messageId=").append(msg.getMessageId())
                 .append(", eventId=").append(msg.getEventId()).append(System.lineSeparator());
@@ -495,7 +495,7 @@ public class DeviceMockTCP implements Closeable {
             }
         }
         if (wasConnected) {
-            System.out.println("[DeviceMockTCP] closed");
+            System.out.println("[MockGatewayTCP] closed");
         }
     }
 
@@ -509,7 +509,7 @@ public class DeviceMockTCP implements Closeable {
         boolean live = false;
         boolean listenSpecified = false;
         int listenSeconds = DEFAULT_LISTEN_SECONDS;
-        String deviceId = DEFAULT_DEVICE_ID;
+        String gatewayId = DEFAULT_GATEWAY_ID;
         String json = null;
         String authSecret = null;
         String tokenHex = null;
@@ -543,10 +543,10 @@ public class DeviceMockTCP implements Closeable {
                 } else if ("--listen".equals(arg) && i + 1 < args.length) {
                     listenSeconds = Integer.parseInt(args[++i]);
                     listenSpecified = true;
-                } else if (arg.startsWith("--device-id=")) {
-                    deviceId = arg.substring("--device-id=".length());
-                } else if ("--device-id".equals(arg) && i + 1 < args.length) {
-                    deviceId = args[++i];
+                } else if (arg.startsWith("--gateway-id=")) {
+                    gatewayId = arg.substring("--gateway-id=".length());
+                } else if ("--gateway-id".equals(arg) && i + 1 < args.length) {
+                    gatewayId = args[++i];
                 } else if (arg.startsWith("--auth-secret=")) {
                     authSecret = arg.substring("--auth-secret=".length());
                 } else if ("--auth-secret".equals(arg) && i + 1 < args.length) {
@@ -585,27 +585,27 @@ public class DeviceMockTCP implements Closeable {
             all = true;
         }
 
-        DeviceMockTCP client = new DeviceMockTCP();
-        client.setDeviceId(deviceId);
+        MockGatewayTCP client = new MockGatewayTCP();
+        client.setGatewayId(gatewayId);
         int sent = 0;
         try {
             client.connect(host, port);
             if (tokenHex != null && !tokenHex.trim().isEmpty()) {
                 client.setAuthToken(parseGatewayToken(tokenHex));
-                System.out.println("[DeviceMockTCP] using explicit token(hex)="
+                System.out.println("[MockGatewayTCP] using explicit token(hex)="
                         + toHex(client.getAuthToken()));
             } else if (authSecret != null && !authSecret.isEmpty()) {
                 if (!client.authenticate(authSecret, RECEIVE_TIMEOUT_MS)) {
                     throw new IllegalStateException("gateway authentication failed; "
-                            + "check --auth-secret and device registration");
+                            + "check --auth-secret and gateway registration");
                 }
             } else {
-                System.err.println("[DeviceMockTCP] WARNING: no --auth-secret/--token supplied; "
+                System.err.println("[MockGatewayTCP] WARNING: no --auth-secret/--token supplied; "
                         + "uplink will be rejected with NAK unless master-token is enabled");
             }
             if (all) {
                 sent = client.sendAllServices();
-                System.out.println("[DeviceMockTCP] sent all " + sent + " service types");
+                System.out.println("[MockGatewayTCP] sent all " + sent + " service types");
             } else if (!types.isEmpty()) {
                 JsonNode custom = null;
                 if (json != null) {
@@ -637,7 +637,7 @@ public class DeviceMockTCP implements Closeable {
             }
             printLiveSummary(sent, receivedMessages);
         } catch (Exception e) {
-            System.err.println("[DeviceMockTCP] failed: " + e.getMessage());
+            System.err.println("[MockGatewayTCP] failed: " + e.getMessage());
             e.printStackTrace(System.err);
         } finally {
             client.close();
@@ -652,7 +652,7 @@ public class DeviceMockTCP implements Closeable {
      * 改用 JUnit Platform Launcher API 运行内置测试。
      */
     private static void runBuiltInTests() {
-        System.out.println("[DeviceMockTCP] no live args: running built-in full test suite ("
+        System.out.println("[MockGatewayTCP] no live args: running built-in full test suite ("
                 + BUILTIN_TEST_CLASSES.length + " test classes)");
         LauncherDiscoveryRequestBuilder builder = LauncherDiscoveryRequestBuilder.request();
         for (Class<?> testClass : BUILTIN_TEST_CLASSES) {
@@ -677,7 +677,7 @@ public class DeviceMockTCP implements Closeable {
         TestExecutionSummary summary = listener.getSummary();
         long run = summary.getTestsSucceededCount() + summary.getTestsFailedCount()
                 + summary.getTestsSkippedCount() + summary.getTestsAbortedCount();
-        System.out.println("[DeviceMockTCP] built-in tests: run=" + run
+        System.out.println("[MockGatewayTCP] built-in tests: run=" + run
                 + " failures=" + summary.getTestsFailedCount()
                 + " skipped=" + summary.getTestsSkippedCount()
                 + " aborted=" + summary.getTestsAbortedCount()
@@ -731,17 +731,17 @@ public class DeviceMockTCP implements Closeable {
             }
             types.append(hexType(entry.getKey())).append(" x").append(entry.getValue());
         }
-        System.out.println("[DeviceMockTCP] SUMMARY sent=" + sent
+        System.out.println("[MockGatewayTCP] SUMMARY sent=" + sent
                 + " received=" + messages.size()
                 + " ack=" + ack
                 + " businessOK=" + ok
                 + " businessEMPTY=" + empty
                 + " businessUNSUPPORTED=" + unsupported
                 + " businessFAILED=" + failed);
-        System.out.println("[DeviceMockTCP] downlink by serviceType: "
+        System.out.println("[MockGatewayTCP] downlink by serviceType: "
                 + (types.length() == 0 ? "none" : types.toString()));
-        System.out.println("[DeviceMockTCP] note: 0x00 SERVICE_ACK is ProxyTcp's uplink ack; "
-                + "call platform_java POST /api/devices/{id}/downlink to receive business downlinks");
+        System.out.println("[MockGatewayTCP] note: 0x00 SERVICE_ACK is ProxyTcp's uplink ack; "
+                + "call platform_java POST /api/gateways/{id}/downlink to receive business downlinks");
     }
 
     private static String hexType(int serviceType) {
@@ -754,26 +754,26 @@ public class DeviceMockTCP implements Closeable {
 
     private static void printUsage() {
         System.out.println("Usage:");
-        System.out.println("  DeviceMockTCP                       run built-in full test suite (default)");
-        System.out.println("  DeviceMockTCP --test                same as above");
-        System.out.println("  DeviceMockTCP --live [host] [port]  connect a real ProxyTcp, send all 38 types");
-        System.out.println("  DeviceMockTCP [host] [port] [options]  live device simulation");
+        System.out.println("  MockGatewayTCP                       run built-in full test suite (default)");
+        System.out.println("  MockGatewayTCP --test                same as above");
+        System.out.println("  MockGatewayTCP --live [host] [port]  connect a real ProxyTcp, send all 38 types");
+        System.out.println("  MockGatewayTCP [host] [port] [options]  live gateway simulation");
         System.out.println("Options (live mode):");
         System.out.println("  --all                 send all 38 service types with schema samples");
         System.out.println("  --type=<code>          send one service type (decimal or 0xHEX), repeatable");
         System.out.println("  --json=<jsonObject>    use custom decoded JSON for --type");
         System.out.println("  --listen=<seconds>     keep receiving downlinks after sending (default "
                 + DEFAULT_LISTEN_SECONDS + ")");
-        System.out.println("  --device-id=<id>       override simulated deviceId (default "
-                + DEFAULT_DEVICE_ID + ")");
+        System.out.println("  --gateway-id=<id>       override simulated gatewayId (default "
+                + DEFAULT_GATEWAY_ID + ")");
         System.out.println("  --auth-secret=<secret> send 0x69 auth request, use returned token for uplink");
         System.out.println("  --token=<hex|ascii>    explicit 4-byte token (8 hex chars or 4 ASCII chars)");
         System.out.println("Examples:");
-        System.out.println("  DeviceMockTCP                                   # 38-type codec + Netty closed-loop tests");
-        System.out.println("  DeviceMockTCP --live --listen=30                 # all 38 types to 127.0.0.1:50001");
-        System.out.println("  DeviceMockTCP 127.0.0.1 50001 --type=101 --listen=15");
-        System.out.println("  DeviceMockTCP 127.0.0.1 50001 --all --listen=30");
-        System.out.println("  DeviceMockTCP 127.0.0.1 50001 --type=101 --json={\"appType\":1,\"action\":9}");
-        System.out.println("  DeviceMockTCP 127.0.0.1 50001 --type=0x18 --auth-secret=<secret> --listen=20");
+        System.out.println("  MockGatewayTCP                                   # 38-type codec + Netty closed-loop tests");
+        System.out.println("  MockGatewayTCP --live --listen=30                 # all 38 types to 127.0.0.1:50001");
+        System.out.println("  MockGatewayTCP 127.0.0.1 50001 --type=101 --listen=15");
+        System.out.println("  MockGatewayTCP 127.0.0.1 50001 --all --listen=30");
+        System.out.println("  MockGatewayTCP 127.0.0.1 50001 --type=101 --json={\"appType\":1,\"action\":9}");
+        System.out.println("  MockGatewayTCP 127.0.0.1 50001 --type=0x18 --auth-secret=<secret> --listen=20");
     }
 }

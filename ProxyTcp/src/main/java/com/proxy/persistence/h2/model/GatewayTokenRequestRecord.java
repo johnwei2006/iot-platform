@@ -19,8 +19,8 @@ public class GatewayTokenRequestRecord {
 	@Column(name = "id")
 	private Long id;
 
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 
 	@Column(name = "ip")
 	private String ip;
@@ -31,7 +31,7 @@ public class GatewayTokenRequestRecord {
 	@Column(name = "requestTime")
 	private Date requestTime;
 
-	/** SUCCESS / UNKNOWN_DEVICE / INVALID_SECRET / ERROR */
+	/** SUCCESS / UNKNOWN_GATEWAY / INVALID_SECRET / ERROR */
 	@Column(name = "result")
 	private String result;
 
@@ -47,12 +47,12 @@ public class GatewayTokenRequestRecord {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {

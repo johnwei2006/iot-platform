@@ -124,7 +124,7 @@ public final class MockFrameCodec {
         message.setTransportDataEncoding(transportEncoding);
         message.setTransportVersion(transportVersion);
         message.setTransportDataLength(transportLength);
-        message.setDeviceId(transport.getDeviceId());
+        message.setGatewayId(transport.getGatewayId());
         message.setNodeId(transport.getNodeId());
         message.setMessageCreationTime(formatTime(transport.getMessageCreationTime()));
         message.setMessageId(transport.getMessageId());
@@ -155,32 +155,32 @@ public final class MockFrameCodec {
     /**
      * 构造一帧设备上行 payload。测试侧回写下行业务时复用。
      */
-    public static byte[] buildPayload(String deviceId, int serviceType, byte[] serviceData)
+    public static byte[] buildPayload(String gatewayId, int serviceType, byte[] serviceData)
             throws Exception {
-        return buildPayload(deviceId, serviceType, serviceData,
+        return buildPayload(gatewayId, serviceType, serviceData,
                 MockProtocolCodec.ENCODING_BINARY, null, null);
     }
 
-    public static byte[] buildPayload(String deviceId, int serviceType, byte[] serviceData,
+    public static byte[] buildPayload(String gatewayId, int serviceType, byte[] serviceData,
                                       Integer eventId, Integer messageId) throws Exception {
-        return buildPayload(deviceId, serviceType, serviceData,
+        return buildPayload(gatewayId, serviceType, serviceData,
                 MockProtocolCodec.ENCODING_BINARY, eventId, messageId);
     }
 
-    public static byte[] buildPayload(String deviceId, int serviceType, byte[] serviceData,
+    public static byte[] buildPayload(String gatewayId, int serviceType, byte[] serviceData,
                                       int serviceDataEncoding, Integer eventId, Integer messageId)
             throws Exception {
-        return buildPayload(deviceId, serviceType, serviceData, serviceDataEncoding,
+        return buildPayload(gatewayId, serviceType, serviceData, serviceDataEncoding,
                 eventId, messageId, null);
     }
 
     /** 携带网关认证 token 构造上行车；token 为 null 时填充全 0。 */
-    public static byte[] buildPayload(String deviceId, int serviceType, byte[] serviceData,
+    public static byte[] buildPayload(String gatewayId, int serviceType, byte[] serviceData,
                                       int serviceDataEncoding, Integer eventId, Integer messageId,
                                       byte[] token) throws Exception {
         TransportDataEncoder encoder = new TransportDataEncoder();
         DownlinkTransportMessage message = encoder.mockDownlinkTransportMessage(
-                deviceId, serviceType, serviceData, serviceDataEncoding,
+                gatewayId, serviceType, serviceData, serviceDataEncoding,
                 MockProtocolCodec.PROTOCOL_VERSION_1, MockProtocolCodec.ENCRYPTION_NONE,
                 eventId, messageId, token);
         return encoder.createUplinkMessage(message);

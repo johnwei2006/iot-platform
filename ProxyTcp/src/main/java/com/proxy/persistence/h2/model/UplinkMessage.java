@@ -17,8 +17,8 @@ public class UplinkMessage {
 	@Column(name="id")
 	private Integer id;	
 	
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 	
 	@Column(name = "messageId")
 	private long messageId;
@@ -39,12 +39,12 @@ public class UplinkMessage {
 	@Column(name = "serviceRequestJson", length = 16384)
 	private String serviceRequestJson;
 
-	public synchronized String getDeviceId() {
-		return deviceId;
+	public synchronized String getGatewayId() {
+		return gatewayId;
 	}
 
-	public synchronized void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public synchronized void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public Integer getId() {
@@ -108,7 +108,7 @@ public class UplinkMessage {
 		result.setMessageId(messageId);
 		result.setEventId(eventId);
 		result.setReceivedTime(receivedTime);
-		result.setDeviceId(deviceId);
+		result.setGatewayId(gatewayId);
 		result.setDedupKey(dedupKey);
 		result.setPublishStatus(publishStatus);
 		result.setServiceRequestJson(serviceRequestJson);
@@ -120,10 +120,10 @@ public class UplinkMessage {
 		result.setMessageId(uplink.getMessageId());
 		result.setEventId(uplink.getEventId());
 		result.setReceivedTime(uplink.getReceivedTime());
-		result.setDeviceId(uplink.getDeviceId());
+		result.setGatewayId(uplink.getGatewayId());
 		result.setDedupKey(uplink.getDedupKey() != null ? uplink.getDedupKey()
 				: com.proxy.persistence.model.UplinkMessage.buildDedupKey(
-						uplink.getDeviceId(), uplink.getEventId(), uplink.getMessageId()));
+						uplink.getGatewayId(), uplink.getEventId(), uplink.getMessageId()));
 		result.setPublishStatus(uplink.getPublishStatus() != null ? uplink.getPublishStatus()
 				: com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PUBLISHED);
 		result.setServiceRequestJson(uplink.getServiceRequestJson());

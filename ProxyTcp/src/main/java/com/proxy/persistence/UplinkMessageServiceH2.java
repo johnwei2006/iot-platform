@@ -12,25 +12,25 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.proxy.persistence.h2.UplinkMessageRespository;
+import com.proxy.persistence.h2.UplinkMessageRepository;
 import com.proxy.persistence.h2.model.UplinkMessage;
 
 @org.springframework.context.annotation.Profile("h2")
 @Service
 public class UplinkMessageServiceH2 implements UplinkMessageService {
 	@Autowired
-	UplinkMessageRespository uplinkMessageStatusRespository;
+	UplinkMessageRepository uplinkMessageStatusRepository;
 
 	@Autowired
 	PlatformTransactionManager transactionManager;
 	
 	public com.proxy.persistence.model.UplinkMessage getUplinkMessageById(String identifier, long messageId){
-		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessage(identifier, messageId);
+		UplinkMessage msg = uplinkMessageStatusRepository.queryUplinkMessage(identifier, messageId);
 		return msg == null ? null : msg.toUplinkMessage();
 	}
 
-	public com.proxy.persistence.model.UplinkMessage getUplinkMessageByEventId(String deviceId, long eventId){
-		UplinkMessage msg = uplinkMessageStatusRespository.queryUplinkMessageByEventId(deviceId, eventId);
+	public com.proxy.persistence.model.UplinkMessage getUplinkMessageByEventId(String gatewayId, long eventId){
+		UplinkMessage msg = uplinkMessageStatusRepository.queryUplinkMessageByEventId(gatewayId, eventId);
 		return msg == null ? null : msg.toUplinkMessage();
 	}
 
@@ -38,13 +38,13 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	public boolean tryClaimUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink) {
 		if (uplink.getDedupKey() == null) {
 			uplink.setDedupKey(com.proxy.persistence.model.UplinkMessage.buildDedupKey(
-					uplink.getDeviceId(), uplink.getEventId(), uplink.getMessageId()));
+					uplink.getGatewayId(), uplink.getEventId(), uplink.getMessageId()));
 		}
 		if (uplink.getEventId() > 0) {
-			if (getUplinkMessageByEventId(uplink.getDeviceId(), uplink.getEventId()) != null) {
+			if (getUplinkMessageByEventId(uplink.getGatewayId(), uplink.getEventId()) != null) {
 				return false;
 			}
-		} else if (getUplinkMessageById(uplink.getDeviceId(), uplink.getMessageId()) != null) {
+		} else if (getUplinkMessageById(uplink.getGatewayId(), uplink.getMessageId()) != null) {
 			return false;
 		}
 
@@ -53,7 +53,7 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		try {
 			template.execute(status -> {
-				uplinkMessageStatusRespository.saveAndFlush(entity);
+				uplinkMessageStatusRepository.saveAndFlush(entity);
 				return null;
 			});
 			return true;
@@ -66,7 +66,7 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	public boolean markUplinkMessagePublished(String dedupKey) {
 		TransactionTemplate template = new TransactionTemplate(transactionManager);
 		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		Integer updated = template.execute(status -> uplinkMessageStatusRespository
+		Integer updated = template.execute(status -> uplinkMessageStatusRepository
 				.markUplinkMessagePublished(dedupKey, com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PUBLISHED));
 		return updated != null && updated > 0;
 	}
@@ -75,13 +75,13 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	public int deleteUplinkMessageByDedupKey(String dedupKey) {
 		TransactionTemplate template = new TransactionTemplate(transactionManager);
 		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		Integer deleted = template.execute(status -> uplinkMessageStatusRespository.deleteUplinkMessageByDedupKey(dedupKey));
+		Integer deleted = template.execute(status -> uplinkMessageStatusRepository.deleteUplinkMessageByDedupKey(dedupKey));
 		return deleted == null ? 0 : deleted;
 	}
 
 	@Override
 	public List<com.proxy.persistence.model.UplinkMessage> queryPendingUplinkMessages() {
-		List<UplinkMessage> entities = uplinkMessageStatusRespository
+		List<UplinkMessage> entities = uplinkMessageStatusRepository
 				.queryUplinkMessagesByPublishStatus(com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PENDING);
 		if (entities == null || entities.isEmpty()) {
 			return new ArrayList<>();
@@ -96,7 +96,7 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	@Transactional
 	public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink){
 		UplinkMessage msg = UplinkMessage.fromUplinkMessage(uplink);
-		msg = uplinkMessageStatusRespository.save(msg);
+		msg = uplinkMessageStatusRepository.save(msg);
 		if (msg == null)
 			return 0;
 		return 1;
@@ -104,26 +104,26 @@ public class UplinkMessageServiceH2 implements UplinkMessageService {
 	
 	@Transactional
 	public int deleteUplinkMessageStatus(String identifier, long messageId){
-		UplinkMessage status  = uplinkMessageStatusRespository.queryUplinkMessage(identifier, messageId);
+		UplinkMessage status  = uplinkMessageStatusRepository.queryUplinkMessage(identifier, messageId);
 		if (status != null) {
-			return uplinkMessageStatusRespository.deleteUplinkMessage(identifier, messageId);
+			return uplinkMessageStatusRepository.deleteUplinkMessage(identifier, messageId);
 		} else {
 			return 0;
 		}
 	}
 	
 	@Transactional
-	public int deleteUplinkMessageStatusByVehicle(String identifier){
-		return uplinkMessageStatusRespository.deleteUplinkMessageByVehicle(identifier);
+	public int deleteUplinkMessageStatusByGateway(String identifier){
+		return uplinkMessageStatusRepository.deleteUplinkMessageByGateway(identifier);
 	}
 
 	@Transactional
 	public int deleteUplinkMessageLaterThanTime(Date receivedTime) {
-		return uplinkMessageStatusRespository.deleteUplinkMessageLaterThanTime(receivedTime);
+		return uplinkMessageStatusRepository.deleteUplinkMessageLaterThanTime(receivedTime);
 	}
 
 	public List<com.proxy.persistence.model.UplinkMessage> queryAllUplinkMessages(){
-		List<UplinkMessage> msgs = uplinkMessageStatusRespository.queryAllUplinkMessages();
+		List<UplinkMessage> msgs = uplinkMessageStatusRepository.queryAllUplinkMessages();
 		if (msgs == null || msgs.size() == 0)
 			return null;
 		List<com.proxy.persistence.model.UplinkMessage> results = new ArrayList<com.proxy.persistence.model.UplinkMessage>();

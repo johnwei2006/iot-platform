@@ -1,15 +1,20 @@
 package com.iot.platform.mq;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * 上行消息 DTO：平台从 proxy.uplink 消费到的设备上行数据（JSON），在进程内解码后使用。
- * 原有字段与 ProxyTcp 的 ServiceRequest 对齐；serviceDataDecoded 等为编解码服务追加的可选字段。
+ * 上行消息 DTO：平台从 proxy.uplink 消费到的网关上行数据（JSON），在进程内解码后使用。
+ * ProxyTcp 侧 wire key 已统一为 gatewayId（deviceId 为部署窗口兼容别名）；
+ * Java 字段名保持 deviceId 不变以避免波及业务调用链。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UplinkMessage {
 
+    @JsonProperty("gatewayId")
+    @JsonAlias("deviceId")
     private String deviceId;
     private String nodeId;
     private int serviceType;

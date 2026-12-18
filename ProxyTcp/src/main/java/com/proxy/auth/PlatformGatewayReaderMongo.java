@@ -15,11 +15,11 @@ import org.springframework.context.annotation.Profile;
  * Mongo 模式网关凭据读写：使用 ProxyTcp 自身 proxy 库的 gateway_credential 集合。
  *
  * <p>凭据由 ProxyTcp 的运维接口 POST /api/gateway/credentials 录入并维护，
- * 不再依赖已废弃的 iot_platform.devices 集合（platform_java 已迁 MySQL）。
+ * 不再依赖已废弃的 iot_platform.gateways 集合（platform_java 已迁 MySQL）。
  */
 @Service
 @Profile("mongo")
-public class PlatformDeviceReaderMongo implements PlatformDeviceReader {
+public class PlatformGatewayReaderMongo implements PlatformGatewayReader {
 
 	private static final String CREDENTIAL_COLLECTION = "gateway_credential";
 
@@ -27,9 +27,9 @@ public class PlatformDeviceReaderMongo implements PlatformDeviceReader {
 	private MongoTemplate mongoTemplate;
 
 	@Override
-	public String getAuthSecret(String deviceId) {
+	public String getAuthSecret(String gatewayId) {
 		try {
-			Query query = Query.query(Criteria.where("deviceId").is(deviceId));
+			Query query = Query.query(Criteria.where("gatewayId").is(gatewayId));
 			Document credential = mongoTemplate.findOne(query, Document.class, CREDENTIAL_COLLECTION);
 			if (credential == null) {
 				return null;
@@ -43,14 +43,14 @@ public class PlatformDeviceReaderMongo implements PlatformDeviceReader {
 	}
 
 	@Override
-	public boolean upsertAuthSecret(String deviceId, String secret) {
+	public boolean upsertAuthSecret(String gatewayId, String secret) {
 		try {
-			Query query = Query.query(Criteria.where("deviceId").is(deviceId));
+			Query query = Query.query(Criteria.where("gatewayId").is(gatewayId));
 			Document credential = mongoTemplate.findOne(query, Document.class, CREDENTIAL_COLLECTION);
 			Date now = new Date();
 			if (credential == null) {
 				Document newCredential = new Document();
-				newCredential.put("deviceId", deviceId);
+				newCredential.put("gatewayId", gatewayId);
 				newCredential.put("authSecret", secret);
 				newCredential.put("createdAt", now);
 				newCredential.put("updatedAt", now);

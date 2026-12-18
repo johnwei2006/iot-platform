@@ -9,11 +9,11 @@ import org.springframework.stereotype.Repository;
 import com.proxy.persistence.h2.model.GatewayReconnectRecord;
 
 @Repository
-public interface GatewayReconnectRecordRespository
+public interface GatewayReconnectRecordRepository
 		extends PagingAndSortingRepository<GatewayReconnectRecord, Long>,
 		org.springframework.data.repository.CrudRepository<GatewayReconnectRecord, Long> {
 
-	List<GatewayReconnectRecord> findByDeviceIdOrderByConnectTimeDesc(String deviceId, Pageable pageable);
+	List<GatewayReconnectRecord> findByGatewayIdOrderByConnectTimeDesc(String gatewayId, Pageable pageable);
 
-	long countByDeviceId(String deviceId);
+	long countByGatewayId(String gatewayId);
 }

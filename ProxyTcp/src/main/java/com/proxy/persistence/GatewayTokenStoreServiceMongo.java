@@ -26,12 +26,12 @@ public class GatewayTokenStoreServiceMongo implements GatewayTokenStoreService {
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Override
-	public byte[] issueToken(String deviceId) {
+	public byte[] issueToken(String gatewayId) {
 		byte[] token = new byte[CommonTransportMessage.TOKEN_LENGTH];
 		secureRandom.nextBytes(token);
 
 		// 作废旧 token
-		List<GatewayToken> oldTokens = gatewayTokenRepository.findByDeviceId(deviceId);
+		List<GatewayToken> oldTokens = gatewayTokenRepository.findByGatewayId(gatewayId);
 		for (GatewayToken old : oldTokens) {
 			if (old.isActive()) {
 				old.setActive(false);
@@ -40,7 +40,7 @@ public class GatewayTokenStoreServiceMongo implements GatewayTokenStoreService {
 		}
 
 		GatewayToken gatewayToken = new GatewayToken();
-		gatewayToken.setDeviceId(deviceId);
+		gatewayToken.setGatewayId(gatewayId);
 		gatewayToken.setTokenHex(HexConvert.toHexString(token));
 		gatewayToken.setIssuedAt(new Date());
 		gatewayToken.setActive(true);
@@ -49,8 +49,8 @@ public class GatewayTokenStoreServiceMongo implements GatewayTokenStoreService {
 	}
 
 	@Override
-	public byte[] getActiveToken(String deviceId) {
-		GatewayToken token = gatewayTokenRepository.findByDeviceIdAndActive(deviceId, true);
+	public byte[] getActiveToken(String gatewayId) {
+		GatewayToken token = gatewayTokenRepository.findByGatewayIdAndActive(gatewayId, true);
 		if (token == null || token.getTokenHex() == null) {
 			return null;
 		}
@@ -58,8 +58,8 @@ public class GatewayTokenStoreServiceMongo implements GatewayTokenStoreService {
 	}
 
 	@Override
-	public void invalidateTokens(String deviceId) {
-		List<GatewayToken> tokens = gatewayTokenRepository.findByDeviceId(deviceId);
+	public void invalidateTokens(String gatewayId) {
+		List<GatewayToken> tokens = gatewayTokenRepository.findByGatewayId(gatewayId);
 		for (GatewayToken token : tokens) {
 			if (token.isActive()) {
 				token.setActive(false);

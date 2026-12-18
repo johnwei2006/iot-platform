@@ -19,8 +19,8 @@ public class GatewayToken {
 	@Column(name = "id")
 	private Long id;
 
-	@Column(name = "deviceId")
-	private String deviceId;
+	@Column(name = "gatewayId")
+	private String gatewayId;
 
 	/** token 十六进制字符串（8 字符 = 4 字节） */
 	@Column(name = "tokenHex")
@@ -40,12 +40,12 @@ public class GatewayToken {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getTokenHex() {

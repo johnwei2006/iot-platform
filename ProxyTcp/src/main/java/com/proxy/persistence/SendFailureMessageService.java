@@ -12,9 +12,9 @@ import com.proxy.persistence.model.SendFailureMessage;
 public interface SendFailureMessageService {
 	List<SendFailureMessage> findAllSendFailureMessages();
 
-	SendFailureMessage getSendFailureMessageByMessageId(String vehicleIdentifier, long messageId);
+	SendFailureMessage getSendFailureMessageByMessageId(String gatewayIdentifier, long messageId);
 
-	int deleteSendFailureMessageByMessageId(String vehicleIdentifier, long messageId);
+	int deleteSendFailureMessageByMessageId(String gatewayIdentifier, long messageId);
 
 	boolean saveSendFailureMessage(SendFailureMessage msg);
 }

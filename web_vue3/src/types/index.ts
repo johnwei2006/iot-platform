@@ -182,7 +182,7 @@ export interface Device {
 
 /** 网关连接/重连记录（ProxyTcp 落库） */
 export interface GatewayReconnectRecord {
-  deviceId: string;
+  gatewayId: string;
   ip: string;
   port: number;
   connectTime: string;
@@ -192,11 +192,11 @@ export interface GatewayReconnectRecord {
 
 /** 网关 token 申请记录（ProxyTcp 落库） */
 export interface GatewayTokenRequestRecord {
-  deviceId: string;
+  gatewayId: string;
   ip: string;
   port: number;
   requestTime: string;
-  /** SUCCESS / UNKNOWN_DEVICE / INVALID_SECRET / ERROR */
+  /** SUCCESS / UNKNOWN_GATEWAY / INVALID_SECRET / ERROR */
   result: string;
   /** 认证成功时的 token（hex），失败为 null */
   tokenHex: string | null;

@@ -51,16 +51,21 @@ public class GatewayConnectionEventConsumer {
         }
     }
 
-    /** JSON -> GatewayOnlineLog；deviceId/eventType 缺失或非法时抛 IllegalArgumentException。 */
+    /** JSON -> GatewayOnlineLog；gatewayId（兼容别名 deviceId）/eventType 缺失或非法时抛 IllegalArgumentException。 */
     GatewayOnlineLog parse(byte[] body) throws IOException {
         JsonNode node = mapper.readTree(body);
         if (node == null || node.isMissingNode()) {
             throw new IllegalArgumentException("empty connection event body");
         }
-        String deviceId = node.path("deviceId").asText("").trim();
+        // ProxyTcp 已统一 wire key 为 gatewayId；deviceId 为部署窗口兼容别名
+        String deviceId = node.path("gatewayId").asText("");
+        if (deviceId.isEmpty()) {
+            deviceId = node.path("deviceId").asText("");
+        }
+        deviceId = deviceId.trim();
         String eventType = node.path("eventType").asText("").trim();
         if (deviceId.isEmpty()) {
-            throw new IllegalArgumentException("deviceId is required");
+            throw new IllegalArgumentException("gatewayId is required");
         }
         if (!GatewayOnlineLog.EVENT_ONLINE.equals(eventType)
                 && !GatewayOnlineLog.EVENT_OFFLINE.equals(eventType)) {

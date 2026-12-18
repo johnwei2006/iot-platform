@@ -8,9 +8,9 @@ import org.springframework.stereotype.Repository;
 import com.proxy.persistence.h2.model.GatewayCredential;
 
 @Repository
-public interface GatewayCredentialRespository extends CrudRepository<GatewayCredential, Long> {
+public interface GatewayCredentialRepository extends CrudRepository<GatewayCredential, Long> {
 
-	GatewayCredential findByDeviceId(String deviceId);
+	GatewayCredential findByGatewayId(String gatewayId);
 
-	void deleteByDeviceId(String deviceId);
+	void deleteByGatewayId(String gatewayId);
 }

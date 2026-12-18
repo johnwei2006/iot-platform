@@ -21,15 +21,15 @@ public class DownlinkMessageRepositoryImpl implements DownlinkMessageRepositoryC
 	@Resource
 	private MongoOperations mongoTemplate;
 
-	public DownlinkMessage getDownlinkMessageByMessageId(String deviceId, long messageId) {
-		Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+	public DownlinkMessage getDownlinkMessageByMessageId(String gatewayId, long messageId) {
+		Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
 
-		List<DownlinkMessage> vehicles = mongoTemplate.find(query, DownlinkMessage.class);
-		return vehicles == null ? null : (vehicles.size() == 0 ? null : vehicles.get(0));
+		List<DownlinkMessage> gateways = mongoTemplate.find(query, DownlinkMessage.class);
+		return gateways == null ? null : (gateways.size() == 0 ? null : gateways.get(0));
 	}
 
 	public long updateDownlinkMessage(DownlinkMessage downlinkSendStatus) {
-		Query query = new Query(Criteria.where("deviceId").is(downlinkSendStatus.getDeviceId()));
+		Query query = new Query(Criteria.where("gatewayId").is(downlinkSendStatus.getGatewayId()));
 
 		Update update = new Update();
 		update.set("eventId", downlinkSendStatus.getEventId());
@@ -43,15 +43,14 @@ public class DownlinkMessageRepositoryImpl implements DownlinkMessageRepositoryC
 		update.set("lastSendTime", downlinkSendStatus.getLastSendTime());
 		update.set("serviceType", downlinkSendStatus.getServiceType());
 		update.set("status", downlinkSendStatus.getStatus());
-		update.set("vehicleIdentifier", downlinkSendStatus.getDeviceId());
 		update.set("messageTime", downlinkSendStatus.getMessageTime());
 
 		UpdateResult result = mongoTemplate.updateMulti(query, update, DownlinkMessage.class);
 		return result.getModifiedCount();
 	}
 
-	public int deleteDownlinkMessageByMessageId(String deviceId, long messageId) {
-		Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+	public int deleteDownlinkMessageByMessageId(String gatewayId, long messageId) {
+		Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
 		DeleteResult result = mongoTemplate.remove(query, DownlinkMessage.class);
 		return (int)result.getDeletedCount();
 	}
@@ -107,8 +106,8 @@ public class DownlinkMessageRepositoryImpl implements DownlinkMessageRepositoryC
 		return (int) result.getModifiedCount();
 	}
 	
-	public List<DownlinkMessage> queryVehicleDownlinkMessagesExceptStatus(String deviceId, Status p_status){
-		Query query = new Query(Criteria.where("deviceId").is(deviceId).and("status").ne(p_status));
+	public List<DownlinkMessage> queryGatewayDownlinkMessagesExceptStatus(String gatewayId, Status p_status){
+		Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("status").ne(p_status));
 
 		List<DownlinkMessage> messages = mongoTemplate.find(query, DownlinkMessage.class);
 		return messages;

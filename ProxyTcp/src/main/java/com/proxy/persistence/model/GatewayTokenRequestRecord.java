@@ -5,21 +5,21 @@ import java.util.Date;
 /** 网关 token 申请记录（服务层模型） */
 public class GatewayTokenRequestRecord {
 
-	private String deviceId;
+	private String gatewayId;
 	private String ip;
 	private int port;
 	private Date requestTime;
-	/** SUCCESS / UNKNOWN_DEVICE / INVALID_SECRET / ERROR */
+	/** SUCCESS / UNKNOWN_GATEWAY / INVALID_SECRET / ERROR */
 	private String result;
 	/** 认证成功时的 token（hex 字符串），失败为 null */
 	private String tokenHex;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {

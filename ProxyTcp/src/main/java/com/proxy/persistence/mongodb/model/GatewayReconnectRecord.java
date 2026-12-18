@@ -13,7 +13,7 @@ public class GatewayReconnectRecord {
 	@Id
 	private ObjectId id;
 
-	private String deviceId;
+	private String gatewayId;
 	private String ip;
 	private int port;
 	private Date connectTime;
@@ -28,12 +28,12 @@ public class GatewayReconnectRecord {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {

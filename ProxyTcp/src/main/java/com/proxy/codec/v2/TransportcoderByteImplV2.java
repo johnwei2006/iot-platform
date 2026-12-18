@@ -21,7 +21,7 @@ public class TransportcoderByteImplV2  implements TransportCoder {
 	public UplinkTransportMessage decode(byte[] transportMessage) throws DecodeException{
 		UplinkTransportMessage message = new UplinkTransportMessage();
 		
-    	String 	deviceId;
+    	String 	gatewayId;
     	String 	nodeId;
     	Date 	messageCreationTime;
     	int  	messageId;
@@ -33,14 +33,14 @@ public class TransportcoderByteImplV2  implements TransportCoder {
     	int 	eventId;
     	
     	//byte[] transportBytes = new byte[11+11+6+4+2+5]; //35 bytes
-    	byte[] deviceIdBytes 			= new byte[11];
+    	byte[] gatewayIdBytes 			= new byte[11];
     	byte[] nodeIdBytes 				= new byte[11];
     	byte[] messageCreationTimeBytes = new byte[6];
     	byte[] messageIdBytes 			= new byte[4];
     	byte[] eventIdBytes				= new byte[4];
     	
-    	System.arraycopy(transportMessage, 0, deviceIdBytes, 0, 11);
-    	deviceId = new String(deviceIdBytes).trim();
+    	System.arraycopy(transportMessage, 0, gatewayIdBytes, 0, 11);
+    	gatewayId = new String(gatewayIdBytes).trim();
     	System.arraycopy(transportMessage, 11, nodeIdBytes, 0, 11);
     	nodeId = new String(nodeIdBytes).trim();
     	System.arraycopy(transportMessage, 22, messageCreationTimeBytes, 0, 6);
@@ -64,7 +64,7 @@ public class TransportcoderByteImplV2  implements TransportCoder {
     	System.arraycopy(transportMessage, 37, eventIdBytes, 0, 4);
     	eventId = ByteUtil.byte4BigArray2Int(eventIdBytes);
 
-    	message.setDeviceId(deviceId);
+    	message.setGatewayId(gatewayId);
     	message.setNodeId(nodeId);
     	message.setMessageCreationTime(messageCreationTime);
     	message.setMessageId(messageId);
@@ -80,7 +80,7 @@ public class TransportcoderByteImplV2  implements TransportCoder {
 
 	@Override
 	public byte[] encode(DownlinkTransportMessage downlinkTransportMessage) throws EncodeException{
-    	String 	deviceId 			= downlinkTransportMessage.getDeviceId();
+    	String 	gatewayId 			= downlinkTransportMessage.getGatewayId();
     	String 	nodeId 				= downlinkTransportMessage.getNodeId();
     	Date 	messageCreationTime = downlinkTransportMessage.getMessageCreationTime();
     	int 	messageId 			= downlinkTransportMessage.getMessageId();
@@ -92,7 +92,7 @@ public class TransportcoderByteImplV2  implements TransportCoder {
     	int   	eventId 			= downlinkTransportMessage.getEventId();
     	
     	byte[] transportBytes = new byte[CommonTransportMessage.TRANSPORT_PART_FIX_LENGTH];
-    	System.arraycopy(deviceId.getBytes(), 0, transportBytes, 0, deviceId.length() > 11 ? 11 : deviceId.length());
+    	System.arraycopy(gatewayId.getBytes(), 0, transportBytes, 0, gatewayId.length() > 11 ? 11 : gatewayId.length());
     	if(nodeId != null) {
     		System.arraycopy(nodeId.getBytes(), 0, transportBytes, 11, nodeId.length() > 11 ? 11 : nodeId.length());
     	}

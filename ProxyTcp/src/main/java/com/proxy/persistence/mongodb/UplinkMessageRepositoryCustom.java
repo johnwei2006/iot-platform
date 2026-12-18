@@ -6,9 +6,9 @@ import java.util.List;
 import com.proxy.persistence.mongodb.model.UplinkMessage;
 
 public interface UplinkMessageRepositoryCustom {
-	public UplinkMessage queryUplinkMessage(String deviceId, long messageId);
+	public UplinkMessage queryUplinkMessage(String gatewayId, long messageId);
 
-	public UplinkMessage queryUplinkMessageByEventId(String deviceId, long eventId);
+	public UplinkMessage queryUplinkMessageByEventId(String gatewayId, long eventId);
 	
 	public int saveUplinkMessage(com.proxy.persistence.model.UplinkMessage uplink);
 
@@ -21,9 +21,9 @@ public interface UplinkMessageRepositoryCustom {
 
 	public List<UplinkMessage> queryPendingUplinkMessages();
 
-	public int deleteUplinkMessage(String deviceId, long messageId);
+	public int deleteUplinkMessage(String gatewayId, long messageId);
 
-	public int deleteUplinkMessageByVehicle(String deviceId);
+	public int deleteUplinkMessageByGateway(String gatewayId);
 	
 	public int deleteUplinkMessageLaterThanTime(Date receivedTime);
 

@@ -5,19 +5,19 @@ import java.util.Date;
 /** 网关连接/重连记录（服务层模型） */
 public class GatewayReconnectRecord {
 
-	private String deviceId;
+	private String gatewayId;
 	private String ip;
 	private int port;
 	private Date connectTime;
 	/** FIRST / RECONNECT */
 	private String type;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {

@@ -10,7 +10,7 @@ public class SendFailureMessage {
 	@Id
 	private ObjectId id;	
 
-	private String deviceId ;
+	private String gatewayId ;
 
 	private long eventId ;
 
@@ -32,12 +32,12 @@ public class SendFailureMessage {
 	@Field(value = "sourceServiceType")
 	private int sourceServiceType ;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public ObjectId getId() {
@@ -127,7 +127,7 @@ public class SendFailureMessage {
 		msg.setMessageId(messageId);
 		msg.setPort(port);
 		msg.setServiceType(serviceType);
-		msg.setDeviceId(deviceId);
+		msg.setGatewayId(gatewayId);
 		msg.setErrorCode(errorCode);
 		msg.setErrorMessage(errorMessage);
 		msg.setServiceVersion(serviceVersion);
@@ -136,7 +136,7 @@ public class SendFailureMessage {
 	}
 	
 	public SendFailureMessage fromSendFailureMessage(com.proxy.persistence.model.SendFailureMessage msg) {
-		this.setDeviceId(msg.getDeviceId());
+		this.setGatewayId(msg.getGatewayId());
 		this.setEventId(msg.getEventId());
 		this.setServiceType(msg.getServiceType());
 		this.setMessageId(msg.getMessageId());

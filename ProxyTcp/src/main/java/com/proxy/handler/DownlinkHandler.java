@@ -36,7 +36,7 @@ public class DownlinkHandler {
 					+ downlinkExecutor.getPoolSize() + ", " + downlinkExecutor.getActiveCount() + ", "
 					+ downlinkExecutor.getTaskCount());
 		} catch (Exception e) {
-			// Send error response to vehicle
+			// Send error response to gateway
 			// sendErrorResponse(uplinkMessage);
 			e.printStackTrace();
 		}

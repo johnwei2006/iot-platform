@@ -25,7 +25,7 @@ public class PlatformDownlinkReceiverTest {
     // 与 platform_java DownlinkMessage / ProxyTcp ServiceRequest 对齐的 JSON：
     // serviceData 为 base64 字符串（"QUJD" = "ABC"），Gson 应反序列化为 byte[]{65,66,67}
     private static final String DOWNLINK_JSON = "{"
-            + "\"deviceId\":\"30261203001\","
+            + "\"gatewayId\":\"30261203001\","
             + "\"nodeId\":\"node01\","
             + "\"eventId\":7,"
             + "\"messageId\":5762,"
@@ -54,7 +54,7 @@ public class PlatformDownlinkReceiverTest {
         receiver.handleDownlink(DOWNLINK_JSON);
 
         assertNotNull(captured[0], "process 应被调用");
-        assertEquals("30261203001", captured[0].getDeviceId(), "deviceId 应映射");
+        assertEquals("30261203001", captured[0].getGatewayId(), "gatewayId 应映射");
         assertEquals("node01", captured[0].getNodeId(), "nodeId 应映射");
         assertEquals(3, captured[0].getServiceType(), "serviceType 应映射");
         assertEquals(7, captured[0].getEventId(), "eventId 由平台创建并原样透传");
@@ -84,7 +84,7 @@ public class PlatformDownlinkReceiverTest {
     }
 
     @Test
-    public void handleDownlinkMissingDeviceIdIsIgnored() throws Exception {
+    public void handleDownlinkMissingGatewayIdIsIgnored() throws Exception {
         final boolean[] called = {false};
         TransportDownlinkProcessor stub = new TransportDownlinkProcessor() {
             @Override
@@ -97,7 +97,7 @@ public class PlatformDownlinkReceiverTest {
         setField(receiver, "transportDownlinkProcessor", stub);
 
         receiver.handleDownlink("{\"serviceType\":1}");
-        assertTrue(!called[0], "缺少 deviceId 不应派发 process");
+        assertTrue(!called[0], "缺少 gatewayId 不应派发 process");
     }
 
     @Test
@@ -179,7 +179,7 @@ public class PlatformDownlinkReceiverTest {
     }
 
     private static String downlinkJsonWithEventId(long eventId) {
-        return "{\"deviceId\":\"30261203001\",\"nodeId\":\"node01\","
+        return "{\"gatewayId\":\"30261203001\",\"nodeId\":\"node01\","
                 + "\"eventId\":" + eventId + ","
                 + "\"messageId\":5762,"
                 + "\"serviceType\":3,"

@@ -1,7 +1,7 @@
 package com.proxy.model;
 
 public class SendFailureRequest {
-	private String deviceId;
+	private String gatewayId;
 	private long eventId;
 	private long messageId;
 	private int sourceServiceType;
@@ -10,11 +10,11 @@ public class SendFailureRequest {
 	private int port;
 	private String errorMessage;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 	public long getEventId() {
 		return eventId;

@@ -94,7 +94,7 @@ public class DownlinkHandlersTest {
         ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
         verify(publisher).publish(eq("iot.exchange"), eq("proxy.downlink"), captor.capture());
         com.fasterxml.jackson.databind.JsonNode json = mapper.readTree(captor.getValue().getBody());
-        assertEquals("D5", json.path("deviceId").asText());
+        assertEquals("D5", json.path("gatewayId").asText(), "wire key 已统一为 gatewayId");
         assertEquals(99, json.path("serviceType").asInt());
         assertEquals(false, json.has("serviceDataDecoded"), "发给 ProxyTcp 的报文不应带结构化字段");
         assertEquals(true, json.path("serviceData").asText().length() > 0, "serviceData 应已编码为二进制 base64");

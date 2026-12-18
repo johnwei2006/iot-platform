@@ -42,7 +42,7 @@ public class GatewayConnectionEventConsumerTest {
 
     @Test
     public void onlineEventIsRecordedAndAcked() throws Exception {
-        GatewayOnlineLog entry = consumer.parse(("{\"deviceId\":\"GW0001\",\"ip\":\"127.0.0.1\",\"port\":50001," +
+        GatewayOnlineLog entry = consumer.parse(("{\"gatewayId\":\"GW0001\",\"ip\":\"127.0.0.1\",\"port\":50001," +
                 "\"eventType\":\"ONLINE\",\"connectType\":\"RECONNECT\",\"eventTime\":" + System.currentTimeMillis()
                 + "}").getBytes(StandardCharsets.UTF_8));
         assertEquals("GW0001", entry.getGatewayCode());
@@ -54,7 +54,7 @@ public class GatewayConnectionEventConsumerTest {
 
         Channel channel = mock(Channel.class);
         consumer.onConnectionEvent(message(
-                "{\"deviceId\":\"GW0001\",\"eventType\":\"ONLINE\",\"connectType\":\"RECONNECT\"}"), channel);
+                "{\"gatewayId\":\"GW0001\",\"eventType\":\"ONLINE\",\"connectType\":\"RECONNECT\"}"), channel);
 
         verify(onlineLogService).record(any(GatewayOnlineLog.class));
         verify(channel).basicAck(0L, false);
@@ -63,7 +63,7 @@ public class GatewayConnectionEventConsumerTest {
     @Test
     public void offlineEventWithoutOptionalFieldsDefaults() throws Exception {
         GatewayOnlineLog entry = consumer.parse(
-                "{\"deviceId\":\"GW0001\",\"eventType\":\"OFFLINE\"}".getBytes(StandardCharsets.UTF_8));
+                "{\"gatewayId\":\"GW0001\",\"eventType\":\"OFFLINE\"}".getBytes(StandardCharsets.UTF_8));
 
         assertEquals(GatewayOnlineLog.EVENT_OFFLINE, entry.getEventType());
         assertNull(entry.getConnectType());
@@ -73,11 +73,18 @@ public class GatewayConnectionEventConsumerTest {
     }
 
     @Test
+    public void legacyDeviceIdKeyStillConsumedDuringDeployWindow() throws Exception {
+        GatewayOnlineLog entry = consumer.parse(
+                "{\"deviceId\":\"GW0001\",\"eventType\":\"ONLINE\"}".getBytes(StandardCharsets.UTF_8));
+        assertEquals("GW0001", entry.getGatewayCode(), "旧 deviceId key 应通过回退读取兼容");
+    }
+
+    @Test
     public void invalidEventIsNackedToDlqWithoutRecording() throws Exception {
         Channel channel = mock(Channel.class);
 
         consumer.onConnectionEvent(message("{\"eventType\":\"ONLINE\"}"), channel);
-        consumer.onConnectionEvent(message("{\"deviceId\":\"GW\",\"eventType\":\"WHATEVER\"}"), channel);
+        consumer.onConnectionEvent(message("{\"gatewayId\":\"GW\",\"eventType\":\"WHATEVER\"}"), channel);
         consumer.onConnectionEvent(message("not-json"), channel);
 
         verifyNoInteractions(onlineLogService);
@@ -90,7 +97,7 @@ public class GatewayConnectionEventConsumerTest {
         Channel channel = mock(Channel.class);
         doThrow(new RuntimeException("db down")).when(onlineLogService).record(any(GatewayOnlineLog.class));
 
-        consumer.onConnectionEvent(message("{\"deviceId\":\"GW0001\",\"eventType\":\"OFFLINE\"}"), channel);
+        consumer.onConnectionEvent(message("{\"gatewayId\":\"GW0001\",\"eventType\":\"OFFLINE\"}"), channel);
 
         verify(channel).basicNack(0L, false, false);
         verify(channel, org.mockito.Mockito.never()).basicAck(anyLong(), anyBoolean());

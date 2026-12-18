@@ -9,11 +9,11 @@ import org.springframework.stereotype.Repository;
 import com.proxy.persistence.h2.model.GatewayTokenRequestRecord;
 
 @Repository
-public interface GatewayTokenRequestRecordRespository
+public interface GatewayTokenRequestRecordRepository
 		extends PagingAndSortingRepository<GatewayTokenRequestRecord, Long>,
 		org.springframework.data.repository.CrudRepository<GatewayTokenRequestRecord, Long> {
 
-	List<GatewayTokenRequestRecord> findByDeviceIdOrderByRequestTimeDesc(String deviceId, Pageable pageable);
+	List<GatewayTokenRequestRecord> findByGatewayIdOrderByRequestTimeDesc(String gatewayId, Pageable pageable);
 
-	long countByDeviceId(String deviceId);
+	long countByGatewayId(String gatewayId);
 }

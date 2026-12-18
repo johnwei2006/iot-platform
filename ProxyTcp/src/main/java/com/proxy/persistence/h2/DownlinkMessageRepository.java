@@ -15,15 +15,15 @@ import com.proxy.persistence.h2.model.DownlinkMessage;
 
 
 @Repository
-public interface DownlinkMessageRespository extends CrudRepository<DownlinkMessage,Long>{
+public interface DownlinkMessageRepository extends CrudRepository<DownlinkMessage,Long>{
 
-	@Query(value = "select v from DownlinkMessage v where v.deviceId = :deviceId and v.messageId = :messageId")
-	DownlinkMessage queryDownlinkMessageByMessageId(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "select v from DownlinkMessage v where v.gatewayId = :gatewayId and v.messageId = :messageId")
+	DownlinkMessage queryDownlinkMessageByMessageId(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 	
 	@Transactional
 	@Modifying
-	@Query(value = "delete DownlinkMessage v where v.deviceId = :deviceId and v.messageId = :messageId")
-	int deleteDownlinkMessageByMessageId(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "delete DownlinkMessage v where v.gatewayId = :gatewayId and v.messageId = :messageId")
+	int deleteDownlinkMessageByMessageId(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 	
 	@Transactional
 	@Modifying
@@ -55,8 +55,8 @@ public interface DownlinkMessageRespository extends CrudRepository<DownlinkMessa
 	@Query(value = "update DownlinkMessage v set v.status = :failed where v.status != :failed and v.messageTime < :expireBefore")
 	int updateExpiredDownlinkMessagesFailed(@Param("failed") Status failed, @Param("expireBefore") Date expireBefore);
 
-	@Query(value = "select v from DownlinkMessage v where v.deviceId = :deviceId and v.status != :status")
-	List<DownlinkMessage> queryDeviceDownlinkMessagesExceptStatus(@Param("deviceId") String deviceId, @Param("status") Status status);
+	@Query(value = "select v from DownlinkMessage v where v.gatewayId = :gatewayId and v.status != :status")
+	List<DownlinkMessage> queryGatewayDownlinkMessagesExceptStatus(@Param("gatewayId") String gatewayId, @Param("status") Status status);
 
 	@Query(value = "select v from DownlinkMessage v where v.status = :status")
 	List<DownlinkMessage> queryAllDownlinkMessagesWithStatus(@Param("status") Status status);

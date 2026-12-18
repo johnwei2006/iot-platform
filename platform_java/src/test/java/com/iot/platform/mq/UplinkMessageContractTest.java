@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class UplinkMessageContractTest {
 
     private static final String SERVICEREQUEST_JSON = "{"
-            + "\"deviceId\":\"30261203001\","
+            + "\"gatewayId\":\"30261203001\","
             + "\"nodeId\":null,"
             + "\"eventId\":123,"
             + "\"messageId\":5762,"
@@ -29,8 +29,12 @@ public class UplinkMessageContractTest {
             + "\"serviceData\":\"QUJD\""
             + "}";
 
+    /** 部署窗口兼容：ProxyTcp 改名前发出的 deviceId key 仍需可消费。 */
+    private static final String LEGACY_SERVICEREQUEST_JSON = SERVICEREQUEST_JSON
+            .replace("\"gatewayId\":\"30261203001\"", "\"deviceId\":\"30261203001\"");
+
     private static final String DTM_ENRICHED_JSON = "{"
-            + "\"deviceId\":\"30261203001\","
+            + "\"gatewayId\":\"30261203001\","
             + "\"nodeId\":\"\","
             + "\"eventId\":2774,"
             + "\"messageId\":5762,"
@@ -57,12 +61,18 @@ public class UplinkMessageContractTest {
     public void gsonServiceRequestJsonParsesIntoUplinkMessage() throws Exception {
         UplinkMessage up = mapper().readValue(SERVICEREQUEST_JSON, UplinkMessage.class);
 
-        assertEquals("30261203001", up.getDeviceId(), "deviceId 应正确映射");
+        assertEquals("30261203001", up.getDeviceId(), "gatewayId wire key 应映射到 deviceId 字段");
         assertEquals(2, up.getServiceType(), "serviceType 应正确映射");
         assertEquals(5762, up.getMessageId(), "messageId 应正确映射");
         assertEquals("QUJD", up.getServiceData(), "serviceData(base64) 应原样透传");
         assertEquals(1, up.getServiceEncryption(), "serviceEncryption 应正确映射（对齐 ServiceRequest）");
         assertNull(up.getServiceDataDecoded(), "旧版透传报文没有结构化字段");
+    }
+
+    @Test
+    public void legacyDeviceIdKeyStillConsumedDuringDeployWindow() throws Exception {
+        UplinkMessage up = mapper().readValue(LEGACY_SERVICEREQUEST_JSON, UplinkMessage.class);
+        assertEquals("30261203001", up.getDeviceId(), "旧 deviceId key 应通过 JsonAlias 兼容");
     }
 
     @Test

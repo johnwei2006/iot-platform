@@ -33,14 +33,14 @@ public class TimeToLiveHandler{
 		final long messageTimeToLiveInMs = getMessageTimeToLive(message);
 
 		if (messageTimeToLiveInMs == 0) {
-			// Infinity. This value is from server-side configuration, not from the vehicle.
+			// Infinity. This value is from server-side configuration, not from the gateway.
 			return false;
 		} else {
 			final long messageExpireTime = messageCreationTime + messageTimeToLiveInMs;
 			final boolean hasExpired = System.currentTimeMillis() > messageExpireTime;
 			if (hasExpired) {
 //				logWarn(String.format(Locale.ENGLISH, "Rejecting message from %s. Message expired %s (TTL: %s)",
-//						message.getVehicleIdentifier(), new Date(messageExpireTime),
+//						message.getGatewayIdentifier(), new Date(messageExpireTime),
 //						messageTimeToLiveInMs));
 			}
 			return hasExpired;
@@ -51,7 +51,7 @@ public class TimeToLiveHandler{
 //		final boolean hasExpired = System.currentTimeMillis() > downlinkMessage.getMessageExpireTime();
 //		if (hasExpired) {
 //			logWarn(String.format(Locale.ENGLISH, "Rejecting message from %s. Message expired %s (TTL: %s)",
-//					downlinkMessage.getVehicleIdentifier().getId(), new Date(downlinkMessage.getMessageExpireTime()),
+//					downlinkMessage.getGatewayIdentifier().getId(), new Date(downlinkMessage.getMessageExpireTime()),
 //					downlinkMessage.getTimeToLive()));
 //		}
 //		return hasExpired;

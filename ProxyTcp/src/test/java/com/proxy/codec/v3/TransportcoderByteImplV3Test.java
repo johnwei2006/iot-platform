@@ -22,13 +22,13 @@ import com.proxy.utils.ByteUtil;
  */
 public class TransportcoderByteImplV3Test {
 
-	private static final String DEVICE_ID = "GW00000001";
+	private static final String GATEWAY_ID = "GW00000001";
 	private static final byte[] TOKEN = { 1, 2, 3, 4 };
 
 	private byte[] buildTransportBytes(byte[] token) {
 		byte[] bytes = new byte[CommonTransportMessage.TRANSPORT_PART_FIX_LENGTH];
-		byte[] deviceIdBytes = String.format("%-11s", DEVICE_ID).getBytes();
-		System.arraycopy(deviceIdBytes, 0, bytes, 0, 11);
+		byte[] gatewayIdBytes = String.format("%-11s", GATEWAY_ID).getBytes();
+		System.arraycopy(gatewayIdBytes, 0, bytes, 0, 11);
 		byte[] time = { 26, 11, 21, 12, 30, 0 };
 		System.arraycopy(time, 0, bytes, 22, 6);
 		byte[] messageId = ByteUtil.int2BigByte4Array(0x01020304);
@@ -48,7 +48,7 @@ public class TransportcoderByteImplV3Test {
 	public void testDecodeExtractsToken() throws Exception {
 		TransportcoderByteImplV3 coder = new TransportcoderByteImplV3();
 		UplinkTransportMessage message = coder.decode(buildTransportBytes(TOKEN));
-		assertEquals(DEVICE_ID.trim(), message.getDeviceId());
+		assertEquals(GATEWAY_ID.trim(), message.getGatewayId());
 		assertEquals(Constants.SERVICETYPE_HEART_BEAT, message.getServiceType());
 		assertArrayEquals(TOKEN, message.getToken());
 		assertEquals(0x01020304, message.getMessageId());
@@ -70,7 +70,7 @@ public class TransportcoderByteImplV3Test {
 	public void testEncodeDecodeRoundTrip() throws Exception {
 		TransportcoderByteImplV3 coder = new TransportcoderByteImplV3();
 		DownlinkTransportMessage downlink = new DownlinkTransportMessage();
-		downlink.setDeviceId(DEVICE_ID);
+		downlink.setGatewayId(GATEWAY_ID);
 		downlink.setNodeId("           ");
 		downlink.setMessageCreationTime(new Date());
 		downlink.setMessageId(0x11223344);
@@ -88,14 +88,14 @@ public class TransportcoderByteImplV3Test {
 
 		UplinkTransportMessage decoded = coder.decode(encoded);
 		assertArrayEquals(TOKEN, decoded.getToken());
-		assertEquals(DEVICE_ID.trim(), decoded.getDeviceId());
+		assertEquals(GATEWAY_ID.trim(), decoded.getGatewayId());
 	}
 
 	@Test
 	public void testEncodeWithoutTokenFillsZero() throws Exception {
 		TransportcoderByteImplV3 coder = new TransportcoderByteImplV3();
 		DownlinkTransportMessage downlink = new DownlinkTransportMessage();
-		downlink.setDeviceId(DEVICE_ID);
+		downlink.setGatewayId(GATEWAY_ID);
 		downlink.setNodeId("           ");
 		downlink.setMessageCreationTime(new Date());
 		downlink.setMessageId(1);

@@ -15,8 +15,8 @@ import com.google.gson.Gson;
 import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.ServiceRequest;
 import com.proxy.model.ServiceResponse;
-import com.proxy.persistence.DeviceInfoService;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.GatewayInfoService;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.transport.TransportDownlinkProcessor;
 import com.proxy.utils.ShowFlakeIdGanerator;
 import com.rabbitmq.client.DeliverCallback;
@@ -31,7 +31,7 @@ public class ScheduledDownlinkSender
 	TransportDownlinkProcessor transportDownlinkProcessor;
 	
 	@Autowired
-	DeviceInfoService deviceInfoService;
+	GatewayInfoService gatewayInfoService;
 	
 	@Autowired
 	Environment environment;
@@ -43,14 +43,14 @@ public class ScheduledDownlinkSender
 		Date currentTime = new Date();
 		int onlineCheckJudgeMinutes 	= this.getProperty(Constants.ONLINE_CHECK_JUDGE_MINUTES, 5);
 		Date noLateThanTime 			= new Date(currentTime.getTime() - onlineCheckJudgeMinutes*60*1000);
-		List<DeviceInfo> devices = deviceInfoService.queryDeviceInfoNotLaterThan(noLateThanTime);
+		List<GatewayInfo> gateways = gatewayInfoService.queryGatewayInfoNotLaterThan(noLateThanTime);
 		ShowFlakeIdGanerator snowFlake = new ShowFlakeIdGanerator(2, 3);
 		
-		if(devices != null && devices.size() > 0) {
-			for(int i = 0; i < devices.size(); i++) {
+		if(gateways != null && gateways.size() > 0) {
+			for(int i = 0; i < gateways.size(); i++) {
 				ServiceRequest message = new ServiceRequest();
-				message.setDeviceId(devices.get(i).getDeviceId());
-				//message.setDeviceId("10200100079");
+				message.setGatewayId(gateways.get(i).getGatewayId());
+				//message.setGatewayId("10200100079");
 				message.setEventCreationTime(new Date());
 				message.setEventId(snowFlake.nextRandId(4));
 				message.setNodeId("12345678900");
@@ -71,12 +71,12 @@ public class ScheduledDownlinkSender
 				transportMessage.setServiceDataEncryption(message.getServiceEncryption());
 				transportMessage.setServiceType(message.getServiceType());
 				transportMessage.setServiceVersion(message.getServiceVersion());
-				transportMessage.setDeviceId(message.getDeviceId());
+				transportMessage.setGatewayId(message.getGatewayId());
 				
-				deviceInfoService.queryDeviceInfo(message.getDeviceId());
+				gatewayInfoService.queryGatewayInfo(message.getGatewayId());
 				
 				ServiceResponse response = transportDownlinkProcessor.process(transportMessage);
-				logger.info("Success to process the downlink message from " + message.getDeviceId() + " for service type " + message.getServiceType() + " with event id " + message.getEventId());;
+				logger.info("Success to process the downlink message from " + message.getGatewayId() + " for service type " + message.getServiceType() + " with event id " + message.getEventId());;
 			}
 		}
 		long after = System.currentTimeMillis();

@@ -26,13 +26,13 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 //	private final Logger failedDownlinkLogger = LoggerFactory.getLogger("failedDownlinkLog");
 	
 	@Autowired
-	DownlinkMessageRepository downlinkMessageRespository;
+	DownlinkMessageRepository downlinkMessageRepository;
 	
 	@Autowired
 	SendFailureMessageRepository sendFailureMessageRepository;
 
 	public List<com.proxy.persistence.model.DownlinkMessage> findAllDownlinkMessages(){
-		Iterator<DownlinkMessage> downlinkMessages = downlinkMessageRespository.findAll().iterator();
+		Iterator<DownlinkMessage> downlinkMessages = downlinkMessageRepository.findAll().iterator();
 		if (downlinkMessages != null) {
 			if (!downlinkMessages.hasNext())
 				return null;
@@ -50,7 +50,7 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	}
 	
 	public List<com.proxy.persistence.model.DownlinkMessage> findAllDownlinkMessagesExceptStatus(Status p_status){
-		List<DownlinkMessage> downlinkMessages = downlinkMessageRespository.queryAllDownlinkMessagesExceptStatus(p_status);
+		List<DownlinkMessage> downlinkMessages = downlinkMessageRepository.queryAllDownlinkMessagesExceptStatus(p_status);
 		
 		int size = downlinkMessages == null ? 0 : downlinkMessages.size();
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -62,7 +62,7 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	}
 
 	public List<com.proxy.persistence.model.DownlinkMessage> findAllDownlinkMessagesExceptStatus(Status p_status, Date since){
-		List<DownlinkMessage> downlinkMessages = downlinkMessageRespository.queryAllDownlinkMessagesExceptStatusSince(p_status, since);
+		List<DownlinkMessage> downlinkMessages = downlinkMessageRepository.queryAllDownlinkMessagesExceptStatusSince(p_status, since);
 		
 		int size = downlinkMessages == null ? 0 : downlinkMessages.size();
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -73,11 +73,11 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	}
 
 	public int failExpiredDownlinkMessages(Date expireBefore){
-		return downlinkMessageRespository.updateExpiredDownlinkMessagesFailed(expireBefore);
+		return downlinkMessageRepository.updateExpiredDownlinkMessagesFailed(expireBefore);
 	}
 	
-	public List<com.proxy.persistence.model.DownlinkMessage> findVehicleDownlinkMessagesExceptStatus(String vin,Status p_status){
-		List<DownlinkMessage> downlinkMessages = downlinkMessageRespository.queryVehicleDownlinkMessagesExceptStatus(vin, p_status);
+	public List<com.proxy.persistence.model.DownlinkMessage> findGatewayDownlinkMessagesExceptStatus(String vin,Status p_status){
+		List<DownlinkMessage> downlinkMessages = downlinkMessageRepository.queryGatewayDownlinkMessagesExceptStatus(vin, p_status);
 		
 		int size = downlinkMessages == null ? 0 : downlinkMessages.size();
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -89,7 +89,7 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	}
 
 	public List<com.proxy.persistence.model.DownlinkMessage> findAllDownlinkMessagesWithStatus(Status p_status){
-		List<DownlinkMessage> downlinkMessages = downlinkMessageRespository.queryAllDownlinkMessagesWithStatus(p_status);
+		List<DownlinkMessage> downlinkMessages = downlinkMessageRepository.queryAllDownlinkMessagesWithStatus(p_status);
 		
 		int size = downlinkMessages == null ? 0 : downlinkMessages.size();
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -100,22 +100,22 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 		return results;
 	}
 
-	public com.proxy.persistence.model.DownlinkMessage getDownlinkMessageByMessageId(String vehicleIdentifier, long messageId){
-		DownlinkMessage msg = downlinkMessageRespository.getDownlinkMessageByMessageId(vehicleIdentifier, messageId);
+	public com.proxy.persistence.model.DownlinkMessage getDownlinkMessageByMessageId(String gatewayIdentifier, long messageId){
+		DownlinkMessage msg = downlinkMessageRepository.getDownlinkMessageByMessageId(gatewayIdentifier, messageId);
 		return msg == null ? null : msg.toDownlinkMessage();
 	}
 	
 	@Transactional
 	public com.proxy.persistence.model.DownlinkMessage updateDownlinkMessage(com.proxy.persistence.model.DownlinkMessage downlinkSendStatus) {
 		synchronized(this) {
-			DownlinkMessage status  = downlinkMessageRespository.getDownlinkMessageByMessageId(downlinkSendStatus.getDeviceId(), downlinkSendStatus.getMessageId());
+			DownlinkMessage status  = downlinkMessageRepository.getDownlinkMessageByMessageId(downlinkSendStatus.getGatewayId(), downlinkSendStatus.getMessageId());
 			if (status == null) {
 				status = new DownlinkMessage();
 				status = status.fromDownlinkMessage(downlinkSendStatus);
-				status = downlinkMessageRespository.save(status);
+				status = downlinkMessageRepository.save(status);
 				return status.toDownlinkMessage();
 			} else {
-				status.setDeviceId(downlinkSendStatus.getDeviceId());
+				status.setGatewayId(downlinkSendStatus.getGatewayId());
 				status.setEventId(downlinkSendStatus.getEventId());
 				status.setServiceType(downlinkSendStatus.getServiceType());
 				status.setMessageBytes(downlinkSendStatus.getMessageBytes());
@@ -126,24 +126,24 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 				status.setPort(downlinkSendStatus.getPort());
 				//status.setMessageTime(downlinkSendStatus.getMessageTime());
 				status.setSendTime(downlinkSendStatus.getSendTime());
-				status =  downlinkMessageRespository.save(status);
+				status =  downlinkMessageRepository.save(status);
 				return status.toDownlinkMessage();
 			}
 		}
 	}
 	
 	@Transactional
-	public int  deleteDownlinkMessageByMessageId(String vehicleIdentifier, long messageId) {
-		return downlinkMessageRespository.deleteDownlinkMessageByMessageId(vehicleIdentifier, messageId);
+	public int  deleteDownlinkMessageByMessageId(String gatewayIdentifier, long messageId) {
+		return downlinkMessageRepository.deleteDownlinkMessageByMessageId(gatewayIdentifier, messageId);
 	}
 	
 	@Transactional
 	public int deleteAllAckDownlinkMessage() {
-		return downlinkMessageRespository.deleteAllAckDownlinkMessage(Status.ACKNOWLEDGED);
+		return downlinkMessageRepository.deleteAllAckDownlinkMessage(Status.ACKNOWLEDGED);
 	}
 	
 	public List<com.proxy.persistence.model.DownlinkMessage> queryAllNotAckRecords() {
-		List<DownlinkMessage> msgs =  downlinkMessageRespository.queryAllNotAckRecords(Status.SENT);
+		List<DownlinkMessage> msgs =  downlinkMessageRepository.queryAllNotAckRecords(Status.SENT);
 		if (msgs == null || msgs.size() == 0)
 			return null;
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -154,7 +154,7 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	}
 	
 	public List<com.proxy.persistence.model.DownlinkMessage> queryAllDownlinkMessages() {
-		List<DownlinkMessage> msgs =  downlinkMessageRespository.queryAllDownlinkMessages();
+		List<DownlinkMessage> msgs =  downlinkMessageRepository.queryAllDownlinkMessages();
 		if (msgs == null || msgs.size() == 0)
 			return null;
 		List<com.proxy.persistence.model.DownlinkMessage> results = new ArrayList<com.proxy.persistence.model.DownlinkMessage>();
@@ -167,26 +167,26 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 	@Transactional
 	public int deleteOverResendMessages(int resendCount){
 		synchronized(this) {
-			List<DownlinkMessage> overResendRecords = downlinkMessageRespository.queryOverResendMessages(resendCount);
+			List<DownlinkMessage> overResendRecords = downlinkMessageRepository.queryOverResendMessages(resendCount);
 			
 			int len = (overResendRecords == null ? 0 : overResendRecords.size());
 			for (int i = 0; i < len; i ++) {
 //				failedDownlinkLogger.error("Error: downlink message will be ignored due to exceed the resend times, message information: ");
-//				failedDownlinkLogger.error("vin:"+  overResendRecords.get(i).getVehicleIdentifier());
+//				failedDownlinkLogger.error("vin:"+  overResendRecords.get(i).getGatewayIdentifier());
 //				failedDownlinkLogger.error("messageId :  " + overResendRecords.get(i).getMessageId());
 //				failedDownlinkLogger.error("service type :  " + overResendRecords.get(i).getServiceType());
 //				failedDownlinkLogger.error("eventId :  " + overResendRecords.get(i).getEventId());
 //				failedDownlinkLogger.error("data :  " + HexConvert.toHexString(overResendRecords.get(i).getMessageBytes()));
 
 				logger.error("Error: downlink message will be ignored due to exceed the resend times, message information: ");
-				logger.error("Vehicle      :"+  overResendRecords.get(i).getDeviceId());
+				logger.error("Gateway      :"+  overResendRecords.get(i).getGatewayId());
 				logger.error("MessageId    :" + overResendRecords.get(i).getMessageId());
 				logger.error("Service type :" + overResendRecords.get(i).getServiceType());
 				logger.error("EventId      :" + overResendRecords.get(i).getEventId());
 				logger.error("Data         :" + HexConvert.toHexString(overResendRecords.get(i).getMessageBytes()));
 				
 				SendFailureMessage sendFailureMessage = new SendFailureMessage();
-				sendFailureMessage.setDeviceId(overResendRecords.get(i).getDeviceId());
+				sendFailureMessage.setGatewayId(overResendRecords.get(i).getGatewayId());
 				sendFailureMessage.setServiceType(-1);
 				sendFailureMessage.setSourceServiceType(overResendRecords.get(i).getServiceType());
 				//sendFailureMessage.setServiceVersion(serviceVersion);
@@ -198,7 +198,7 @@ public class DownlinkMessageServiceMongo implements DownlinkMessageService {
 				sendFailureMessage.setErrorMessage("Downlink message will be ignored due to exceed the resend times:" + resendCount);
 				sendFailureMessageRepository.save(sendFailureMessage);
 			}
-			return downlinkMessageRespository.deleteOverResendMessages(resendCount);
+			return downlinkMessageRepository.deleteOverResendMessages(resendCount);
 		}
 	}
 }

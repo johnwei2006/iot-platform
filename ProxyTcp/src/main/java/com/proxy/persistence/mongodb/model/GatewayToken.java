@@ -13,7 +13,7 @@ public class GatewayToken {
 	@Id
 	private ObjectId id;
 
-	private String deviceId;
+	private String gatewayId;
 
 	/** token 十六进制字符串（8 字符 = 4 字节） */
 	private String tokenHex;
@@ -31,12 +31,12 @@ public class GatewayToken {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getTokenHex() {

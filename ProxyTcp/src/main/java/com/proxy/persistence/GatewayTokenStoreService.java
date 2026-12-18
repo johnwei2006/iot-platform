@@ -10,14 +10,14 @@ public interface GatewayTokenStoreService {
 	 * 作废该网关现有 token 并签发新 token（4 字节随机）。
 	 * @return 新 token 字节
 	 */
-	byte[] issueToken(String deviceId);
+	byte[] issueToken(String gatewayId);
 
 	/**
 	 * 查询网关当前有效 token。
 	 * @return token 字节；无有效 token 返回 null
 	 */
-	byte[] getActiveToken(String deviceId);
+	byte[] getActiveToken(String gatewayId);
 
 	/** 作废该网关所有 token（连接断开时调用） */
-	void invalidateTokens(String deviceId);
+	void invalidateTokens(String gatewayId);
 }

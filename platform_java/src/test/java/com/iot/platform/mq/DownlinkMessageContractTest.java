@@ -27,7 +27,8 @@ public class DownlinkMessageContractTest {
         dm.setServiceDataDecoded(decoded);
 
         JsonNode json = mapper.readTree(mapper.writeValueAsBytes(dm));
-        assertEquals("30261203001", json.path("deviceId").asText());
+        assertEquals("30261203001", json.path("gatewayId").asText(), "wire key 已统一为 gatewayId");
+        assertFalse(json.has("deviceId"), "旧 deviceId key 不应再出现");
         assertEquals(99, json.path("serviceType").asInt());
         assertEquals(9, json.path("serviceDataDecoded").path("action").asInt());
         assertFalse(json.has("serviceData"), "null serviceData 不应序列化");

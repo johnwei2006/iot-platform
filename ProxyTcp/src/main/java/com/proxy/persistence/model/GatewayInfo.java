@@ -1,16 +1,13 @@
-package com.proxy.persistence.mongodb.model;
+package com.proxy.persistence.model;
 
 import java.util.Date;
 
-import org.bson.types.ObjectId;
-import org.springframework.data.annotation.Id;
+public class GatewayInfo {
 
-//@Document(collection="VehicleInfo")
-public class DeviceInfo {
-	@Id
-	private ObjectId id;	
+	public static final int STATUS_OFFLINE = 0;
+	public static final int STATUS_ONLINE = 1;
 
-	private String deviceId;
+	private String gatewayId;
 
 	private String ip;
 
@@ -23,6 +20,14 @@ public class DeviceInfo {
 	private short transportProtocol;
 
 	private short transportProtocolVersion;
+
+	public String getGatewayId() {
+		return gatewayId;
+	}
+
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
+	}
 
 	public String getIp() {
 		return ip;
@@ -38,14 +43,6 @@ public class DeviceInfo {
 
 	public void setPort(int port) {
 		this.port = port;
-	}
-
-	public String getDeviceId() {
-		return deviceId;
-	}
-
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
 	}
 
 	public Date getLastConnectedTime() {
@@ -64,14 +61,6 @@ public class DeviceInfo {
 		this.status = status;
 	}
 
-	public ObjectId getId() {
-		return id;
-	}
-
-	public void setId(ObjectId id) {
-		this.id = id;
-	}
-
 	public short getTransportProtocol() {
 		return transportProtocol;
 	}
@@ -87,28 +76,27 @@ public class DeviceInfo {
 	public void setTransportProtocolVersion(short transportProtocolVersion) {
 		this.transportProtocolVersion = transportProtocolVersion;
 	}
-
-	public com.proxy.persistence.model.DeviceInfo toDeviceInfo(){
-		com.proxy.persistence.model.DeviceInfo info = new com.proxy.persistence.model.DeviceInfo();
+	
+	public com.proxy.persistence.model.GatewayInfo toGatewayInfo(){
+		com.proxy.persistence.model.GatewayInfo info = new com.proxy.persistence.model.GatewayInfo();
 		info.setIp(ip);
 		info.setLastConnectedTime(lastConnectedTime);
 		info.setPort(port);
 		info.setStatus(status);
 		info.setTransportProtocol(transportProtocol);
 		info.setTransportProtocolVersion(transportProtocolVersion);
-		info.setDeviceId(deviceId);
+		info.setGatewayId(gatewayId);
 		return info;
 	}
 	
-	public static DeviceInfo fromDeviceInfo(com.proxy.persistence.model.DeviceInfo info) {
-		DeviceInfo vehicle = new DeviceInfo();
-		vehicle.setIp(info.getIp());
-		vehicle.setLastConnectedTime(info.getLastConnectedTime());
-		vehicle.setPort(info.getPort());
-		vehicle.setStatus(info.getStatus());
-		vehicle.setTransportProtocol(info.getTransportProtocol());
-		vehicle.setTransportProtocolVersion(info.getTransportProtocolVersion());
-		vehicle.setDeviceId(info.getDeviceId());
-		return vehicle;
+	public GatewayInfo fromGatewayInfo(com.proxy.persistence.model.GatewayInfo info) {
+		this.setIp(info.getIp());
+		this.setLastConnectedTime(info.getLastConnectedTime());
+		this.setPort(info.getPort());
+		this.setStatus(info.getStatus());
+		this.setTransportProtocol(info.getTransportProtocol());
+		this.setTransportProtocolVersion(info.getTransportProtocolVersion());
+		this.setGatewayId(info.getGatewayId());
+		return this;
 	}
 }

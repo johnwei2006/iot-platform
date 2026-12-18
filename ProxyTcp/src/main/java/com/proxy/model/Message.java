@@ -10,7 +10,7 @@ public class Message {
 	private byte[] payload;
 	private int connectType;
 	private Date messageTime;
-	private String deviceId;
+	private String gatewayId;
 
 	public byte[] getPayload() {
 		return payload;
@@ -52,11 +52,11 @@ public class Message {
 		this.port = port;
 	}
 
-	public synchronized String getDeviceId() {
-		return deviceId;
+	public synchronized String getGatewayId() {
+		return gatewayId;
 	}
 
-	public synchronized void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public synchronized void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 }

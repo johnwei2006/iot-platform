@@ -14,7 +14,7 @@ public class GatewayAuthConstants {
 
 	/** 认证结果码（认证响应 serviceData 首字节） */
 	public static final int AUTH_RESULT_SUCCESS 				= 0;
-	public static final int AUTH_RESULT_UNKNOWN_DEVICE 			= 1;
+	public static final int AUTH_RESULT_UNKNOWN_GATEWAY 			= 1;
 	public static final int AUTH_RESULT_INVALID_SECRET 			= 2;
 	public static final int AUTH_RESULT_ERROR 					= 3;
 

@@ -17,15 +17,15 @@ public class SendFailureMessageRepositoryImpl implements SendFailureMessageRepos
 	@Resource
 	private MongoOperations mongoTemplate;
 
-	public SendFailureMessage getSendFailureMessageByMessageId(String deviceId, long messageId) {
-		Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+	public SendFailureMessage getSendFailureMessageByMessageId(String gatewayId, long messageId) {
+		Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
 
-		List<SendFailureMessage> vehicles = mongoTemplate.find(query, SendFailureMessage.class);
-		return vehicles == null ? null : (vehicles.size() == 0 ? null : vehicles.get(0));
+		List<SendFailureMessage> gateways = mongoTemplate.find(query, SendFailureMessage.class);
+		return gateways == null ? null : (gateways.size() == 0 ? null : gateways.get(0));
 	}
 
-	public int deleteSendFailureMessageByMessageId(String deviceId, long messageId) {
-		Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+	public int deleteSendFailureMessageByMessageId(String gatewayId, long messageId) {
+		Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
 		DeleteResult result = mongoTemplate.remove(query, SendFailureMessage.class);
 		return (int)result.getDeletedCount();
 	}

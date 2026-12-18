@@ -12,15 +12,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.proxy.persistence.h2.model.SendFailureMessage;
 
 @Repository
-public interface SendFailureMessageRespository extends CrudRepository<SendFailureMessage,Long>{
+public interface SendFailureMessageRepository extends CrudRepository<SendFailureMessage,Long>{
 
-	@Query(value = "select v from SendFailureMessage v where v.deviceId = :deviceId and v.messageId = :messageId")
-	SendFailureMessage querySendFailureMessageByMessageId(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "select v from SendFailureMessage v where v.gatewayId = :gatewayId and v.messageId = :messageId")
+	SendFailureMessage querySendFailureMessageByMessageId(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 	
 	@Transactional
 	@Modifying
-	@Query(value = "delete SendFailureMessage v where v.deviceId = :deviceId and v.messageId = :messageId")
-	int deleteSendFailureMessageByMessageId(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "delete SendFailureMessage v where v.gatewayId = :gatewayId and v.messageId = :messageId")
+	int deleteSendFailureMessageByMessageId(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 	
 	
 	@Query(value = "select v from SendFailureMessage v")

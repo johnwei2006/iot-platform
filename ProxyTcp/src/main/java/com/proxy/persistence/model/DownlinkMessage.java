@@ -6,7 +6,7 @@ import com.proxy.app.Constants.Status;
 //@Document(collection="DownlinkMessage")
 public class DownlinkMessage {
 
-	private String deviceId;
+	private String gatewayId;
 
 	private long eventId;
 
@@ -38,12 +38,12 @@ public class DownlinkMessage {
 		this.messageId = m_messageId;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public Date getSendTime() {

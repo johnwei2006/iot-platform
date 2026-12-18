@@ -18,8 +18,8 @@ import com.proxy.model.DownlinkTransportMessage;
 import com.proxy.model.ServiceRequest;
 import com.proxy.model.ServiceResponse;
 import com.proxy.netty.ChannelRegistry;
-import com.proxy.persistence.DeviceInfoService;
-import com.proxy.persistence.model.DeviceInfo;
+import com.proxy.persistence.GatewayInfoService;
+import com.proxy.persistence.model.GatewayInfo;
 import com.proxy.transport.TransportDownlinkProcessor;
 
 /**
@@ -44,7 +44,7 @@ public class ProxyControllerEventIdValidationTest {
 
         for (int invalidEventId : new int[]{0, -1}) {
             ServiceRequest request = new ServiceRequest();
-            request.setDeviceId("30261203001");
+            request.setGatewayId("30261203001");
             request.setEventId(invalidEventId);
 
             ServiceResponse response = controller.downlink(request);
@@ -59,29 +59,29 @@ public class ProxyControllerEventIdValidationTest {
     }
 
     @Test
-    public void deviceInfosReflectLiveChannelRegistry() throws Exception {
-        DeviceInfo online = new DeviceInfo();
-        online.setDeviceId("ONLINE-DEVICE");
-        online.setStatus(DeviceInfo.STATUS_OFFLINE);
-        DeviceInfo offline = new DeviceInfo();
-        offline.setDeviceId("OFFLINE-DEVICE");
-        offline.setStatus(DeviceInfo.STATUS_ONLINE);
+    public void gatewayInfosReflectLiveChannelRegistry() throws Exception {
+        GatewayInfo online = new GatewayInfo();
+        online.setGatewayId("ONLINE-GATEWAY");
+        online.setStatus(GatewayInfo.STATUS_OFFLINE);
+        GatewayInfo offline = new GatewayInfo();
+        offline.setGatewayId("OFFLINE-GATEWAY");
+        offline.setStatus(GatewayInfo.STATUS_ONLINE);
 
-        DeviceInfoService deviceInfoService = mock(DeviceInfoService.class);
-        when(deviceInfoService.getAllDeviceInfo()).thenReturn(Arrays.asList(online, offline));
+        GatewayInfoService gatewayInfoService = mock(GatewayInfoService.class);
+        when(gatewayInfoService.getAllGatewayInfo()).thenReturn(Arrays.asList(online, offline));
         ChannelRegistry channelRegistry = mock(ChannelRegistry.class);
-        when(channelRegistry.isDeviceOnline("ONLINE-DEVICE")).thenReturn(true);
-        when(channelRegistry.isDeviceOnline("OFFLINE-DEVICE")).thenReturn(false);
+        when(channelRegistry.isGatewayOnline("ONLINE-GATEWAY")).thenReturn(true);
+        when(channelRegistry.isGatewayOnline("OFFLINE-GATEWAY")).thenReturn(false);
 
         ProxyController controller = new ProxyController();
-        setField(controller, "deviceInfoService", deviceInfoService);
+        setField(controller, "gatewayInfoService", gatewayInfoService);
         setField(controller, "channelRegistry", channelRegistry);
 
-        List<DeviceInfo> result = controller.queryAllDeviceInfo();
+        List<GatewayInfo> result = controller.queryAllGatewayInfo();
 
         assertEquals(2, result.size());
-        assertEquals(DeviceInfo.STATUS_ONLINE, result.get(0).getStatus());
-        assertEquals(DeviceInfo.STATUS_OFFLINE, result.get(1).getStatus());
+        assertEquals(GatewayInfo.STATUS_ONLINE, result.get(0).getStatus());
+        assertEquals(GatewayInfo.STATUS_OFFLINE, result.get(1).getStatus());
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

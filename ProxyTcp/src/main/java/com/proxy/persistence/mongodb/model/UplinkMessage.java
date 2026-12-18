@@ -9,7 +9,7 @@ public class UplinkMessage {
 	@Id
 	private ObjectId id;	
 
-	private String deviceId;
+	private String gatewayId;
 
 	private long messageId;
 
@@ -24,12 +24,12 @@ public class UplinkMessage {
 
 	private String serviceRequestJson;
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public ObjectId getId() {
@@ -93,7 +93,7 @@ public class UplinkMessage {
 		result.setMessageId(messageId);
 		result.setEventId(eventId);
 		result.setReceivedTime(receivedTime);
-		result.setDeviceId(deviceId);
+		result.setGatewayId(gatewayId);
 		result.setDedupKey(dedupKey);
 		result.setPublishStatus(publishStatus);
 		result.setServiceRequestJson(serviceRequestJson);
@@ -105,10 +105,10 @@ public class UplinkMessage {
 		result.setMessageId(uplink.getMessageId());
 		result.setEventId(uplink.getEventId());
 		result.setReceivedTime(uplink.getReceivedTime());
-		result.setDeviceId(uplink.getDeviceId());
+		result.setGatewayId(uplink.getGatewayId());
 		result.setDedupKey(uplink.getDedupKey() != null ? uplink.getDedupKey()
 				: com.proxy.persistence.model.UplinkMessage.buildDedupKey(
-						uplink.getDeviceId(), uplink.getEventId(), uplink.getMessageId()));
+						uplink.getGatewayId(), uplink.getEventId(), uplink.getMessageId()));
 		result.setPublishStatus(uplink.getPublishStatus() != null ? uplink.getPublishStatus()
 				: com.proxy.persistence.model.UplinkMessage.PUBLISH_STATUS_PUBLISHED);
 		result.setServiceRequestJson(uplink.getServiceRequestJson());

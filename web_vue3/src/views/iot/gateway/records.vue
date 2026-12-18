@@ -12,7 +12,7 @@ const activeTab = ref<'reconnect' | 'token'>('reconnect');
 const loading = ref(false);
 
 const filter = reactive({
-  deviceId: props.deviceId ?? '',
+  gatewayId: props.deviceId ?? '',
   page: 0,
   size: 20,
 });
@@ -25,14 +25,14 @@ const tokenRecords = ref<GatewayTokenRequestRecord[]>([]);
 const resultTagType = (result: string): 'success' | 'danger' | 'warning' | 'info' => {
   if (result === 'SUCCESS') return 'success';
   if (result === 'ERROR') return 'danger';
-  if (result === 'INVALID_SECRET' || result === 'UNKNOWN_DEVICE') return 'warning';
+  if (result === 'INVALID_SECRET' || result === 'UNKNOWN_GATEWAY') return 'warning';
   return 'info';
 };
 
 const resultText = (result: string): string => {
   const map: Record<string, string> = {
     SUCCESS: t('gatewayRecords.resultSuccess'),
-    UNKNOWN_DEVICE: t('gatewayRecords.unknownDevice'),
+    UNKNOWN_GATEWAY: t('gatewayRecords.unknownDevice'),
     INVALID_SECRET: t('gatewayRecords.invalidSecret'),
     ERROR: t('gatewayRecords.platformError'),
   };
@@ -48,7 +48,7 @@ const formatTime = (value?: string): string => {
 async function load() {
   loading.value = true;
   try {
-    const params = { deviceId: filter.deviceId || undefined, page: filter.page, size: filter.size };
+    const params = { gatewayId: filter.gatewayId || undefined, page: filter.page, size: filter.size };
     if (activeTab.value === 'reconnect') {
       const res = await fetchReconnectRecords(params);
       reconnectRecords.value = res.records ?? [];
@@ -77,7 +77,7 @@ function search() {
 }
 
 function reset() {
-  filter.deviceId = '';
+  filter.gatewayId = '';
   filter.page = 0;
   load();
 }
@@ -94,7 +94,7 @@ function handleSizeChange(size: number) {
 }
 
 watch(() => props.deviceId, (value) => {
-  filter.deviceId = value ?? '';
+  filter.gatewayId = value ?? '';
   filter.page = 0;
   load();
 });
@@ -107,8 +107,8 @@ onMounted(load);
     <el-card shadow="never" class="filter-card">
       <div class="filter-bar">
         <el-input
-          v-model="filter.deviceId"
-          :placeholder="$t('gatewayRecords.deviceIdPlaceholder')"
+          v-model="filter.gatewayId"
+          :placeholder="$t('gatewayRecords.gatewayIdPlaceholder')"
           clearable
           class="filter-input"
           @keyup.enter="search"
@@ -122,7 +122,7 @@ onMounted(load);
       <el-tabs v-model="activeTab" @tab-change="switchTab">
         <el-tab-pane :label="$t('gatewayRecords.reconnect')" name="reconnect">
           <el-table :data="reconnectRecords" v-loading="loading" border stripe>
-            <el-table-column prop="deviceId" :label="$t('gatewayRecords.deviceId')" min-width="140" />
+            <el-table-column prop="gatewayId" :label="$t('gatewayRecords.gatewayId')" min-width="140" />
             <el-table-column prop="ip" :label="$t('gatewayRecords.ip')" min-width="140" />
             <el-table-column prop="port" :label="$t('gatewayRecords.port')" width="90" />
             <el-table-column :label="$t('gatewayRecords.connectTime')" min-width="170">
@@ -140,7 +140,7 @@ onMounted(load);
 
         <el-tab-pane :label="$t('gatewayRecords.tokenRequests')" name="token">
           <el-table :data="tokenRecords" v-loading="loading" border stripe>
-            <el-table-column prop="deviceId" :label="$t('gatewayRecords.deviceId')" min-width="140" />
+            <el-table-column prop="gatewayId" :label="$t('gatewayRecords.gatewayId')" min-width="140" />
             <el-table-column prop="ip" :label="$t('gatewayRecords.ip')" min-width="140" />
             <el-table-column prop="port" :label="$t('gatewayRecords.port')" width="90" />
             <el-table-column :label="$t('gatewayRecords.requestTime')" min-width="170">

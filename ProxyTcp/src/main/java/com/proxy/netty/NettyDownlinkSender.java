@@ -17,7 +17,7 @@ import io.netty.channel.Channel;
 import jakarta.annotation.PostConstruct;
 
 /**
- * Netty 下行发送（ProxyTcp 唯一 TCP 接入层的下行路径）。从 sendQueue 取 Message，按 deviceId 取
+ * Netty 下行发送（ProxyTcp 唯一 TCP 接入层的下行路径）。从 sendQueue 取 Message，按 gatewayId 取
  * 已注册的 Channel 写回 0xFFEE + 长度(小端) + payload 帧，复用与旧 TcpSendThread 完全一致的帧格式。
  */
 @Component
@@ -46,9 +46,9 @@ public class NettyDownlinkSender implements Runnable {
                 if (message == null) {
                     continue;
                 }
-                Channel channel = channelRegistry.getChannel(message.getDeviceId());
+                Channel channel = channelRegistry.getChannel(message.getGatewayId());
                 if (channel == null) {
-                    logger.debug("Netty downlink: no channel for device " + message.getDeviceId());
+                    logger.debug("Netty downlink: no channel for gateway " + message.getGatewayId());
                     continue;
                 }
                 byte[] payload = message.getPayload();

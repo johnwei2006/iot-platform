@@ -11,7 +11,7 @@ import com.proxy.persistence.model.UplinkMessage;
 public interface UplinkMessageService {
 	UplinkMessage getUplinkMessageById(String identifier, long messageId);
 
-	UplinkMessage getUplinkMessageByEventId(String deviceId, long eventId);
+	UplinkMessage getUplinkMessageByEventId(String gatewayId, long eventId);
 
 	/** 原子去重占位；同一 dedupKey 只有第一次返回 true。 */
 	boolean tryClaimUplinkMessage(UplinkMessage uplink);
@@ -29,7 +29,7 @@ public interface UplinkMessageService {
 
 	int deleteUplinkMessageStatus(String identifier, long messageId);
 
-	int deleteUplinkMessageStatusByVehicle(String identifier);
+	int deleteUplinkMessageStatusByGateway(String identifier);
 
 	int deleteUplinkMessageLaterThanTime(Date receivedTime);
 

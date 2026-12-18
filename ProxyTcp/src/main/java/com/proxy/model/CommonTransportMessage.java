@@ -4,14 +4,14 @@ import java.util.Date;
 
 
 public class CommonTransportMessage implements TransportMessage{
-	//deviceId(11) + nodeId(11) + messageCreation_time(6) + messageId(4) + serviceType(1) + serviceVersion(1) + serviceDataEncoding(1) + serviceDataProtocolVersion(1) + serviceDataEncryption(1) + eventId(4) + token(4)
+	//gatewayId(11) + nodeId(11) + messageCreation_time(6) + messageId(4) + serviceType(1) + serviceVersion(1) + serviceDataEncoding(1) + serviceDataProtocolVersion(1) + serviceDataEncryption(1) + eventId(4) + token(4)
 	public static short TRANSPORT_PART_FIX_LENGTH 		= 45;
 
 	// 网关认证 token 长度（4 字节二进制随机数），位于传输层定长段末尾（偏移 41..44）
 	public static final int TOKEN_LENGTH 				= 4;
 
 	private MessageHeader 	header;
-	private String 			deviceId;
+	private String 			gatewayId;
 	private String 			nodeId;
 	private Date 			messageCreationTime;
 	private int 			messageId;
@@ -104,11 +104,11 @@ public class CommonTransportMessage implements TransportMessage{
 	public void setServiceDataSize(int serviceDataSize) {
 		this.serviceDataSize = serviceDataSize;
 	}
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 	public String getNodeId() {
 		return nodeId;

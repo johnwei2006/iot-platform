@@ -50,8 +50,8 @@ export default {
       editAddress: '编辑详细地址',
     },
     gatewayRecords: {
-      deviceId: '设备 ID',
-      deviceIdPlaceholder: '按设备 ID 筛选',
+      gatewayId: '网关 ID',
+      gatewayIdPlaceholder: '按网关 ID 筛选',
       reconnect: '重连记录',
       tokenRequests: 'Token 申请记录',
       ip: '来源 IP',
@@ -119,8 +119,8 @@ export default {
       editAddress: 'Edit address',
     },
     gatewayRecords: {
-      deviceId: 'Device ID',
-      deviceIdPlaceholder: 'Filter by device ID',
+      gatewayId: 'Gateway ID',
+      gatewayIdPlaceholder: 'Filter by gateway ID',
       reconnect: 'Reconnect Records',
       tokenRequests: 'Token Requests',
       ip: 'Source IP',

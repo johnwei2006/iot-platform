@@ -13,26 +13,26 @@ import org.springframework.transaction.annotation.Transactional;
 import com.proxy.persistence.h2.model.UplinkMessage;
 
 @Repository
-public interface UplinkMessageRespository extends JpaRepository<UplinkMessage,Integer>{
+public interface UplinkMessageRepository extends JpaRepository<UplinkMessage,Integer>{
 
-	@Query(value = "select v from UplinkMessage v where v.messageId = :messageId and v.deviceId = :deviceId")
-	UplinkMessage queryUplinkMessage(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "select v from UplinkMessage v where v.messageId = :messageId and v.gatewayId = :gatewayId")
+	UplinkMessage queryUplinkMessage(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 
-	@Query(value = "select v from UplinkMessage v where v.eventId = :eventId and v.deviceId = :deviceId")
-	UplinkMessage queryUplinkMessageByEventId(@Param("deviceId") String deviceId, @Param("eventId") long eventId);
+	@Query(value = "select v from UplinkMessage v where v.eventId = :eventId and v.gatewayId = :gatewayId")
+	UplinkMessage queryUplinkMessageByEventId(@Param("gatewayId") String gatewayId, @Param("eventId") long eventId);
 	
 	@Query(value = "select v from UplinkMessage v")
 	List<UplinkMessage> queryAllUplinkMessages();
 
 	@Transactional
 	@Modifying
-	@Query(value = "delete UplinkMessage v where v.deviceId = :deviceId and v.messageId = :messageId")
-	int deleteUplinkMessage(@Param("deviceId") String deviceId, @Param("messageId") long messageId);
+	@Query(value = "delete UplinkMessage v where v.gatewayId = :gatewayId and v.messageId = :messageId")
+	int deleteUplinkMessage(@Param("gatewayId") String gatewayId, @Param("messageId") long messageId);
 
 	@Transactional
 	@Modifying
-	@Query(value = "delete UplinkMessage v where v.deviceId = :deviceId")
-	int deleteUplinkMessageByVehicle(@Param("deviceId") String deviceId);
+	@Query(value = "delete UplinkMessage v where v.gatewayId = :gatewayId")
+	int deleteUplinkMessageByGateway(@Param("gatewayId") String gatewayId);
 	
 	@Transactional
 	@Modifying

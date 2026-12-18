@@ -13,7 +13,7 @@
 - **Spring AMQP (RabbitMQ)**：上行发布（`iot.exchange` / `proxy.uplink`）+ 下行订阅（`iot.exchange` / `proxy.downlink`）
 - **MongoDB / H2**：下行消息状态、失败记录、设备档案持久化
 - **Gson**：上下行 `ServiceRequest` / `DownlinkMessage` 的 JSON 序列化（`com.proxy.utils.JsonUtils`，`byte[]` 以 base64 字符串读写，与 platform_java 的 `String`(base64) 对齐）
-- **JUnit 5**：单元/冒烟测试；`DeviceMockTCP` 内置套件基于 JUnit Platform Launcher 运行
+- **JUnit 5**：单元/冒烟测试；`gatewayMockTCP` 内置套件基于 JUnit Platform Launcher 运行
 
 ---
 

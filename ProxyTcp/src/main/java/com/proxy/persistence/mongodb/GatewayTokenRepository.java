@@ -10,7 +10,7 @@ import com.proxy.persistence.mongodb.model.GatewayToken;
 @Repository
 public interface GatewayTokenRepository extends MongoRepository<GatewayToken, String> {
 
-	List<GatewayToken> findByDeviceId(String deviceId);
+	List<GatewayToken> findByGatewayId(String gatewayId);
 
-	GatewayToken findByDeviceIdAndActive(String deviceId, boolean active);
+	GatewayToken findByGatewayIdAndActive(String gatewayId, boolean active);
 }

@@ -11,7 +11,7 @@ import com.proxy.persistence.mongodb.model.GatewayReconnectRecord;
 @Repository
 public interface GatewayReconnectRecordRepository extends MongoRepository<GatewayReconnectRecord, String> {
 
-	List<GatewayReconnectRecord> findByDeviceIdOrderByConnectTimeDesc(String deviceId, Pageable pageable);
+	List<GatewayReconnectRecord> findByGatewayIdOrderByConnectTimeDesc(String gatewayId, Pageable pageable);
 
-	long countByDeviceId(String deviceId);
+	long countByGatewayId(String gatewayId);
 }

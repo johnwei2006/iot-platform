@@ -19,15 +19,15 @@ public interface DownlinkMessageService {
 
 	int failExpiredDownlinkMessages(Date expireBefore);
 
-	List<DownlinkMessage> findVehicleDownlinkMessagesExceptStatus(String vin, Status p_status);
+	List<DownlinkMessage> findGatewayDownlinkMessagesExceptStatus(String vin, Status p_status);
 
 	List<DownlinkMessage> findAllDownlinkMessagesWithStatus(Status p_status);
 
-	DownlinkMessage getDownlinkMessageByMessageId(String vehicleIdentifier, long messageId);
+	DownlinkMessage getDownlinkMessageByMessageId(String gatewayIdentifier, long messageId);
 
 	DownlinkMessage updateDownlinkMessage(DownlinkMessage downlinkSendStatus);
 
-	int deleteDownlinkMessageByMessageId(String vehicleIdentifier, long messageId);
+	int deleteDownlinkMessageByMessageId(String gatewayIdentifier, long messageId);
 
 	int deleteAllAckDownlinkMessage();
 

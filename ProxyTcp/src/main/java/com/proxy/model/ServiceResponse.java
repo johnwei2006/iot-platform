@@ -1,7 +1,7 @@
 package com.proxy.model;
 
 public class ServiceResponse {
-	private String 	deviceId;
+	private String 	gatewayId;
 	private int 	serviceType;
 	private short 	serviceVersion;
 	private long 	eventId;
@@ -18,12 +18,12 @@ public class ServiceResponse {
 		this.status = status;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public long getEventId() {

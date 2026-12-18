@@ -54,7 +54,7 @@ public class ProxyUplinkConsumerTest {
         UplinkMessage up = new UplinkMessage();
         when(decodeService.decode(any(byte[].class))).thenReturn(up);
 
-        consumer(processingService).onUplink(message("{\"deviceId\":\"D1\"}"), channel);
+        consumer(processingService).onUplink(message("{\"gatewayId\":\"G1\"}"), channel);
 
         verify(channel).basicAck(7L, false);
         verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());

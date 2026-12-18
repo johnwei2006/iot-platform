@@ -1,9 +1,9 @@
 package com.proxy.handler;
 
 public class Constants {
-	public static int VEHICLEIDENTIFIERTYPE_VIN = 0;
-	public static int VEHICLEIDENTIFIERTYPE_TERMINALNO = 1;
-	public static int VEHICLEIDENTIFIERTYPE_DEVICEID = 2;
+	public static int GATEWAYIDENTIFIERTYPE_VIN = 0;
+	public static int GATEWAYIDENTIFIERTYPE_TERMINALNO = 1;
+	public static int GATEWAYIDENTIFIERTYPE_GATEWAYID = 2;
 	public static int ENCODINGTYPE_PROTOBUF = 0;
 	public static int ENCODINGTYPE_JSON = 1;
 	public static int ENCRYPTIONTYPE_AECGCM = 0;

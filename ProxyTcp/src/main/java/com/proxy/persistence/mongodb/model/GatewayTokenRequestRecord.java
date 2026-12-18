@@ -13,11 +13,11 @@ public class GatewayTokenRequestRecord {
 	@Id
 	private ObjectId id;
 
-	private String deviceId;
+	private String gatewayId;
 	private String ip;
 	private int port;
 	private Date requestTime;
-	/** SUCCESS / UNKNOWN_DEVICE / INVALID_SECRET / ERROR */
+	/** SUCCESS / UNKNOWN_GATEWAY / INVALID_SECRET / ERROR */
 	private String result;
 	/** 认证成功时的 token（hex），失败为 null */
 	private String tokenHex;
@@ -30,12 +30,12 @@ public class GatewayTokenRequestRecord {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getIp() {

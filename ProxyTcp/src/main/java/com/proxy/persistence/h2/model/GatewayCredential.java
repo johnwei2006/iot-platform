@@ -19,8 +19,8 @@ public class GatewayCredential {
 	@Column(name = "id")
 	private Long id;
 
-	@Column(name = "deviceId", unique = true)
-	private String deviceId;
+	@Column(name = "gatewayId", unique = true)
+	private String gatewayId;
 
 	@Column(name = "authSecret")
 	private String authSecret;
@@ -36,12 +36,12 @@ public class GatewayCredential {
 		this.id = id;
 	}
 
-	public String getDeviceId() {
-		return deviceId;
+	public String getGatewayId() {
+		return gatewayId;
 	}
 
-	public void setDeviceId(String deviceId) {
-		this.deviceId = deviceId;
+	public void setGatewayId(String gatewayId) {
+		this.gatewayId = gatewayId;
 	}
 
 	public String getAuthSecret() {

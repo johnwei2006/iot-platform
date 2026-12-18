@@ -23,16 +23,16 @@ import com.proxy.test.protocol.MockProtocolCodec;
 import com.proxy.test.protocol.MockServiceCase;
 
 /**
- * DeviceMockTCP × ProxyTcp Netty 接入层端到端测试。
+ * MockGatewayTCP × ProxyTcp Netty 接入层端到端测试。
  *
  * <p>启动真实的 NettyTcpServer（UplinkFrameDecoder + UplinkChannelHandler +
- * NettyDownlinkSender），DeviceMockTCP 通过真实 TCP 逐条发送 38 类业务上行；
+ * NettyDownlinkSender），MockGatewayTCP 通过真实 TCP 逐条发送 38 类业务上行；
  * 测试侧从 receiveQueue 取 payload 校验，再经 sendQueue 回写同类型下行，
- * DeviceMockTCP 接收并解码业务字段。
+ * MockGatewayTCP 接收并解码业务字段。
  *
  * <p>不依赖 broker / DB；不修改生产代码。
  */
-public class DeviceMockTcpNettyE2ETest {
+public class MockGatewayTcpNettyE2ETest {
 
     @Configuration
     @ComponentScan(basePackages = "com.proxy.netty")
@@ -58,7 +58,7 @@ public class DeviceMockTcpNettyE2ETest {
                 org.mockito.Mockito.mock(com.proxy.auth.GatewayAuthService.class));
         ctx.register(NettyConfig.class);
         ctx.refresh();
-        DeviceMockTCP device = null;
+        MockGatewayTCP gateway = null;
         try {
             NettyTcpServer server = ctx.getBean(NettyTcpServer.class);
             ChannelRegistry registry = ctx.getBean(ChannelRegistry.class);
@@ -77,10 +77,10 @@ public class DeviceMockTcpNettyE2ETest {
             List<MockServiceCase> cases = codec.allCases();
             assertEquals(38, cases.size());
 
-            String deviceId = "30261203001";
-            device = new DeviceMockTCP(codec);
-            device.setDeviceId(deviceId);
-            device.connect("127.0.0.1", port);
+            String gatewayId = "30261203001";
+            gateway = new MockGatewayTCP(codec);
+            gateway.setGatewayId(gatewayId);
+            gateway.connect("127.0.0.1", port);
 
             int index = 0;
             for (MockServiceCase testCase : cases) {
@@ -89,10 +89,10 @@ public class DeviceMockTcpNettyE2ETest {
                 byte[] serviceData;
                 if (testCase.isUnsupported()) {
                     serviceData = new byte[] {1, 2, 3, 4, 5};
-                    device.sendRawService(serviceType, serviceData);
+                    gateway.sendRawService(serviceType, serviceData);
                 } else {
                     serviceData = codec.encode(serviceType, testCase.getSample());
-                    device.sendService(serviceType, testCase.getSample());
+                    gateway.sendService(serviceType, testCase.getSample());
                 }
 
                 Message uplink = receiveQueue.poll(5, TimeUnit.SECONDS);
@@ -101,27 +101,27 @@ public class DeviceMockTcpNettyE2ETest {
                         uplink.getPayload(), codec);
                 assertEquals(serviceType, parsed.getServiceType(),
                         "serviceType mismatch for " + testCase);
-                assertEquals(deviceId, parsed.getDeviceId(),
-                        "deviceId mismatch for " + testCase);
+                assertEquals(gatewayId, parsed.getGatewayId(),
+                        "gatewayId mismatch for " + testCase);
                 assertArrayEquals(serviceData, parsed.getServiceData(),
                         "serviceData mismatch for " + testCase);
 
                 if (index == 1) {
-                    registry.bindDevice(deviceId, uplink.getIp(), uplink.getPort());
-                    assertTrue(registry.getOnlineDeviceIds().contains(deviceId),
-                            "device should bind to Netty channel");
+                    registry.bindGateway(gatewayId, uplink.getIp(), uplink.getPort());
+                    assertTrue(registry.getOnlineGatewayIds().contains(gatewayId),
+                            "gateway should bind to Netty channel");
                 }
 
                 int eventId = 7000 + index;
                 int messageId = 8000 + index;
                 byte[] downlinkPayload = MockFrameCodec.buildPayload(
-                        deviceId, serviceType, serviceData, eventId, messageId);
+                        gatewayId, serviceType, serviceData, eventId, messageId);
                 Message downlink = new Message();
-                downlink.setDeviceId(deviceId);
+                downlink.setGatewayId(gatewayId);
                 downlink.setPayload(downlinkPayload);
                 assertTrue(sendQueue.offer(downlink), "sendQueue should accept downlink");
 
-                MockTransportMessage received = device.awaitMessage(5000);
+                MockTransportMessage received = gateway.awaitMessage(5000);
                 assertNotNull(received, "downlink not received for " + testCase);
                 assertEquals(serviceType, received.getServiceType(),
                         "downlink serviceType mismatch for " + testCase);
@@ -146,11 +146,11 @@ public class DeviceMockTcpNettyE2ETest {
                 }
             }
 
-            assertEquals(38L, device.getReceiveCount(),
+            assertEquals(38L, gateway.getReceiveCount(),
                     "all 38 service types should be received");
         } finally {
-            if (device != null) {
-                device.close();
+            if (gateway != null) {
+                gateway.close();
             }
             ctx.close();
             System.clearProperty("tcpport");

@@ -45,15 +45,15 @@ public class UplinkMessageRepositoryImpl implements UplinkMessageRepositoryCusto
         }
     }
 
-    public UplinkMessage queryUplinkMessage(String deviceId, long messageId) {
-        Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+    public UplinkMessage queryUplinkMessage(String gatewayId, long messageId) {
+        Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
         
-        List<UplinkMessage> vehicles = mongoTemplate.find(query, UplinkMessage.class);
-        return vehicles == null ? null : (vehicles.size() == 0 ? null : vehicles.get(0));
+        List<UplinkMessage> gateways = mongoTemplate.find(query, UplinkMessage.class);
+        return gateways == null ? null : (gateways.size() == 0 ? null : gateways.get(0));
 	}
 
-    public UplinkMessage queryUplinkMessageByEventId(String deviceId, long eventId) {
-        Query query = new Query(Criteria.where("deviceId").is(deviceId).and("eventId").is(eventId));
+    public UplinkMessage queryUplinkMessageByEventId(String gatewayId, long eventId) {
+        Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("eventId").is(eventId));
 
         List<UplinkMessage> messages = mongoTemplate.find(query, UplinkMessage.class);
         return messages == null ? null : (messages.size() == 0 ? null : messages.get(0));
@@ -99,14 +99,14 @@ public class UplinkMessageRepositoryImpl implements UplinkMessageRepositoryCusto
     		return 0;
     	return 1;
     }
-	public int deleteUplinkMessage(String deviceId, long messageId) {
-        Query query = new Query(Criteria.where("deviceId").is(deviceId).and("messageId").is(messageId));
+	public int deleteUplinkMessage(String gatewayId, long messageId) {
+        Query query = new Query(Criteria.where("gatewayId").is(gatewayId).and("messageId").is(messageId));
         DeleteResult result = mongoTemplate.remove(query, UplinkMessage.class);
         return (int)result.getDeletedCount();
 	}
 
-	public int deleteUplinkMessageByVehicle(String deviceId) {
-        Query query = new Query(Criteria.where("deviceId").is(deviceId));
+	public int deleteUplinkMessageByGateway(String gatewayId) {
+        Query query = new Query(Criteria.where("gatewayId").is(gatewayId));
         DeleteResult result = mongoTemplate.remove(query, UplinkMessage.class);
         return (int)result.getDeletedCount();
 	}

@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import com.proxy.model.CommonTransportMessage;
-import com.proxy.persistence.h2.GatewayTokenRespository;
+import com.proxy.persistence.h2.GatewayTokenRepository;
 import com.proxy.persistence.h2.model.GatewayToken;
 import com.proxy.utils.HexConvert;
 
@@ -21,35 +21,35 @@ import com.proxy.utils.HexConvert;
 public class GatewayTokenStoreServiceH2 implements GatewayTokenStoreService {
 
 	@Autowired
-	private GatewayTokenRespository gatewayTokenRespository;
+	private GatewayTokenRepository gatewayTokenRepository;
 
 	private final SecureRandom secureRandom = new SecureRandom();
 
 	@Override
-	public byte[] issueToken(String deviceId) {
+	public byte[] issueToken(String gatewayId) {
 		byte[] token = new byte[CommonTransportMessage.TOKEN_LENGTH];
 		secureRandom.nextBytes(token);
 
-		List<GatewayToken> oldTokens = gatewayTokenRespository.findByDeviceId(deviceId);
+		List<GatewayToken> oldTokens = gatewayTokenRepository.findByGatewayId(gatewayId);
 		for (GatewayToken old : oldTokens) {
 			if (old.isActive()) {
 				old.setActive(false);
-				gatewayTokenRespository.save(old);
+				gatewayTokenRepository.save(old);
 			}
 		}
 
 		GatewayToken gatewayToken = new GatewayToken();
-		gatewayToken.setDeviceId(deviceId);
+		gatewayToken.setGatewayId(gatewayId);
 		gatewayToken.setTokenHex(HexConvert.toHexString(token));
 		gatewayToken.setIssuedAt(new Date());
 		gatewayToken.setActive(true);
-		gatewayTokenRespository.save(gatewayToken);
+		gatewayTokenRepository.save(gatewayToken);
 		return token;
 	}
 
 	@Override
-	public byte[] getActiveToken(String deviceId) {
-		GatewayToken token = gatewayTokenRespository.findByDeviceIdAndActiveTrue(deviceId);
+	public byte[] getActiveToken(String gatewayId) {
+		GatewayToken token = gatewayTokenRepository.findByGatewayIdAndActiveTrue(gatewayId);
 		if (token == null || token.getTokenHex() == null) {
 			return null;
 		}
@@ -57,12 +57,12 @@ public class GatewayTokenStoreServiceH2 implements GatewayTokenStoreService {
 	}
 
 	@Override
-	public void invalidateTokens(String deviceId) {
-		List<GatewayToken> tokens = gatewayTokenRespository.findByDeviceId(deviceId);
+	public void invalidateTokens(String gatewayId) {
+		List<GatewayToken> tokens = gatewayTokenRepository.findByGatewayId(gatewayId);
 		for (GatewayToken token : tokens) {
 			if (token.isActive()) {
 				token.setActive(false);
-				gatewayTokenRespository.save(token);
+				gatewayTokenRepository.save(token);
 			}
 		}
 	}

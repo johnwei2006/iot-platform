@@ -12,12 +12,12 @@ import com.sun.jersey.api.client.WebResource;
 import com.sun.jersey.api.client.config.ClientConfig;
 import com.sun.jersey.api.client.config.DefaultClientConfig;
 
-public class DeviceMockWebService {
-	private static Logger logger = LoggerFactory.getLogger(DeviceMockWebService.class);
+public class MockGatewayWebService {
+	private static Logger logger = LoggerFactory.getLogger(MockGatewayWebService.class);
 
 	public static void main(String[] args) {
 		try {
-			DeviceMockWebService sender = new DeviceMockWebService();
+			MockGatewayWebService sender = new MockGatewayWebService();
 			sender.sendServiceData();
 		} catch (Exception e) {
 			e.printStackTrace();
@@ -33,7 +33,7 @@ public class DeviceMockWebService {
 		int serviceType 	= 4;
 		
 		ServiceRequest serviceRequest = new ServiceRequest();
-		serviceRequest.setDeviceId("10200100071");
+		serviceRequest.setGatewayId("10200100071");
 		//serviceRequest.setNodeId(decodedUplinkTransportMessage.getNodeId());
 		serviceRequest.setEventCreationTime(new Date());
 		serviceRequest.setEventId(eventId);
@@ -56,7 +56,7 @@ public class DeviceMockWebService {
 			response.getStatus();
 		} catch (Exception e) {
 			e.printStackTrace();
-			logger.error("Error to call the backend service, device:" + serviceRequest.getDeviceId() + ",service type:" + serviceRequest.getServiceType());
+			logger.error("Error to call the backend service, gateway:" + serviceRequest.getGatewayId() + ",service type:" + serviceRequest.getServiceType());
 			logger.error(e.getMessage());
 		}
 	}

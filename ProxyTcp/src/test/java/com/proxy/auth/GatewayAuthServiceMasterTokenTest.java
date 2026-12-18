@@ -25,9 +25,9 @@ public class GatewayAuthServiceMasterTokenTest {
 		service = new GatewayAuthService();
 		setField("masterToken", MASTER);
 		setField("gatewayTokenStoreService", new GatewayTokenStoreService() {
-			@Override public byte[] issueToken(String deviceId) { return null; }
-			@Override public byte[] getActiveToken(String deviceId) { return null; }
-			@Override public void invalidateTokens(String deviceId) { }
+			@Override public byte[] issueToken(String gatewayId) { return null; }
+			@Override public byte[] getActiveToken(String gatewayId) { return null; }
+			@Override public void invalidateTokens(String gatewayId) { }
 		});
 	}
 
