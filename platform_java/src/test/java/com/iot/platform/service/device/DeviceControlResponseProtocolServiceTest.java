@@ -114,7 +114,7 @@ public class DeviceControlResponseProtocolServiceTest {
 
     private static UplinkMessage message(int eventId) throws Exception {
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId("GW1");
+        message.setGatewayId("GW1");
         message.setServiceType(26);
         message.setEventId(eventId);
         message.setServiceDataDecoded(new ObjectMapper().readTree(

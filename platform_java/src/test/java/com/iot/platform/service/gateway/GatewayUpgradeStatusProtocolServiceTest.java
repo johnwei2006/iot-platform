@@ -52,7 +52,7 @@ public class GatewayUpgradeStatusProtocolServiceTest {
 
     private static UplinkMessage messageWith(int eventId, int status) throws Exception {
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId("GW1");
+        message.setGatewayId("GW1");
         message.setServiceType(92);
         message.setEventId(eventId);
         message.setMessageId(9999);

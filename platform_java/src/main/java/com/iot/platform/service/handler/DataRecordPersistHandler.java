@@ -39,7 +39,7 @@ public class DataRecordPersistHandler implements UplinkHandler {
     @Override
     public void handle(UplinkMessage message) {
         DataRecord rec = new DataRecord();
-        rec.setDeviceId(message.getDeviceId());
+        rec.setDeviceId(message.getGatewayId());
         rec.setServiceType(message.getServiceType());
         rec.setServiceVersion(message.getServiceVersion());
         rec.setServiceData(message.getServiceData());

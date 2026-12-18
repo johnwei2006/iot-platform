@@ -61,7 +61,7 @@ public class UplinkMessageContractTest {
     public void gsonServiceRequestJsonParsesIntoUplinkMessage() throws Exception {
         UplinkMessage up = mapper().readValue(SERVICEREQUEST_JSON, UplinkMessage.class);
 
-        assertEquals("30261203001", up.getDeviceId(), "gatewayId wire key 应映射到 deviceId 字段");
+        assertEquals("30261203001", up.getGatewayId(), "gatewayId wire key 应映射到 gatewayId 字段");
         assertEquals(2, up.getServiceType(), "serviceType 应正确映射");
         assertEquals(5762, up.getMessageId(), "messageId 应正确映射");
         assertEquals("QUJD", up.getServiceData(), "serviceData(base64) 应原样透传");
@@ -72,7 +72,7 @@ public class UplinkMessageContractTest {
     @Test
     public void legacyDeviceIdKeyStillConsumedDuringDeployWindow() throws Exception {
         UplinkMessage up = mapper().readValue(LEGACY_SERVICEREQUEST_JSON, UplinkMessage.class);
-        assertEquals("30261203001", up.getDeviceId(), "旧 deviceId key 应通过 JsonAlias 兼容");
+        assertEquals("30261203001", up.getGatewayId(), "旧 deviceId key 应通过 JsonAlias 兼容");
     }
 
     @Test

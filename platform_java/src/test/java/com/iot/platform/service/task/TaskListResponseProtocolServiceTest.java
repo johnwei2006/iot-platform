@@ -35,7 +35,7 @@ public class TaskListResponseProtocolServiceTest {
                 new TaskListResponseProtocolService(taskRepository, feedback);
 
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId("GW1");
+        message.setGatewayId("GW1");
         message.setServiceType(38);
         message.setEventId(2601);
         JsonNode decoded = new ObjectMapper().readTree(

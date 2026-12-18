@@ -55,7 +55,7 @@ public class DownlinkControllerTest {
 
         ArgumentCaptor<DownlinkMessage> captor = ArgumentCaptor.forClass(DownlinkMessage.class);
         verify(service).process(captor.capture());
-        assertEquals("D1", captor.getValue().getDeviceId());
+        assertEquals("D1", captor.getValue().getGatewayId());
         assertEquals(99, captor.getValue().getServiceType());
         assertEquals("AQI=", captor.getValue().getServiceData());
     }

@@ -7,15 +7,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * 上行消息 DTO：平台从 proxy.uplink 消费到的网关上行数据（JSON），在进程内解码后使用。
- * ProxyTcp 侧 wire key 已统一为 gatewayId（deviceId 为部署窗口兼容别名）；
- * Java 字段名保持 deviceId 不变以避免波及业务调用链。
+ * wire key 与 Java 字段名均已统一为 gatewayId；deviceId 仅作为旧消息的兼容别名保留。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UplinkMessage {
 
     @JsonProperty("gatewayId")
     @JsonAlias("deviceId")
-    private String deviceId;
+    private String gatewayId;
     private String nodeId;
     private int serviceType;
     private int serviceVersion;
@@ -38,12 +37,12 @@ public class UplinkMessage {
     private String decodeStatus;
     private String decodeError;
 
-    public String getDeviceId() {
-        return deviceId;
+    public String getGatewayId() {
+        return gatewayId;
     }
 
-    public void setDeviceId(String deviceId) {
-        this.deviceId = deviceId;
+    public void setGatewayId(String gatewayId) {
+        this.gatewayId = gatewayId;
     }
 
     public String getNodeId() {

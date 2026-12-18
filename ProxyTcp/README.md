@@ -127,7 +127,7 @@ com.proxy
 | 下行订阅 | `iot.exchange` (topic) | `proxy.downlink` | `DownlinkMessage` JSON（platform_java 发出，字段对齐 `ServiceRequest`） | **活跃**（Spring AMQP `@RabbitListener`） |
 | 遗留直连 | `/kebai/link/v5` (DIRECT) | routing `up`/`down` | 原始字节 | **已删除**（`amq` 包已清理，原遗留直连交换器不再使用） |
 
-`ServiceRequest` 字段：`deviceId`、`nodeId`、`eventId`、`eventCreationTime`、`serviceType`、`serviceVersion`、`serviceDataEncoding`、`serviceDataProtocolVersion`、`serviceEncryption`、`serviceData`（原始设备协议字节，经 `JsonUtils` 以 **base64 字符串** 读写，与 platform_java 的 `UplinkMessage`/`DownlinkMessage`(`String`) 一致）。
+`ServiceRequest` 字段：`gatewayId`（旧消息兼容别名 `deviceId`）、`nodeId`、`eventId`、`eventCreationTime`、`serviceType`、`serviceVersion`、`serviceDataEncoding`、`serviceDataProtocolVersion`、`serviceEncryption`、`serviceData`（原始设备协议字节，经 `JsonUtils` 以 **base64 字符串** 读写，与 platform_java 的 `UplinkMessage`/`DownlinkMessage`(`String`) 一致）。
 
 ---
 

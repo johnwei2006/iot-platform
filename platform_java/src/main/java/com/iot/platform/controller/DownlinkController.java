@@ -21,7 +21,7 @@ public class DownlinkController {
 
     @PostMapping("/{id}/downlink")
     public ApiResponse<?> downlink(@PathVariable String id, @RequestBody DownlinkMessage dm) {
-        dm.setDeviceId(id);
+        dm.setGatewayId(id);
         DownlinkProtocolService service = protocolServiceRegistry.find(dm.getServiceType());
         if (service == null) {
             return ApiResponse.fail(400, "unsupported serviceType: " + dm.getServiceType());

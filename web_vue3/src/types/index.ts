@@ -235,7 +235,7 @@ export interface Alarm {
 
 /** 下行指令载荷（对齐后台 DownlinkMessage） */
 export interface DownlinkPayload {
-  deviceId?: string;
+  gatewayId?: string;
   nodeId?: string;
   serviceType: number;
   serviceVersion: number;

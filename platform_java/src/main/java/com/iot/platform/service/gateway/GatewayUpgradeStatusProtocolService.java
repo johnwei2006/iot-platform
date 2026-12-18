@@ -36,7 +36,7 @@ public class GatewayUpgradeStatusProtocolService extends AbstractUplinkProtocolS
             feedback.put("percent", percent);
             feedback.put("nodeId", decoded.path("nodeId").asText());
         }
-        feedbackService.markCommandFeedback(message == null ? null : message.getDeviceId(),
+        feedbackService.markCommandFeedback(message == null ? null : message.getGatewayId(),
                 serviceType().getCode(), feedback, message == null ? 0 : message.getEventId());
         return ProcessResult.success(1, 0);
     }

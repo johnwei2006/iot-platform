@@ -17,7 +17,7 @@ public class DownlinkMessageContractTest {
     @Test
     public void structuredPayloadIsSerializedForDtmEncoding() throws Exception {
         DownlinkMessage dm = new DownlinkMessage();
-        dm.setDeviceId("30261203001");
+        dm.setGatewayId("30261203001");
         dm.setServiceType(99);
         dm.setServiceDataEncoding(2);
         dm.setServiceDataProtocolVersion(1);
@@ -37,7 +37,7 @@ public class DownlinkMessageContractTest {
     @Test
     public void legacyBase64PayloadStillSupported() throws Exception {
         DownlinkMessage dm = new DownlinkMessage();
-        dm.setDeviceId("g1");
+        dm.setGatewayId("g1");
         dm.setServiceType(99);
         dm.setServiceData("AQI=");
 

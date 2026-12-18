@@ -68,19 +68,19 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
         } catch (RuntimeException e) {
             log.error("failed to send downlink: device={} node={} serviceType={} serviceVersion={} "
                             + "messageId={} eventId={} exchange={} routingKey={}",
-                    text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                    text(message.getGatewayId()), text(message.getNodeId()), message.getServiceType(),
                     message.getServiceVersion(), message.getMessageId(), message.getEventId(), exchange, routingKey, e);
             deadLetter(rawBody, message);
             throw e instanceof DownlinkPublishException ? e : new DownlinkPublishException(
-                    "downlink to device " + message.getDeviceId() + " failed: " + e.getMessage(), e);
+                    "downlink to device " + message.getGatewayId() + " failed: " + e.getMessage(), e);
         } catch (Exception e) {
             log.error("failed to serialize downlink: device={} node={} serviceType={} serviceVersion={} "
                             + "messageId={} eventId={}",
-                    text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                    text(message.getGatewayId()), text(message.getNodeId()), message.getServiceType(),
                     message.getServiceVersion(), message.getMessageId(), message.getEventId(), e);
             deadLetter(rawBody, message);
             throw new DownlinkPublishException(
-                    "serialize downlink to device " + message.getDeviceId() + " failed: " + e.getMessage(), e);
+                    "serialize downlink to device " + message.getGatewayId() + " failed: " + e.getMessage(), e);
         }
     }
 
@@ -101,7 +101,7 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
                         + "ServiceData     : {}\n"
                         + "Exchange        : {}\n"
                         + "Routing key     : {}",
-                text(message.getDeviceId()), text(message.getNodeId()), message.getServiceType(),
+                text(message.getGatewayId()), text(message.getNodeId()), message.getServiceType(),
                 message.getServiceVersion(), message.getMessageId(), message.getEventId(), envelopeSize,
                 serviceDataSize(message.getServiceData()), abbreviate(message.getServiceData(), 256),
                 exchange, routingKey);
@@ -121,7 +121,7 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
             publisher.publish(MqConstants.DLX, MqConstants.DLQ, new Message(rawBody, props));
         } catch (RuntimeException dlqError) {
             log.error("failed to dead-letter downlink: device={} serviceType={} messageId={}: {}",
-                    text(message.getDeviceId()), message.getServiceType(), message.getMessageId(),
+                    text(message.getGatewayId()), message.getServiceType(), message.getMessageId(),
                     dlqError.getMessage());
         }
     }

@@ -31,7 +31,7 @@ public class GatewayInfoReportProtocolServiceTest {
                 new GatewayInfoReportProtocolService(historyRepository, feedback);
 
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId("GW1");
+        message.setGatewayId("GW1");
         message.setServiceType(6);
         message.setEventId(6601);
         message.setTimestamp(1_700_000_000_000L);

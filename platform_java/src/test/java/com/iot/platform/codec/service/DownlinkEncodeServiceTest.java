@@ -53,7 +53,7 @@ public class DownlinkEncodeServiceTest {
     @Test
     public void resolvedProfileDefaultsAreWrittenBackToOutboundMessage() {
         DownlinkMessage dm = new DownlinkMessage();
-        dm.setDeviceId("D2");
+        dm.setGatewayId("D2");
         dm.setServiceType(99);
         ObjectNode decoded = mapper.createObjectNode();
         decoded.put("appType", 1);
@@ -119,7 +119,7 @@ public class DownlinkEncodeServiceTest {
 
     private DownlinkMessage message(int serviceType) {
         DownlinkMessage dm = new DownlinkMessage();
-        dm.setDeviceId("D1");
+        dm.setGatewayId("D1");
         dm.setServiceType(serviceType);
         dm.setServiceVersion(1);
         dm.setServiceDataEncoding(2);

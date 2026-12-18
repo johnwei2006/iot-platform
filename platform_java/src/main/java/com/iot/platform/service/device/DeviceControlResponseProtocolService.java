@@ -47,7 +47,7 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
         String nodeId = decoded.path("nodeId").asText(null);
         JsonNode devices = decoded.path("devices");
         if (nodeId == null || !devices.isArray()) {
-            log.debug("device control feedback without nodeId/devices: deviceId={}", message.getDeviceId());
+            log.debug("device control feedback without nodeId/devices: deviceId={}", message.getGatewayId());
             return ProcessResult.success(0, 1);
         }
         int eventId = message.getEventId();
@@ -70,7 +70,7 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
                 }
             } else {
                 List<ControlLog> pending = controlLogRepository.findAll(Wrappers.<ControlLog>lambdaQuery()
-                        .eq(ControlLog::getDeviceId, message.getDeviceId())
+                        .eq(ControlLog::getDeviceId, message.getGatewayId())
                         .eq(ControlLog::getNodeId, nodeId)
                         .eq(ControlLog::getChannel, channel)
                         .eq(ControlLog::getResult, ControlExecutionService.RESULT_PENDING)
@@ -112,7 +112,7 @@ public class DeviceControlResponseProtocolService extends AbstractUplinkProtocol
         ObjectNode feedback = JsonNodeFactory.instance.objectNode();
         feedback.put("result", ok ? "SUCCESS" : "FAIL");
         feedback.put("message", ok ? "device control success" : "device control failed");
-        feedbackService.markCommandFeedback(message.getDeviceId(), serviceType().getCode(),
+        feedbackService.markCommandFeedback(message.getGatewayId(), serviceType().getCode(),
                 feedback, message.getEventId());
     }
 }

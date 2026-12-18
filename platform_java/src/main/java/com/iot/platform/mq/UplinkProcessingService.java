@@ -140,7 +140,7 @@ public class UplinkProcessingService {
     }
 
     private String deviceId(UplinkMessage message) {
-        return message == null || message.getDeviceId() == null ? "-" : message.getDeviceId();
+        return message == null || message.getGatewayId() == null ? "-" : message.getGatewayId();
     }
 
     private int serviceType(UplinkMessage message) {

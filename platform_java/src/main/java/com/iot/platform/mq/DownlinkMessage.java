@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * 下行消息 DTO：平台在进程内把 serviceDataDecoded 编码为二进制后直接发布到 proxy.downlink，送网关（ProxyTcp）。
- * wire key 已统一为 gatewayId（与 ProxyTcp ServiceRequest 对齐）；Java 字段名保持 deviceId 不变。
+ * wire key 与 Java 字段名均已统一为 gatewayId（与 ProxyTcp ServiceRequest 对齐）。
  * 既支持旧的 base64 serviceData，也支持结构化 serviceDataDecoded（由内置编解码服务编码为二进制）。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -15,7 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 public class DownlinkMessage {
 
     @JsonProperty("gatewayId")
-    private String deviceId;
+    private String gatewayId;
     private String nodeId;
     private int serviceType;
     private int serviceVersion;
@@ -30,7 +30,7 @@ public class DownlinkMessage {
     private String requestId;
     /** 配置/控制命令类型，例如 RADIO、NODE、REBOOT。 */
     private String commandType;
-    /** 业务归属网关编码；为空时回退到 deviceId。 */
+    /** 业务归属网关编码；为空时回退到 gatewayId。 */
     private String gatewayCode;
     /** 操作人，写入命令日志。 */
     private String createdBy;
@@ -41,12 +41,12 @@ public class DownlinkMessage {
     /** 结构化业务字段；存在时内置编解码服务会优先用它编码二进制 serviceData */
     private JsonNode serviceDataDecoded;
 
-    public String getDeviceId() {
-        return deviceId;
+    public String getGatewayId() {
+        return gatewayId;
     }
 
-    public void setDeviceId(String deviceId) {
-        this.deviceId = deviceId;
+    public void setGatewayId(String gatewayId) {
+        this.gatewayId = gatewayId;
     }
 
     public String getNodeId() {

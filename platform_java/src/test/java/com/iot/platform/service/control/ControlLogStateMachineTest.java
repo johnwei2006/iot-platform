@@ -120,7 +120,7 @@ class ControlLogStateMachineTest {
 
         DownlinkMessage message = svc.buildControlMessage(entry, "ON", null);
 
-        assertEquals("30261128001", message.getDeviceId());
+        assertEquals("30261128001", message.getGatewayId());
         assertEquals("b0261216001", message.getNodeId());
     }
 }

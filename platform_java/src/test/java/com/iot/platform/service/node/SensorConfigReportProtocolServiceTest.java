@@ -97,7 +97,7 @@ public class SensorConfigReportProtocolServiceTest {
 
     private UplinkMessage message(String decodedJson) throws Exception {
         UplinkMessage up = new UplinkMessage();
-        up.setDeviceId("GW1");
+        up.setGatewayId("GW1");
         up.setServiceType(0x10);
         up.setDecodeStatus("OK");
         up.setServiceDataDecoded(mapper.readTree(decodedJson));

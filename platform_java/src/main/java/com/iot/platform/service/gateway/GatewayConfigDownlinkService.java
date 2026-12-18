@@ -86,7 +86,7 @@ public class GatewayConfigDownlinkService {
         commandLogRepository.save(record);
 
         DownlinkMessage message = new DownlinkMessage();
-        message.setDeviceId(deviceId != null && !deviceId.isEmpty() ? deviceId : gatewayCode);
+        message.setGatewayId(deviceId != null && !deviceId.isEmpty() ? deviceId : gatewayCode);
         message.setServiceType(serviceType);
         message.setServiceDataDecoded(mapper.valueToTree(decoded));
         message.setEventId(record.getEventId());

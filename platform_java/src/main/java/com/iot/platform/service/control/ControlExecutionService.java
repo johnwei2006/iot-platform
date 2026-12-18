@@ -158,7 +158,7 @@ public class ControlExecutionService {
         d.put("value", value);
 
         DownlinkMessage message = new DownlinkMessage();
-        message.setDeviceId(resolveGatewayCode(entry));
+        message.setGatewayId(resolveGatewayCode(entry));
         message.setNodeId(entry.getNodeId());
         message.setServiceType(ServiceType.GATEWAY_DEVICE_CONTROL.getCode());
         message.setServiceVersion(1);

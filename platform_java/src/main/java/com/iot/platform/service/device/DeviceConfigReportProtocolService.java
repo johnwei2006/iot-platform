@@ -26,7 +26,7 @@ public class DeviceConfigReportProtocolService extends AbstractUplinkProtocolSer
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
-        String gatewayCode = message == null ? null : message.getDeviceId();
+        String gatewayCode = message == null ? null : message.getGatewayId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "DEVICE", decoded, reportedAt);
         feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
                 message == null ? 0 : message.getEventId());

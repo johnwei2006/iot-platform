@@ -82,7 +82,7 @@ public class ThresholdAlarmHandler implements UplinkHandler {
             if (channel < 0) {
                 continue;
             }
-            SensorMetadata meta = registry.resolve(message.getDeviceId(),
+            SensorMetadata meta = registry.resolve(message.getGatewayId(),
                     decoded.path("nodeId").asText(""), channel);
             String metric = ConditionRuleEvaluateHandler.metricKey(meta.getSensorType());
             if (metric == null) {
@@ -93,11 +93,11 @@ public class ThresholdAlarmHandler implements UplinkHandler {
                 continue;
             }
             // 传感器级阈值优先：iot_sensor 配置了 warn_min/warn_max 时不再走网关级 MetricThreshold
-            if (raiseSensorAlarmIfExceeds(message.getDeviceId(),
+            if (raiseSensorAlarmIfExceeds(message.getGatewayId(),
                     decoded.path("nodeId").asText(""), channel, meta.getSensorCode(), value)) {
                 continue;
             }
-            evaluate(message.getDeviceId(), metric, value);
+            evaluate(message.getGatewayId(), metric, value);
         }
     }
 

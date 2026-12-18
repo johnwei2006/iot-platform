@@ -87,12 +87,12 @@ public class BusinessDispatcherHandler implements UplinkHandler {
             result = service.process(message);
         } catch (Exception e) {
             log.error("protocol service failed: deviceId={} serviceType={} service={} reason={}",
-                    message.getDeviceId(), message.getServiceType(),
+                    message.getGatewayId(), message.getServiceType(),
                     service.getClass().getSimpleName(), e.getMessage());
             result = ProcessResult.failure(service.getClass().getSimpleName() + ": " + e.getMessage());
         }
         log.info("uplink protocol dispatch: deviceId={} serviceType={} result={} costMs={}",
-                message.getDeviceId(), message.getServiceType(), result,
+                message.getGatewayId(), message.getServiceType(), result,
                 System.currentTimeMillis() - start);
         return result;
     }

@@ -25,7 +25,7 @@ public class SensorConfigProtocolService extends AbstractDownlinkProtocolService
     @Override
     public ProcessResult process(DownlinkMessage message) {
         if (message != null && message.getServiceDataDecoded() != null) {
-            support.apply(message.getDeviceId(), message.getNodeId(), message.getServiceDataDecoded());
+            support.apply(message.getGatewayId(), message.getNodeId(), message.getServiceDataDecoded());
         }
         return super.process(message);
     }

@@ -70,7 +70,7 @@ public class ProxyUplinkConsumer extends AckConsumerSupport {
                         + "Protocol        : {}\n"
                         + "Decode status   : {}\n"
                         + "Transaction type: {}",
-                text(up.getDeviceId()), text(up.getNodeId()), up.getServiceType(), up.getServiceVersion(),
+                text(up.getGatewayId()), text(up.getNodeId()), up.getServiceType(), up.getServiceVersion(),
                 up.getMessageId(), up.getEventId(), envelopeSize, serviceDataSize(up.getServiceData()),
                 abbreviate(up.getServiceData(), 256),
                 text(up.getProtocolName()), text(up.getDecodeStatus()), text(up.getTransactionType()));

@@ -53,8 +53,8 @@ public class GatewayTimeSyncRequestProtocolService extends AbstractUplinkProtoco
 
     @Override
     public ProcessResult process(UplinkMessage message) {
-        if (message == null || message.getDeviceId() == null || message.getDeviceId().isEmpty()) {
-            return ProcessResult.skipped("0x04 without deviceId");
+        if (message == null || message.getGatewayId() == null || message.getGatewayId().isEmpty()) {
+            return ProcessResult.skipped("0x04 without gatewayId");
         }
         ZonedDateTime now = ZonedDateTime.now(clock);
         ObjectNode decoded = mapper.createObjectNode();
@@ -66,18 +66,18 @@ public class GatewayTimeSyncRequestProtocolService extends AbstractUplinkProtoco
         decoded.put("second", now.getSecond());
 
         DownlinkMessage downlink = new DownlinkMessage();
-        downlink.setDeviceId(message.getDeviceId());
+        downlink.setGatewayId(message.getGatewayId());
         downlink.setEventId(message.getEventId());
         downlink.setMessageId(0);
         downlink.setServiceDataDecoded(decoded);
 
         // 失败时异常向上抛出，由 BusinessDispatcherHandler 捕获降级，不影响上行 ACK。
         timeSyncResponseService.process(downlink);
-        markTimeSync(message.getDeviceId(), now);
+        markTimeSync(message.getGatewayId(), now);
 
         log.info("gateway time sync handled: deviceId={} eventId={} responded 0x03 time={} (uplink pipeline, "
                         + "same log stream as gateway online/offline)",
-                message.getDeviceId(), message.getEventId(), decoded);
+                message.getGatewayId(), message.getEventId(), decoded);
         return ProcessResult.success(1, 0);
     }
 

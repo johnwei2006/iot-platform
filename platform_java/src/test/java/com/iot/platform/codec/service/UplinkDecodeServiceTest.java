@@ -67,7 +67,7 @@ public class UplinkDecodeServiceTest {
 
         assertEquals("FAILED", up.getDecodeStatus());
         assertTrue(up.getDecodeError().contains("serviceType"));
-        assertEquals("D1", up.getDeviceId());
+        assertEquals("D1", up.getGatewayId());
     }
 
     @Test

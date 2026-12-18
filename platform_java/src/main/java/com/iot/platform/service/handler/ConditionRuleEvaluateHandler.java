@@ -68,7 +68,7 @@ public class ConditionRuleEvaluateHandler implements UplinkHandler {
             if (channel < 0) {
                 continue;
             }
-            SensorMetadata meta = registry.resolve(message.getDeviceId(), nodecode, channel);
+            SensorMetadata meta = registry.resolve(message.getGatewayId(), nodecode, channel);
             String metric = metricKey(meta.getSensorType());
             if (metric == null) {
                 continue;
@@ -80,7 +80,7 @@ public class ConditionRuleEvaluateHandler implements UplinkHandler {
             try {
                 // 新规则 metricDeviceId 存传感器编码；旧规则存上报设备编码（stationcode），两者都评估以兼容
                 Set<String> metricIds = new LinkedHashSet<>();
-                metricIds.add(message.getDeviceId());
+                metricIds.add(message.getGatewayId());
                 String sensorCode = meta.getSensorCode();
                 if (sensorCode != null && !sensorCode.trim().isEmpty()) {
                     metricIds.add(sensorCode.trim());
@@ -90,7 +90,7 @@ public class ConditionRuleEvaluateHandler implements UplinkHandler {
                 }
             } catch (RuntimeException e) {
                 log.warn("condition rule evaluate failed: device={} metric={} err={}",
-                        message.getDeviceId(), metric, e.getMessage());
+                        message.getGatewayId(), metric, e.getMessage());
             }
         }
     }

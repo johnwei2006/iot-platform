@@ -19,10 +19,10 @@ public class NoopUplinkProtocolService extends AbstractUplinkProtocolService {
     public ProcessResult process(UplinkMessage message) {
         if (serviceType().isUnsupported()) {
             log.warn("unsupported uplink protocol ignored: serviceType={} deviceId={}",
-                    serviceType().getCode(), message == null ? null : message.getDeviceId());
+                    serviceType().getCode(), message == null ? null : message.getGatewayId());
         } else {
             log.debug("uplink protocol has no business action: serviceType={} deviceId={}",
-                    serviceType().getCode(), message == null ? null : message.getDeviceId());
+                    serviceType().getCode(), message == null ? null : message.getGatewayId());
         }
         return ProcessResult.success(0, 0);
     }

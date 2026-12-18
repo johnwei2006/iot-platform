@@ -140,7 +140,7 @@ public class BusinessDispatcherHandlerTest {
     private UplinkMessage message(int serviceType, String decodedJson, String decodeStatus)
             throws Exception {
         UplinkMessage up = new UplinkMessage();
-        up.setDeviceId("GW1");
+        up.setGatewayId("GW1");
         up.setServiceType(serviceType);
         up.setDecodeStatus(decodeStatus);
         if (decodedJson != null) {

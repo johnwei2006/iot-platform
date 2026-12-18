@@ -45,7 +45,7 @@ public class DownlinkEncodeService {
             throw new CodecRejectException("downlink envelope has no numeric serviceType");
         }
         DownlinkMessage out = copyOf(source);
-        DeviceProfile profile = profileCache.merge(out.getDeviceId(), profileOf(out));
+        DeviceProfile profile = profileCache.merge(out.getGatewayId(), profileOf(out));
         out.setServiceVersion(profile.effectiveServiceVersion());
         out.setServiceDataEncoding(profile.effectiveServiceDataEncoding());
         out.setServiceDataProtocolVersion(profile.effectiveServiceDataProtocolVersion());
@@ -64,7 +64,7 @@ public class DownlinkEncodeService {
             out.setServiceData(Base64.getEncoder().encodeToString(bytes));
             log.info("downlink encode: device={} node={} serviceType={} serviceVersion={} messageId={} "
                             + "eventId={} serviceDataBytes={} encoding={} protocolVersion={} encryption={}",
-                    text(out.getDeviceId()), text(out.getNodeId()), out.getServiceType(), out.getServiceVersion(),
+                    text(out.getGatewayId()), text(out.getNodeId()), out.getServiceType(), out.getServiceVersion(),
                     out.getMessageId(), out.getEventId(), bytes.length, out.getServiceDataEncoding(),
                     out.getServiceDataProtocolVersion(), out.getServiceEncryption());
             if (log.isDebugEnabled()) {
@@ -94,7 +94,7 @@ public class DownlinkEncodeService {
 
     private static DownlinkMessage copyOf(DownlinkMessage source) {
         DownlinkMessage copy = new DownlinkMessage();
-        copy.setDeviceId(source.getDeviceId());
+        copy.setGatewayId(source.getGatewayId());
         copy.setNodeId(source.getNodeId());
         copy.setServiceType(source.getServiceType());
         copy.setServiceVersion(source.getServiceVersion());

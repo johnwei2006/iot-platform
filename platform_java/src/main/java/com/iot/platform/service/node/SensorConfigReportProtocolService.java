@@ -29,7 +29,7 @@ public class SensorConfigReportProtocolService extends AbstractUplinkProtocolSer
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
-        String gatewayCode = message == null ? null : message.getDeviceId();
+        String gatewayCode = message == null ? null : message.getGatewayId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "SENSOR", decoded, reportedAt);
         ProcessResult result = support.apply(gatewayCode,
                 message == null ? null : message.getNodeId(), decoded);

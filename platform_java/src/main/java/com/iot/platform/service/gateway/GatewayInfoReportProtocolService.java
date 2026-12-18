@@ -31,7 +31,7 @@ public class GatewayInfoReportProtocolService extends AbstractUplinkProtocolServ
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
-        String gatewayCode = message == null ? null : message.getDeviceId();
+        String gatewayCode = message == null ? null : message.getGatewayId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "INFO", decoded, reportedAt);
 
         int processed = 0;

@@ -18,8 +18,8 @@ public class DownlinkValidationHandler implements DownlinkHandler {
 
     @Override
     public void handle(DownlinkMessage message) {
-        if (message == null || message.getDeviceId() == null || message.getDeviceId().trim().isEmpty()) {
-            throw new IllegalArgumentException("deviceId is required for downlink");
+        if (message == null || message.getGatewayId() == null || message.getGatewayId().trim().isEmpty()) {
+            throw new IllegalArgumentException("gatewayId is required for downlink");
         }
     }
 }

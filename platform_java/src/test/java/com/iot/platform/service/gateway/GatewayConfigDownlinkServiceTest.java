@@ -52,7 +52,7 @@ public class GatewayConfigDownlinkServiceTest {
 
         assertEquals(1, handler.messages.size());
         DownlinkMessage sent = handler.messages.get(0);
-        assertEquals("GW1", sent.getDeviceId());
+        assertEquals("GW1", sent.getGatewayId());
         assertEquals(9, sent.getServiceType());
         assertNotNull(sent.getServiceDataDecoded());
         assertEquals(2, sent.getServiceDataDecoded().path("loraFreqGroup").asInt());

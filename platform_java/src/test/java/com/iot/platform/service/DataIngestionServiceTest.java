@@ -30,7 +30,7 @@ public class DataIngestionServiceTest {
     @Test
     public void delegatesToProcessingService() throws Exception {
         UplinkMessage up = new UplinkMessage();
-        up.setDeviceId("D1");
+        up.setGatewayId("D1");
         up.setServiceType(24);
         Message msg = new Message(objectMapper.writeValueAsBytes(up), new MessageProperties());
 
@@ -38,7 +38,7 @@ public class DataIngestionServiceTest {
 
         ArgumentCaptor<UplinkMessage> captor = ArgumentCaptor.forClass(UplinkMessage.class);
         verify(processingService).process(captor.capture());
-        assertEquals("D1", captor.getValue().getDeviceId());
+        assertEquals("D1", captor.getValue().getGatewayId());
         assertEquals(24, captor.getValue().getServiceType());
     }
 

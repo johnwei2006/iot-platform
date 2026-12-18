@@ -45,7 +45,7 @@ public class GatewayTimeSyncRequestProtocolServiceTest {
 
     private UplinkMessage uplink(String deviceId, int eventId) {
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId(deviceId);
+        message.setGatewayId(deviceId);
         message.setServiceType(4);
         message.setEventId(eventId);
         return message;
@@ -63,7 +63,7 @@ public class GatewayTimeSyncRequestProtocolServiceTest {
         ArgumentCaptor<DownlinkMessage> captor = ArgumentCaptor.forClass(DownlinkMessage.class);
         verify(responseService).process(captor.capture());
         DownlinkMessage downlink = captor.getValue();
-        assertEquals("GW0001", downlink.getDeviceId());
+        assertEquals("GW0001", downlink.getGatewayId());
         // 业务关联键：0x03 回显 0x04 的同一 eventId
         assertEquals(12345, downlink.getEventId());
         // 传输层 messageId 由 ProxyTcp 分配，平台侧保持 0

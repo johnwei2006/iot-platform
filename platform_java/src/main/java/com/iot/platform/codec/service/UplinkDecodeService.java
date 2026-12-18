@@ -72,7 +72,7 @@ public class UplinkDecodeService {
         }
         int serviceType = typeNode.intValue();
 
-        DeviceProfile profile = profileCache.merge(uplink.getDeviceId(), profileOf(root));
+        DeviceProfile profile = profileCache.merge(uplink.getGatewayId(), profileOf(root));
         byte[] data;
         try {
             data = decodeBase64(uplink.getServiceData());
@@ -111,7 +111,7 @@ public class UplinkDecodeService {
 
     private UplinkMessage fail(UplinkMessage uplink, String error) {
         log.error("uplink envelope error: device={} node={} serviceType={} messageId={} eventId={} error={}",
-                text(uplink.getDeviceId()), text(uplink.getNodeId()), uplink.getServiceType(),
+                text(uplink.getGatewayId()), text(uplink.getNodeId()), uplink.getServiceType(),
                 uplink.getMessageId(), uplink.getEventId(), error);
         if (!properties.isFailOpen()) {
             throw new CodecRejectException(error);
@@ -127,7 +127,7 @@ public class UplinkDecodeService {
                 || result.getStatus() == DecodeResult.Status.EMPTY) {
             log.info("uplink decode: device={} node={} serviceType={} serviceVersion={} messageId={} "
                             + "eventId={} serviceDataBytes={} protocol={} status={}",
-                    text(message.getDeviceId()), text(message.getNodeId()), serviceType,
+                    text(message.getGatewayId()), text(message.getNodeId()), serviceType,
                     message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
                     result.getProtocolName(), result.getStatus());
             if (log.isDebugEnabled()) {
@@ -138,14 +138,14 @@ public class UplinkDecodeService {
         if (result.getStatus() == DecodeResult.Status.FAILED) {
             log.warn("uplink decode failed: device={} node={} serviceType={} serviceVersion={} "
                             + "messageId={} eventId={} serviceDataBytes={} reason={}",
-                    text(message.getDeviceId()), text(message.getNodeId()), serviceType,
+                    text(message.getGatewayId()), text(message.getNodeId()), serviceType,
                     message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
                     result.getReason());
         } else if (warnedUnknown.add(serviceType)) {
             log.warn("uplink unsupported: device={} node={} serviceType=0x{} serviceVersion={} "
                             + "messageId={} eventId={} serviceDataBytes={} protocol={} reason={} "
                             + "(further messages suppressed)",
-                    text(message.getDeviceId()), text(message.getNodeId()), Integer.toHexString(serviceType),
+                    text(message.getGatewayId()), text(message.getNodeId()), Integer.toHexString(serviceType),
                     message.getServiceVersion(), message.getMessageId(), message.getEventId(), length,
                     result.getProtocolName(), result.getReason());
         }

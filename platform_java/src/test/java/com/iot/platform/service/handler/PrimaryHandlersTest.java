@@ -128,7 +128,7 @@ public class PrimaryHandlersTest {
 
     private UplinkMessage uplink(String deviceId, int serviceType) {
         UplinkMessage up = new UplinkMessage();
-        up.setDeviceId(deviceId);
+        up.setGatewayId(deviceId);
         up.setServiceType(serviceType);
         return up;
     }

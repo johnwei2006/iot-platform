@@ -36,9 +36,9 @@ public class GatewayOnlineHandler implements UplinkHandler {
 
     @Override
     public void handle(UplinkMessage message) {
-        Gateway device = deviceRepository.findByDeviceId(message.getDeviceId()).orElseGet(() -> {
+        Gateway device = deviceRepository.findByDeviceId(message.getGatewayId()).orElseGet(() -> {
             Gateway created = new Gateway();
-            created.setDeviceId(message.getDeviceId());
+            created.setDeviceId(message.getGatewayId());
             created.setCreatedAt(new Date());
             return created;
         });

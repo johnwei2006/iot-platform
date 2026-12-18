@@ -149,7 +149,7 @@ public class GatewayRealtimeStatusServiceTest {
 
     private UplinkMessage uplink(String deviceId) {
         UplinkMessage up = new UplinkMessage();
-        up.setDeviceId(deviceId);
+        up.setGatewayId(deviceId);
         up.setNodeId("NODE-2");
         up.setServiceType(24);
         up.setServiceVersion(1);

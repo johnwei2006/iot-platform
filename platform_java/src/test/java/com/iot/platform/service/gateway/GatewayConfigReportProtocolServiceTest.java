@@ -24,7 +24,7 @@ public class GatewayConfigReportProtocolServiceTest {
                 new GatewayConfigReportProtocolService(configService, feedback);
 
         UplinkMessage message = new UplinkMessage();
-        message.setDeviceId("GW1");
+        message.setGatewayId("GW1");
         message.setServiceType(8);
         message.setEventId(8801);
         JsonNode decoded = new ObjectMapper().readTree("{\"configVersion\":4}");

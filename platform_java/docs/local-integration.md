@@ -140,7 +140,7 @@ sent downlink to device 30261203001 serviceType=101 exchange=iot.exchange routin
 
 ```json
 {
-  "deviceId": "30261203001",
+  "gatewayId": "30261203001",
   "serviceType": 101,
   "serviceVersion": 1,
   "serviceDataEncoding": 2,

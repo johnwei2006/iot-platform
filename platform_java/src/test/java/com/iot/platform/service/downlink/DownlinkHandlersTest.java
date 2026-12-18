@@ -30,7 +30,7 @@ public class DownlinkHandlersTest {
     public void validationAcceptsNonBlankDeviceId() {
         DownlinkMessage dm = message("D1");
         new DownlinkValidationHandler().handle(dm);
-        assertEquals("D1", dm.getDeviceId());
+        assertEquals("D1", dm.getGatewayId());
     }
 
     @Test
@@ -39,7 +39,7 @@ public class DownlinkHandlersTest {
             new DownlinkValidationHandler().handle(message("  "));
             fail("blank deviceId should be rejected");
         } catch (IllegalArgumentException e) {
-            assertEquals("deviceId is required for downlink", e.getMessage());
+            assertEquals("gatewayId is required for downlink", e.getMessage());
         }
     }
 
@@ -162,7 +162,7 @@ public class DownlinkHandlersTest {
 
     private DownlinkMessage message(String deviceId) {
         DownlinkMessage dm = new DownlinkMessage();
-        dm.setDeviceId(deviceId);
+        dm.setGatewayId(deviceId);
         return dm;
     }
 }

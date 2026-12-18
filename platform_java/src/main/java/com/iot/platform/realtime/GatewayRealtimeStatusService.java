@@ -74,7 +74,7 @@ public class GatewayRealtimeStatusService {
         if (!properties.isEnabled() || message == null) {
             return;
         }
-        String deviceId = JsonNodeUtils.text(message.getDeviceId());
+        String deviceId = JsonNodeUtils.text(message.getGatewayId());
         if (deviceId.isEmpty()) {
             return;
         }

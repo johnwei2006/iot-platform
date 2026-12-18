@@ -47,12 +47,12 @@ public class DownlinkService {
             try {
                 handler.handle(message);
                 log.debug("downlink step ok: step={} deviceId={} serviceType={} costMs={}",
-                        handler.name(), message == null ? "-" : message.getDeviceId(),
+                        handler.name(), message == null ? "-" : message.getGatewayId(),
                         message == null ? -1 : message.getServiceType(),
                         System.currentTimeMillis() - start);
             } catch (Exception e) {
                 log.error("downlink step failed: step={} deviceId={} serviceType={} costMs={} reason={}",
-                        handler.name(), message == null ? "-" : message.getDeviceId(),
+                        handler.name(), message == null ? "-" : message.getGatewayId(),
                         message == null ? -1 : message.getServiceType(),
                         System.currentTimeMillis() - start, e.getMessage(), e);
                 throw e instanceof RuntimeException ? (RuntimeException) e : new RuntimeException(e);

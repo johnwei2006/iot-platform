@@ -78,14 +78,14 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         JsonNode sensors = decoded == null || !decoded.isObject() ? null : decoded.get("sensors");
         if (sensors == null || !sensors.isArray()) {
             log.warn("sensor data report without sensors array: deviceId={} serviceType={}",
-                    message.getDeviceId(), message.getServiceType());
+                    message.getGatewayId(), message.getServiceType());
             markNodeOnline(resolveNodeCode(message, decoded));
             markFeedback(message, decoded);
             return ProcessResult.success(0, 1);
         }
 
         long ts = resolveTimestamp(decoded.get("collectTime"), fallbackMillis(message));
-        String stationcode = JsonNodeUtils.text(message.getDeviceId());
+        String stationcode = JsonNodeUtils.text(message.getGatewayId());
         String nodecode = resolveNodeCode(message, decoded);
 
         List<SensorReading> readings = new ArrayList<SensorReading>();
@@ -136,7 +136,7 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
         feedback.put("result", collectResponse == 0 ? "SUCCESS" : "FAIL");
         feedback.put("message", collectResponse == 0 ? "sensor data report success"
                 : "sensor data report failed: " + collectResponse);
-        feedbackService.markCommandFeedback(message.getDeviceId(), serviceType().getCode(),
+        feedbackService.markCommandFeedback(message.getGatewayId(), serviceType().getCode(),
                 feedback, message.getEventId());
     }
 
