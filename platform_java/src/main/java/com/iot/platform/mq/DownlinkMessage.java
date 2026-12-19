@@ -41,6 +41,23 @@ public class DownlinkMessage {
     /** 结构化业务字段；存在时内置编解码服务会优先用它编码二进制 serviceData */
     private JsonNode serviceDataDecoded;
 
+    /** 下行目标类型：空/BUILTIN 走网关，THIRD_MQTT/THIRD_REST 走 third_party */
+    private String targetKind;
+    /** 第三方厂商编码（THIRD_* 时必填） */
+    private String vendorCode;
+    /** 第三方厂商设备编码（由设备映射反查） */
+    private String externalDeviceId;
+    /** 平台控制设备编码，用于 FEEDBACK 回退匹配 */
+    private String deviceCode;
+    /** 平台控制通道 */
+    private Integer channel;
+    /** 第三方动作：ON/OFF/STOP/LEVEL */
+    private String action;
+    /** 第三方动作值：开关 0/1，开度 0-100 */
+    private Integer value;
+    /** 第三方控制超时秒数 */
+    private Integer timeoutSeconds;
+
     public String getGatewayId() {
         return gatewayId;
     }
@@ -143,4 +160,28 @@ public class DownlinkMessage {
     public void setServiceDataDecoded(JsonNode serviceDataDecoded) {
         this.serviceDataDecoded = serviceDataDecoded;
     }
+
+    public String getTargetKind() { return targetKind; }
+    public void setTargetKind(String targetKind) { this.targetKind = targetKind; }
+
+    public String getVendorCode() { return vendorCode; }
+    public void setVendorCode(String vendorCode) { this.vendorCode = vendorCode; }
+
+    public String getExternalDeviceId() { return externalDeviceId; }
+    public void setExternalDeviceId(String externalDeviceId) { this.externalDeviceId = externalDeviceId; }
+
+    public String getDeviceCode() { return deviceCode; }
+    public void setDeviceCode(String deviceCode) { this.deviceCode = deviceCode; }
+
+    public Integer getChannel() { return channel; }
+    public void setChannel(Integer channel) { this.channel = channel; }
+
+    public String getAction() { return action; }
+    public void setAction(String action) { this.action = action; }
+
+    public Integer getValue() { return value; }
+    public void setValue(Integer value) { this.value = value; }
+
+    public Integer getTimeoutSeconds() { return timeoutSeconds; }
+    public void setTimeoutSeconds(Integer timeoutSeconds) { this.timeoutSeconds = timeoutSeconds; }
 }

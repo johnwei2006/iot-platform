@@ -1,10 +1,15 @@
 package com.iot.platform.service.control;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.codec.protocol.ServiceType;
 
 import com.iot.platform.mq.DownlinkMessage;
+import com.iot.platform.mapper.ThirdDeviceMappingMapper;
+import com.iot.platform.model.Gateway;
 import com.iot.platform.model.Node;
+import com.iot.platform.model.ThirdDeviceMapping;
 import com.iot.platform.repository.ControlLogRepository;
+import com.iot.platform.repository.gateway.GatewayRepository;
 import com.iot.platform.repository.node.NodeRepository;
 import com.iot.platform.service.DownlinkService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,6 +18,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.iot.platform.model.ControlLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -62,16 +68,30 @@ public class ControlExecutionService {
     private final ControlLogRepository controlLogRepository;
     private final NodeRepository nodeRepository;
     private final ObjectMapper objectMapper;
+    private final GatewayRepository gatewayRepository;
+    private final ThirdDeviceMappingMapper thirdDeviceMappingMapper;
 
+    /** 兼容既有单测/调用方；Spring 使用下方完整构造函数。 */
     public ControlExecutionService(DownlinkService downlinkService,
                                    ControlLogRepository controlLogRepository,
-                                   @org.springframework.beans.factory.annotation.Autowired(required = false)
                                    NodeRepository nodeRepository,
                                    ObjectMapper objectMapper) {
+        this(downlinkService, controlLogRepository, nodeRepository, objectMapper, null, null);
+    }
+
+    @Autowired
+    public ControlExecutionService(DownlinkService downlinkService,
+                                   ControlLogRepository controlLogRepository,
+                                   @Autowired(required = false) NodeRepository nodeRepository,
+                                   ObjectMapper objectMapper,
+                                   @Autowired(required = false) GatewayRepository gatewayRepository,
+                                   @Autowired(required = false) ThirdDeviceMappingMapper thirdDeviceMappingMapper) {
         this.downlinkService = downlinkService;
         this.controlLogRepository = controlLogRepository;
         this.nodeRepository = nodeRepository;
         this.objectMapper = objectMapper;
+        this.gatewayRepository = gatewayRepository;
+        this.thirdDeviceMappingMapper = thirdDeviceMappingMapper;
     }
 
     @Value("${app.control.timeout-seconds:120}")
@@ -109,6 +129,7 @@ public class ControlExecutionService {
         clog.setCreatedAt(new Date());
         try {
             DownlinkMessage message = buildControlMessage(entry, action, actionValue);
+            message.setCreatedBy(source);
             clog.setEventId(message.getEventId());
             downlinkService.send(message);
             clog.setResult(RESULT_PENDING);
@@ -157,8 +178,10 @@ public class ControlExecutionService {
         d.put("action", op);
         d.put("value", value);
 
+        String gatewayCode = resolveGatewayCode(entry);
         DownlinkMessage message = new DownlinkMessage();
-        message.setGatewayId(resolveGatewayCode(entry));
+        message.setGatewayId(gatewayCode);
+        message.setGatewayCode(gatewayCode);
         message.setNodeId(entry.getNodeId());
         message.setServiceType(ServiceType.GATEWAY_DEVICE_CONTROL.getCode());
         message.setServiceVersion(1);
@@ -167,7 +190,75 @@ public class ControlExecutionService {
         message.setServiceEncryption(0);
         message.setServiceDataDecoded(decoded);
         message.setEventId(nextEventId());
+        applyThirdPartyTarget(message, gatewayCode, entry, normalizeAction(action), value);
         return message;
+    }
+
+    /** 虚拟网关控制：按 gateway_kind 填充 third.downlink 契约字段，保留内置 0x19 报文不变。 */
+    private void applyThirdPartyTarget(DownlinkMessage message, String gatewayCode,
+                                       GatewayEntry entry, String action, int value) {
+        Gateway gateway = findGateway(gatewayCode);
+        if (gateway == null || gateway.getGatewayKind() == null
+                || !gateway.getGatewayKind().startsWith("THIRD_")) {
+            return;
+        }
+        message.setTargetKind(gateway.getGatewayKind());
+        message.setVendorCode(gateway.getVendorCode());
+        message.setDeviceCode(entry.getDeviceId());
+        message.setExternalDeviceId(resolveExternalDeviceId(gateway.getVendorCode(), entry.getNodeId()));
+        message.setChannel(entry.getChannel());
+        message.setAction(action);
+        message.setValue(value);
+        message.setTimeoutSeconds((int) Math.min(timeoutSeconds, Integer.MAX_VALUE));
+    }
+
+    private Gateway findGateway(String gatewayCode) {
+        if (gatewayRepository == null || gatewayCode == null || gatewayCode.isBlank()) {
+            return null;
+        }
+        try {
+            return gatewayRepository.findByDeviceId(gatewayCode).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("lookup gateway kind failed: gateway={} err={}", gatewayCode, e.getMessage());
+            return null;
+        }
+    }
+
+    private String resolveExternalDeviceId(String vendorCode, String nodeCode) {
+        if (thirdDeviceMappingMapper == null || vendorCode == null || nodeCode == null) {
+            return null;
+        }
+        try {
+            ThirdDeviceMapping mapping = thirdDeviceMappingMapper.selectOne(
+                    Wrappers.<ThirdDeviceMapping>lambdaQuery()
+                            .eq(ThirdDeviceMapping::getVendorCode, vendorCode)
+                            .eq(ThirdDeviceMapping::getControlNodeCode, nodeCode)
+                            .eq(ThirdDeviceMapping::getIsDeleted, 0)
+                            .last("LIMIT 1"));
+            if (mapping == null) {
+                mapping = thirdDeviceMappingMapper.selectOne(
+                        Wrappers.<ThirdDeviceMapping>lambdaQuery()
+                                .eq(ThirdDeviceMapping::getVendorCode, vendorCode)
+                                .eq(ThirdDeviceMapping::getCollectNodeCode, nodeCode)
+                                .eq(ThirdDeviceMapping::getIsDeleted, 0)
+                                .last("LIMIT 1"));
+            }
+            return mapping == null ? null : mapping.getExternalDeviceId();
+        } catch (RuntimeException e) {
+            log.warn("resolve third external device failed: vendor={} node={} err={}",
+                    vendorCode, nodeCode, e.getMessage());
+            return null;
+        }
+    }
+
+    private static String normalizeAction(String action) {
+        if ("OPEN".equals(action)) {
+            return "ON";
+        }
+        if ("CLOSE".equals(action)) {
+            return "OFF";
+        }
+        return action;
     }
 
     /**

@@ -140,11 +140,43 @@ public class DownlinkHandlersTest {
     }
 
     @Test
+    public void thirdPublisherSendsContractAndProxySkipsThirdTarget() throws Exception {
+        ConfirmMessagePublisher publisher = mock(ConfirmMessagePublisher.class);
+        DownlinkMessage dm = message("JSY_GW");
+        dm.setTargetKind("THIRD_REST");
+        dm.setVendorCode("JSY");
+        dm.setGatewayCode("JSY_GW");
+        dm.setNodeId("JSY_GW_K1");
+        dm.setDeviceCode("c1");
+        dm.setExternalDeviceId("E1");
+        dm.setChannel(1);
+        dm.setAction("ON");
+        dm.setValue(1);
+        dm.setEventId(12345);
+        dm.setTimeoutSeconds(120);
+
+        new ThirdDownlinkPublisher(publisher, mapper, "iot.exchange", "third.downlink").handle(dm);
+        new ProxyDownlinkPublisher(publisher, encodeService(), mapper, "iot.exchange", "proxy.downlink").handle(dm);
+
+        ArgumentCaptor<Message> captor = ArgumentCaptor.forClass(Message.class);
+        verify(publisher).publish(eq("iot.exchange"), eq("third.downlink"), captor.capture());
+        com.fasterxml.jackson.databind.JsonNode json = mapper.readTree(captor.getValue().getBody());
+        assertEquals("JSY", json.path("vendorCode").asText());
+        assertEquals(12345, json.path("eventId").asInt());
+        assertEquals("JSY_GW_K1", json.path("nodeCode").asText());
+        assertEquals("E1", json.path("externalDeviceId").asText());
+        assertEquals("ON", json.path("action").asText());
+        verify(publisher, org.mockito.Mockito.times(1)).publish(any(String.class), any(String.class), any(Message.class));
+    }
+
+    @Test
     public void handlersAreNamedAndOrdered() {
         assertEquals("downlinkValidation", new DownlinkValidationHandler().name());
         assertEquals("downlinkNormalization", new DownlinkNormalizationHandler().name());
         assertEquals("downlinkPublish",
                 new ProxyDownlinkPublisher(mock(ConfirmMessagePublisher.class), encodeService(), mapper, "e", "r").name());
+        assertEquals("thirdDownlinkPublish",
+                new ThirdDownlinkPublisher(mock(ConfirmMessagePublisher.class), mapper, "e", "r").name());
     }
 
     private DownlinkEncodeService encodeService() {

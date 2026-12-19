@@ -15,6 +15,11 @@ public final class MqConstants {
     /** 网关下行入口：平台进程内编码后直接发布到此，由 ProxyTcp 消费 */
     public static final String PROXY_DOWNLINK = "proxy.downlink";
 
+    /** 第三方厂商上行入口（third_party -> 平台）：统一走平台上行处理管线 */
+    public static final String THIRD_UPLINK = "third.uplink";
+    /** 第三方厂商下行出口（平台 -> third_party）：控制指令路由到厂商适配器 */
+    public static final String THIRD_DOWNLINK = "third.downlink";
+
     private MqConstants() {
     }
 }

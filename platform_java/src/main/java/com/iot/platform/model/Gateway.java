@@ -46,6 +46,12 @@ public class Gateway {
     private String latitude;
     /** 网关类型：1-4G，2-工控网关，3-5G，4-其它 */
     private Integer gatewayType;
+    /** 网关来源：BUILTIN-内置 / THIRD_MQTT-第三方MQTT / THIRD_REST-第三方REST（第三方虚拟网关） */
+    @TableField("gateway_kind")
+    private String gatewayKind;
+    /** 所属第三方厂商编码（iot_third_vendor.vendor_code，内置网关为 NULL） */
+    @TableField("vendor_code")
+    private String vendorCode;
     /** 固件版本号 */
     @TableField("firmware_version")
     private String firmwareVersion;
@@ -90,6 +96,10 @@ public class Gateway {
     public void setLatitude(String latitude) { this.latitude = latitude; }
     public Integer getGatewayType() { return gatewayType; }
     public void setGatewayType(Integer gatewayType) { this.gatewayType = gatewayType; }
+    public String getGatewayKind() { return gatewayKind; }
+    public void setGatewayKind(String gatewayKind) { this.gatewayKind = gatewayKind; }
+    public String getVendorCode() { return vendorCode; }
+    public void setVendorCode(String vendorCode) { this.vendorCode = vendorCode; }
     public String getFirmwareVersion() { return firmwareVersion; }
     public void setFirmwareVersion(String firmwareVersion) { this.firmwareVersion = firmwareVersion; }
     public String getPower() { return power; }

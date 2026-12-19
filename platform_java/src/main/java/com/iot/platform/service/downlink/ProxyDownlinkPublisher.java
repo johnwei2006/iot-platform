@@ -25,7 +25,7 @@ import java.util.Base64;
  * 调用方据此把控制记录标记为 FAILED（与原下行链路失败即报错的行为一致）。
  */
 @Component
-@Order(3)
+@Order(4)
 public class ProxyDownlinkPublisher implements DownlinkHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ProxyDownlinkPublisher.class);
@@ -56,6 +56,9 @@ public class ProxyDownlinkPublisher implements DownlinkHandler {
 
     @Override
     public void handle(DownlinkMessage message) {
+        if (ThirdDownlinkPublisher.isThirdTarget(message)) {
+            return;
+        }
         byte[] rawBody = null;
         try {
             rawBody = objectMapper.writeValueAsBytes(message);

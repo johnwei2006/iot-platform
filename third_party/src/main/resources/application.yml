@@ -1,0 +1,54 @@
+server:
+  port: 9004
+
+spring:
+  application:
+    name: third-party
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/iot_host}
+    # 上行发布等待 broker confirm（与 platform_java 一致）
+    publisher-confirm-type: correlated
+    listener:
+      simple:
+        acknowledge-mode: manual
+        default-requeue-rejected: false
+  # 配置表只读数据源（MySQL 139；third_party 不访问业务表/TDengine）
+  datasource:
+    url: ${THIRDPARTY_DB_URL:jdbc:mysql://127.0.0.1:3306/iot-platform?useUnicode=true&characterEncoding=utf8mb4&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${THIRDPARTY_DB_USERNAME:root}
+    password: ${THIRDPARTY_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+      connection-timeout: 10000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+thirdparty:
+  mq:
+    exchange: iot.exchange
+    uplink-routing-key: third.uplink
+    downlink-queue: third.downlink
+  # AES-256-GCM 主密钥（必填，无则启动失败）
+  crypto-key: ${THIRD_PARTY_CRYPTO_KEY:}
+  mqtt:
+    reconnect-delay-seconds: 10
+  heartbeat-interval-seconds: 60
+  pull-interval-seconds: ${THIRDPARTY_POLL_INTERVAL_SECONDS:60}
+  poll-failure-threshold: 3
+  control-poll-interval-seconds: ${THIRDPARTY_CONTROL_POLL_SECONDS:5}
+
+spring.data.mongodb:
+  uri: ${THIRDPARTY_MONGO_URI:mongodb://120.26.254.139:27017/proxy}
+  auto-index-creation: true
+
+logging:
+  level:
+    com.iot.thirdparty: INFO
