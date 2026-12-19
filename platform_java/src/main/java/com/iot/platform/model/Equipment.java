@@ -18,6 +18,10 @@ public class Equipment {
     private String code;
     private String name;
     private String uiPageName;
+    /** 地图选点写入的经纬度与安装地址 */
+    private String longitude;
+    private String latitude;
+    private String address;
     private Date createTime;
     private String updateBy;
     private Date updateTime;
@@ -39,6 +43,12 @@ public class Equipment {
     public void setName(String name) { this.name = name; }
     public String getUiPageName() { return uiPageName; }
     public void setUiPageName(String uiPageName) { this.uiPageName = uiPageName; }
+    public String getLongitude() { return longitude; }
+    public void setLongitude(String longitude) { this.longitude = longitude; }
+    public String getLatitude() { return latitude; }
+    public void setLatitude(String latitude) { this.latitude = latitude; }
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
     public Date getCreateTime() { return createTime; }
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
     public String getUpdateBy() { return updateBy; }

@@ -15,6 +15,8 @@ import {
 } from '@/api/iot/equipment';
 import { listSensorClassType, type SensorClassTypeDict } from '@/api/iot/sensor';
 import { listDeviceClassType, type DeviceClassTypeDict } from '@/api/iot/device';
+import MapPicker from '@/components/MapPicker.vue';
+import type { LocationValue } from '@/utils/map';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -29,11 +31,20 @@ const sensorTypeDicts = ref<SensorClassTypeDict[]>([]);
 const deviceTypeDicts = ref<DeviceClassTypeDict[]>([]);
 const candidates = reactive<AvailableEquipmentMembers>({ sensors: [], devices: [] });
 const form = reactive<EquipmentSaveRequest>({
-  classCode: '', code: '', name: '', uiPageName: '', sensors: [], devices: [],
+  classCode: '', code: '', name: '', uiPageName: '',
+  longitude: '', latitude: '', address: '', sensors: [], devices: [],
 });
 const orgCode = ref('');
 const sensorRows = ref<EquipmentMemberRequest[]>([]);
 const deviceRows = ref<EquipmentMemberRequest[]>([]);
+/** 地图选点组件与表单经纬度双向绑定 */
+const location = computed<LocationValue>({
+  get: () => ({ longitude: form.longitude ?? '', latitude: form.latitude ?? '' }),
+  set: (value) => {
+    form.longitude = value.longitude;
+    form.latitude = value.latitude;
+  },
+});
 
 const classMap = computed(() => new Map(classes.value.map((item) => [item.code, item.defaultName || item.code])));
 
@@ -78,6 +89,9 @@ async function load() {
       code: detail.equipment.code || '',
       name: detail.equipment.name || '',
       uiPageName: detail.equipment.uiPageName || '',
+      longitude: detail.equipment.longitude ?? '',
+      latitude: detail.equipment.latitude ?? '',
+      address: detail.equipment.address ?? '',
       sensors: detail.sensors ?? [],
       devices: detail.devices ?? [],
     });
@@ -91,6 +105,12 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+/** 地图选点/手输经纬度反算地址：每次位置变化都同步更新地址（支持随后手动修改）。 */
+function onAddressResolved(address: string) {
+  if (!editable.value) return;
+  form.address = address;
 }
 
 async function submit() {
@@ -111,6 +131,9 @@ async function submit() {
       code: form.code.trim(),
       name: form.name.trim(),
       uiPageName: form.uiPageName,
+      longitude: form.longitude ?? '',
+      latitude: form.latitude ?? '',
+      address: form.address ?? '',
       sensors: sensorRows.value.map((row) => ({
         id: row.id, sensorId: row.sensorId, sensorCode: row.sensorCode,
         seq: row.seq, name: row.name,
@@ -153,6 +176,12 @@ onMounted(load);
         </el-form-item>
         <el-form-item :label="$t('equipment.pageName')">
           <el-input v-model="form.uiPageName" disabled />
+        </el-form-item>
+        <el-form-item :label="$t('equipment.location')">
+          <MapPicker v-model="location" :emit-address="editable" @address-resolved="onAddressResolved" />
+        </el-form-item>
+        <el-form-item :label="$t('equipment.address')">
+          <el-input v-model="form.address" :disabled="!editable" :placeholder="$t('equipment.addressTip')" />
         </el-form-item>
 
         <el-form-item :label="$t('equipment.sensorMembers')">

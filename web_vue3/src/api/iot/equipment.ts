@@ -9,6 +9,8 @@ export interface EquipmentClassEntity {
   code: string;
   defaultName?: string;
   uiPageName?: string;
+  /** 地图图标 key，空则由前端按类型编码自动分配 */
+  icon?: string;
   createBy?: string;
   createTime?: string;
   sensorCount?: number;
@@ -48,6 +50,7 @@ export interface EquipmentTypeSaveRequest {
   code: string;
   defaultName?: string;
   uiPageName?: string;
+  icon?: string;
   sensors: TypeMemberRequest[];
   devices: TypeMemberRequest[];
 }
@@ -60,6 +63,10 @@ export interface EquipmentEntity {
   code?: string;
   name?: string;
   uiPageName?: string;
+  /** 地图选点与安装地址 */
+  longitude?: string;
+  latitude?: string;
+  address?: string;
   createTime?: string;
   updateBy?: string;
   updateTime?: string;
@@ -101,6 +108,11 @@ export interface EquipmentSaveRequest {
   code?: string;
   name?: string;
   uiPageName?: string;
+  /** 地图选点结果，空串表示清空 */
+  longitude?: string;
+  latitude?: string;
+  /** 安装地址：反算后可手动修改，空串表示清空 */
+  address?: string;
   sensors: EquipmentMemberRequest[];
   devices: EquipmentMemberRequest[];
 }

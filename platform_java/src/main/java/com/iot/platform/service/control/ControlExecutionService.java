@@ -108,7 +108,7 @@ public class ControlExecutionService {
     /**
      * 对单台受控设备下发动作并落 PENDING 控制记录。
      *
-     * @param action ON / OFF / OPEN / CLOSE / STOP / LEVEL
+     * @param action ON / OFF / OPEN / CLOSE / STOP / LEVEL 及 iA100G 扩展动作（MODE_* / PID_* / SET_* / DEBUG_* / ALARM_* / EXIT / TIMER_RESET）
      */
     public ControlLog executeDevice(GatewayEntry entry, String action, String actionValue,
                                     String ruleId, String ruleName, String source,
@@ -150,21 +150,43 @@ public class ControlExecutionService {
         switch (action) {
             case "ON":
             case "OPEN":
+            case "MODE_AUTO":
+            case "PID_AUTO":
+            case "DEBUG_OXYGEN_ON":
+            case "DEBUG_COOLER_ON":
+            case "DEBUG_POWER_ON":
+            case "ALARM_SILENCE":
+            case "ALARM_CLEAR":
+            case "TIMER_RESET":
                 op = OP_SWITCH;
                 value = 1;
                 break;
             case "OFF":
             case "CLOSE":
+            case "MODE_DEBUG":
+            case "PID_MANUAL":
+            case "DEBUG_OXYGEN_OFF":
+            case "DEBUG_COOLER_OFF":
+            case "DEBUG_POWER_OFF":
                 op = OP_SWITCH;
                 value = 0;
                 break;
             case "STOP":
+            case "EXIT":
                 op = OP_STOP;
                 value = 0;
                 break;
             case "LEVEL":
+            case "MODE_CYCLE":
+            case "MODE_TIMER":
                 op = OP_LEVEL;
                 value = parsePercent(actionValue);
+                break;
+            case "SET_OZONE":
+            case "SET_CURRENT":
+            case "SET_COOL_TEMP":
+                op = OP_LEVEL;
+                value = parseRawInt(actionValue);
                 break;
             default:
                 throw new IllegalArgumentException("unsupported control action: " + action);
@@ -312,6 +334,18 @@ public class ControlExecutionService {
         try {
             int v = (int) Double.parseDouble(actionValue);
             return Math.max(0, Math.min(100, v));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** 第三方设定值原样透传（不按 0-100 开度裁剪），用于浓度/电流/温度等设定。 */
+    private static int parseRawInt(String actionValue) {
+        if (actionValue == null || actionValue.isEmpty()) {
+            return 0;
+        }
+        try {
+            return (int) Math.round(Double.parseDouble(actionValue));
         } catch (NumberFormatException e) {
             return 0;
         }

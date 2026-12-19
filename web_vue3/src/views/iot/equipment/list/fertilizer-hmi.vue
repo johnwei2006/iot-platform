@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { FertDeviceSlot, FertHmiModel, FertSensorSlot } from './fertilizer-utils';
 
-defineProps<{ model: FertHmiModel; canControl: boolean }>();
+const props = defineProps<{ model: FertHmiModel; canControl: boolean }>();
 const emit = defineEmits<{
   refresh: [];
   'toggle-device': [slot: FertDeviceSlot];
@@ -21,6 +22,17 @@ function toggle(slot: FertDeviceSlot): void {
 function history(slot: FertSensorSlot): void {
   if (slot.row?.entity) emit('open-history', slot);
 }
+
+const tankLevel = computed(() => {
+  const raw = props.model.devices.fertValve.opening;
+  if (raw === null || raw === undefined) return null;
+  const value = Math.max(0, Math.min(100, Number(raw)));
+  return Number.isFinite(value) ? value : null;
+});
+const tankLevelText = computed(() => tankLevel.value === null ? '--' : `${Math.round(tankLevel.value!)}%`);
+// 桶内液面：tankLevel=100 时接近桶顶，0 时到底部；液体高度按桶身内部可用高度映射。
+const liquidTop = computed(() => 336 - (tankLevel.value ?? 0) / 100 * 180);
+const liquidHeight = computed(() => (tankLevel.value ?? 0) / 100 * 180);
 </script>
 
 <template>
@@ -71,11 +83,24 @@ function history(slot: FertSensorSlot): void {
                     <stop offset="0%" stop-color="#6ee7b7" />
                     <stop offset="100%" stop-color="#059669" />
                   </linearGradient>
+                  <linearGradient id="fh-tank-body" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#e8f0f6" />
+                    <stop offset="18%" stop-color="#ffffff" />
+                    <stop offset="82%" stop-color="#ffffff" />
+                    <stop offset="100%" stop-color="#dbe6f0" />
+                  </linearGradient>
+                  <clipPath id="fh-tank-clip">
+                    <rect x="292" y="150" width="196" height="186" rx="14" />
+                  </clipPath>
                 </defs>
 
-                <path :class="['fh-pipe', 'water', { flowing: model.waterFlow }]" d="M20 225 H280" />
-                <path :class="['fh-pipe', 'mix', { flowing: model.mixFlow }]" d="M500 225 H790" />
-                <path class="fh-pipe water" d="M390 120 V96" />
+                <!-- 水流管道：深蓝管壁 + 内部横向短划虚线（参考样式） -->
+                <path :class="['fh-pipe', 'water', { flowing: model.waterFlow }]" d="M20 225 H292" />
+                <path :class="['fh-pipe-dash', { flowing: model.waterFlow }]" d="M20 225 H292" />
+                <path :class="['fh-pipe', 'mix', { flowing: model.mixFlow }]" d="M488 225 H790" />
+                <path :class="['fh-pipe-dash', { flowing: model.mixFlow }]" d="M488 225 H790" />
+                <path class="fh-pipe water" d="M390 120 V100" />
+                <path class="fh-pipe-dash" d="M390 120 V100" />
 
                 <g :class="['fh-clickable', model.devices.waterValve.on ? 'fh-device-on' : 'fh-device-off']" @click="toggle(model.devices.waterValve)">
                   <rect x="104" y="194" width="64" height="62" rx="8" fill="#fff" stroke="currentColor" stroke-width="2" />
@@ -85,28 +110,58 @@ function history(slot: FertSensorSlot): void {
                   <text x="136" y="292" text-anchor="middle" class="fh-svg-sub">{{ model.devices.waterValve.status }}</text>
                 </g>
 
+                <!-- 圆柱施肥桶（参考：桶盖 + 搅拌电机 M/V7 + 液位 + 桨叶 + 侧接口） -->
                 <g :class="['fh-clickable', model.devices.stirMotor.on ? 'fh-device-on' : 'fh-device-off']" @click="toggle(model.devices.stirMotor)">
-                  <rect x="360" y="58" width="60" height="38" rx="8" fill="#fff" stroke="currentColor" stroke-width="2" />
+                  <rect x="360" y="40" width="60" height="40" rx="7" fill="#475569" stroke="#334155" stroke-width="2" />
+                  <text x="390" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="800">M</text>
+                  <text x="390" y="32" text-anchor="middle" class="fh-svg-sub">V7 {{ $t('equipment.fertHmi.stirMotor') }}</text>
                   <g :class="{ 'fh-spin': model.stirRunning }">
-                    <circle cx="390" cy="104" r="16" fill="none" stroke="currentColor" stroke-width="3" />
-                    <path d="M390 88 V120 M374 104 H406" stroke="currentColor" stroke-width="3" />
+                    <circle cx="390" cy="92" r="14" fill="none" stroke="currentColor" stroke-width="3" />
+                    <path d="M390 78 V106 M376 92 H404" stroke="currentColor" stroke-width="3" />
                   </g>
-                  <text x="390" y="48" text-anchor="middle" class="fh-svg-text">{{ $t('equipment.fertHmi.stirMotor') }}</text>
                 </g>
 
-                <rect x="280" y="120" width="220" height="220" rx="16" fill="#fff" stroke="#94a3b8" stroke-width="4" />
-                <rect :class="['fh-liquid', model.mixFlow ? 'fh-liquid-flow' : 'fh-liquid-still']" x="286" y="190" width="208" height="146" rx="10" />
+                <!-- 桶盖 -->
+                <rect x="284" y="138" width="212" height="20" rx="8" fill="#334155" />
+                <rect x="292" y="142" width="196" height="7" rx="3.5" fill="#64748b" />
+                <!-- 桶身 -->
+                <rect x="292" y="150" width="196" height="186" rx="14" fill="url(#fh-tank-body)" stroke="#94a3b8" stroke-width="3" />
+                <!-- 液体（按液位裁剪） -->
+                <g clip-path="url(#fh-tank-clip)">
+                  <rect :class="['fh-liquid', model.mixFlow ? 'fh-liquid-flow' : 'fh-liquid-still']"
+                    x="292" :y="liquidTop" width="196" :height="liquidHeight" />
+                  <path :class="['fh-liquid-surface', { flowing: model.mixFlow }]"
+                    :d="`M292 ${liquidTop} Q320 ${liquidTop - 5} 348 ${liquidTop} T404 ${liquidTop} T460 ${liquidTop} T488 ${liquidTop}`" />
+                  <!-- 刻度线 -->
+                  <g class="fh-tick">
+                    <line x1="300" y1="170" x2="316" y2="170" /><line x1="300" y1="215" x2="310" y2="215" />
+                    <line x1="300" y1="260" x2="316" y2="260" /><line x1="300" y1="305" x2="310" y2="305" />
+                  </g>
+                  <!-- 中心搅拌桨 -->
+                  <g :class="{ 'fh-spin': model.stirRunning }">
+                    <ellipse cx="390" cy="322" rx="58" ry="11" fill="#0f766e" opacity=".85" />
+                    <ellipse cx="390" cy="318" rx="58" ry="9" fill="#134e4a" />
+                  </g>
+                </g>
+                <!-- 桶体高光/边框 -->
+                <path d="M306 160 V326" stroke="#ffffff" stroke-width="4" opacity=".55" stroke-linecap="round" />
+                <!-- 右侧红色进液口 -->
+                <circle cx="486" cy="182" r="8" fill="#ef4444" stroke="#b91c1c" stroke-width="2" />
+                <path d="M486 182 H504" stroke="#ef4444" stroke-width="5" stroke-linecap="round" />
+                <!-- 桶内液位文字 -->
+                <text x="390" y="238" text-anchor="middle" class="fh-tank-title">{{ $t('equipment.fertHmi.tank') }}</text>
+                <text x="390" y="270" text-anchor="middle" class="fh-tank-level">{{ $t('equipment.fertHmi.level') }} {{ tankLevelText }}</text>
+
                 <g @click="history(model.sensors.ec)" class="fh-clickable">
-                  <rect x="300" y="142" width="82" height="36" rx="8" fill="#eff6ff" stroke="#93c5fd" />
-                  <text x="341" y="157" text-anchor="middle" class="fh-svg-sub">EC</text>
-                  <text x="341" y="172" text-anchor="middle" class="fh-svg-num">{{ valueText(model.sensors.ec) }}</text>
+                  <rect x="300" y="298" width="78" height="32" rx="8" fill="rgba(239,246,255,.94)" stroke="#93c5fd" />
+                  <text x="339" y="312" text-anchor="middle" class="fh-svg-sub">EC</text>
+                  <text x="339" y="326" text-anchor="middle" class="fh-svg-num">{{ valueText(model.sensors.ec) }}</text>
                 </g>
                 <g @click="history(model.sensors.ph)" class="fh-clickable">
-                  <rect x="398" y="142" width="82" height="36" rx="8" fill="#eff6ff" stroke="#93c5fd" />
-                  <text x="439" y="157" text-anchor="middle" class="fh-svg-sub">pH</text>
-                  <text x="439" y="172" text-anchor="middle" class="fh-svg-num">{{ valueText(model.sensors.ph) }}</text>
+                  <rect x="402" y="298" width="78" height="32" rx="8" fill="rgba(239,246,255,.94)" stroke="#93c5fd" />
+                  <text x="441" y="312" text-anchor="middle" class="fh-svg-sub">pH</text>
+                  <text x="441" y="326" text-anchor="middle" class="fh-svg-num">{{ valueText(model.sensors.ph) }}</text>
                 </g>
-                <text x="390" y="360" text-anchor="middle" class="fh-svg-text">{{ $t('equipment.fertHmi.tank') }}</text>
 
                 <g :class="['fh-clickable', model.devices.fertPump.on ? 'fh-device-on' : 'fh-device-off']" @click="toggle(model.devices.fertPump)">
                   <circle cx="585" cy="225" r="32" fill="#fff" stroke="currentColor" stroke-width="3" />

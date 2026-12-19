@@ -15,6 +15,12 @@ import {
   type EquipmentTypeSaveRequest,
   type TypeMemberRequest,
 } from '@/api/iot/equipment';
+import {
+  EQUIPMENT_ICON_OPTIONS,
+  effectiveEquipmentIconKey,
+  equipmentIconDataUrl,
+  resolveEquipmentIcon,
+} from '@/utils/equipment-icons';
 
 const { t } = useI18n();
 const loading = ref(false);
@@ -22,6 +28,7 @@ const rows = ref<EquipmentClassEntity[]>([]);
 const sensorTypes = ref<SensorClassTypeDict[]>([]);
 const deviceTypes = ref<DeviceClassTypeDict[]>([]);
 const keyword = ref('');
+const iconOptions = [{ key: '', i18nKey: 'equipment.iconAuto' }, ...EQUIPMENT_ICON_OPTIONS];
 
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
@@ -48,11 +55,11 @@ async function load() {
 
 const dialog = reactive({ visible: false, mode: 'create' as 'create' | 'edit', code: '' });
 const form = reactive<EquipmentTypeSaveRequest>({
-  code: '', defaultName: '', uiPageName: '', sensors: [], devices: [],
+  code: '', defaultName: '', uiPageName: '', icon: '', sensors: [], devices: [],
 });
 
 function resetForm() {
-  Object.assign(form, { code: '', defaultName: '', uiPageName: '', sensors: [], devices: [] });
+  Object.assign(form, { code: '', defaultName: '', uiPageName: '', icon: '', sensors: [], devices: [] });
 }
 
 function openCreate() {
@@ -71,6 +78,7 @@ async function openEdit(row: EquipmentClassEntity) {
       code: detail.type.code,
       defaultName: detail.type.defaultName || '',
       uiPageName: detail.type.uiPageName || '',
+      icon: detail.type.icon || '',
       sensors: (detail.sensors || []).map((item) => ({
         seq: item.seq, sensorClassType: item.sensorClassType, defaultName: item.defaultName,
       })),
@@ -111,6 +119,7 @@ async function submit() {
     code: form.code.trim().toUpperCase(),
     defaultName: form.defaultName,
     uiPageName: form.uiPageName,
+    icon: form.icon || undefined,
     sensors: form.sensors.filter((item: TypeMemberRequest) => !!item.sensorClassType),
     devices: form.devices.filter((item: TypeMemberRequest) => !!item.deviceClassType),
   };
@@ -169,6 +178,12 @@ onMounted(load);
         </el-table-column>
         <el-table-column prop="defaultName" :label="$t('equipment.defaultName')" min-width="160" show-overflow-tooltip />
         <el-table-column prop="uiPageName" :label="$t('equipment.pageName')" min-width="160" show-overflow-tooltip />
+        <el-table-column :label="$t('equipment.icon')" width="100" align="center">
+          <template #default="{ row }">
+            <img class="type-icon" :src="equipmentIconDataUrl(effectiveEquipmentIconKey(row.code, row.icon))"
+              :title="$t(resolveEquipmentIcon(row.icon).i18nKey)" alt="" />
+          </template>
+        </el-table-column>
         <el-table-column prop="sensorCount" :label="$t('equipment.sensorCount')" width="120" align="center" />
         <el-table-column prop="deviceCount" :label="$t('equipment.deviceCount')" width="130" align="center" />
         <el-table-column prop="createTime" :label="$t('production.createDate')" min-width="170">
@@ -199,6 +214,16 @@ onMounted(load);
         </el-form-item>
         <el-form-item :label="$t('equipment.pageName')">
           <el-input v-model="form.uiPageName" />
+        </el-form-item>
+        <el-form-item :label="$t('equipment.icon')">
+          <div class="icon-picker">
+            <button v-for="option in iconOptions" :key="option.key" type="button" class="icon-picker__item"
+              :class="{ 'is-active': form.icon === option.key }" @click="form.icon = option.key">
+              <img :src="equipmentIconDataUrl(option.key === '' ? effectiveEquipmentIconKey(form.code, '') : option.key)" alt="" />
+              <span>{{ $t(option.i18nKey) }}</span>
+            </button>
+          </div>
+          <div class="form-tip">{{ $t('equipment.iconTip') }}</div>
         </el-form-item>
         <el-form-item :label="$t('equipment.sensorRules')">
           <div class="rule-list">
@@ -244,6 +269,25 @@ onMounted(load);
 .keyword-input { width: 240px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
 .mono { font-family: monospace; }
+.type-icon { width: 22px; height: 28px; vertical-align: middle; }
+.icon-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.icon-picker__item {
+  display: flex;
+  width: 84px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  background: #fff;
+  color: #606266;
+  cursor: pointer;
+  font-size: 12px;
+}
+.icon-picker__item:hover { border-color: #409eff; }
+.icon-picker__item.is-active { border-color: #409eff; background: #ecf5ff; color: #409eff; }
+.icon-picker__item img { width: 22px; height: 28px; }
 .form-tip { color: #909399; font-size: 12px; margin-top: 4px; }
 .rule-list { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .rule-row { display: flex; align-items: center; gap: 8px; }

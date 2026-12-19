@@ -125,6 +125,7 @@ public class EquipmentService {
         equipment.setCode(generateCode());
         equipment.setName(request.getName());
         equipment.setUiPageName(request.getUiPageName());
+        applyLocation(equipment, request);
         equipment.setCreateTime(now);
         equipment.setUpdateBy(subject);
         equipment.setUpdateTime(now);
@@ -159,6 +160,7 @@ public class EquipmentService {
         }
         equipment.setName(request.getName());
         equipment.setUiPageName(request.getUiPageName());
+        applyLocation(equipment, request);
         equipment.setUpdateBy(subject);
         equipment.setUpdateTime(new Date());
         repository.save(equipment);
@@ -312,6 +314,36 @@ public class EquipmentService {
             return null;
         }
         return value.trim();
+    }
+
+    /** 归一化经纬度：空白 → null（未设置）；非数字或超范围 → 拒绝，避免坏坐标进入地图。 */
+    private String normalizeCoordinate(String value, String field, double min, double max) {
+        String trimmed = trimToNull(value);
+        if (trimmed == null) {
+            return null;
+        }
+        double parsed;
+        try {
+            parsed = Double.parseDouble(trimmed);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(field + " 非法: " + trimmed);
+        }
+        if (parsed < min || parsed > max) {
+            throw new IllegalArgumentException(field + " 超出范围: " + trimmed);
+        }
+        return trimmed;
+    }
+
+    /** 应用地图选点与地址到装备；坐标成对出现，缺一视为未设置。 */
+    private void applyLocation(Equipment equipment, EquipmentDtos.EquipmentSaveRequest request) {
+        String longitude = normalizeCoordinate(request.getLongitude(), "经度", -180, 180);
+        String latitude = normalizeCoordinate(request.getLatitude(), "纬度", -90, 90);
+        if ((longitude == null) != (latitude == null)) {
+            throw new IllegalArgumentException("经纬度必须同时设置");
+        }
+        equipment.setLongitude(longitude);
+        equipment.setLatitude(latitude);
+        equipment.setAddress(trimToNull(request.getAddress()));
     }
 
     /** 参考 ProductionService.generateCode：前缀 + 当日流水，调用方 synchronized。 */

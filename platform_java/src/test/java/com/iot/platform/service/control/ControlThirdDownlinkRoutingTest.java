@@ -80,4 +80,43 @@ public class ControlThirdDownlinkRoutingTest {
         assertEquals(1, message.getChannel().intValue());
         assertTrue(message.getEventId() > 0);
     }
+
+    @Test
+    public void ia100gSetpointAndModeActionsAreForwardedRaw() {
+        Node node = new Node();
+        node.setNodeCode("IA100G_GW_K1");
+        node.setGatewayCode("IA100G_GW");
+        when(nodeRepository.findByNodeCode("IA100G_GW_K1")).thenReturn(Optional.of(node));
+
+        Gateway gateway = new Gateway();
+        gateway.setDeviceId("IA100G_GW");
+        gateway.setGatewayKind("THIRD_REST");
+        gateway.setVendorCode("TPP1031");
+        when(gatewayRepository.findByDeviceId("IA100G_GW")).thenReturn(Optional.of(gateway));
+
+        ThirdDeviceMapping mapping = new ThirdDeviceMapping();
+        mapping.setVendorCode("TPP1031");
+        mapping.setExternalDeviceId("IA100G001");
+        mapping.setControlNodeCode("IA100G_GW_K1");
+        when(thirdDeviceMappingMapper.selectOne(any())).thenReturn(mapping);
+        when(controlLogRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ControlExecutionService service = new ControlExecutionService(downlinkService, controlLogRepository,
+                nodeRepository, new ObjectMapper(), gatewayRepository, thirdDeviceMappingMapper);
+        GatewayEntry entry = new GatewayEntry("c1", "IA100G_GW_K1", 1, "臭氧浓度设定", "IA100G");
+
+        service.executeDevice(entry, "SET_OZONE", "150", null, null, "MANUAL", null, null);
+        service.executeDevice(entry, "MODE_AUTO", "1", null, null, "MANUAL", null, null);
+
+        ArgumentCaptor<DownlinkMessage> captor = ArgumentCaptor.forClass(DownlinkMessage.class);
+        verify(downlinkService, org.mockito.Mockito.times(2)).send(captor.capture());
+        DownlinkMessage setpoint = captor.getAllValues().get(0);
+        assertEquals("TPP1031", setpoint.getVendorCode());
+        assertEquals("SET_OZONE", setpoint.getAction());
+        assertEquals(150, setpoint.getValue().intValue());
+
+        DownlinkMessage mode = captor.getAllValues().get(1);
+        assertEquals("MODE_AUTO", mode.getAction());
+        assertEquals(1, mode.getValue().intValue());
+    }
 }

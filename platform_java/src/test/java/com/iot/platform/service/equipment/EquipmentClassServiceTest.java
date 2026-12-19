@@ -72,6 +72,22 @@ public class EquipmentClassServiceTest {
     }
 
     @Test
+    public void createPersistsNormalizedIcon() {
+        EquipmentClass saved = new EquipmentClass();
+        saved.setCode("ABC123");
+        when(repository.findByCode("ABC123")).thenReturn(Optional.of(saved));
+        when(repository.save(any(EquipmentClass.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EquipmentDtos.EquipmentTypeSaveRequest request = request("ABC123");
+        request.setIcon("  pump  ");
+        service.create(request, "user-1");
+
+        ArgumentCaptor<EquipmentClass> captor = ArgumentCaptor.forClass(EquipmentClass.class);
+        verify(repository).save(captor.capture());
+        assertEquals("pump", captor.getValue().getIcon());
+    }
+
+    @Test
     public void deleteRejectsTypeInUse() {
         EquipmentClass type = new EquipmentClass();
         type.setCode("ABC123");

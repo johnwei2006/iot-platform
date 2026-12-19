@@ -58,6 +58,7 @@ public class EquipmentClassService {
         if (request != null) {
             entity.setDefaultName(request.getDefaultName());
             entity.setUiPageName(request.getUiPageName());
+            entity.setIcon(normalizeIcon(request.getIcon()));
         }
         entity.setCreateBy(subject);
         entity.setCreateTime(new Date());
@@ -79,6 +80,7 @@ public class EquipmentClassService {
             EquipmentClass entity = require(current);
             entity.setDefaultName(request.getDefaultName());
             entity.setUiPageName(request.getUiPageName());
+            entity.setIcon(normalizeIcon(request.getIcon()));
             repository.save(entity);
             repository.replaceSensors(current, toSensors(current, request.getSensors()));
             repository.replaceDevices(current, toDevices(current, request.getDevices()));
@@ -113,6 +115,13 @@ public class EquipmentClassService {
             throw new IllegalArgumentException("装备类型编码必须为 6 位字母或数字");
         }
         return code;
+    }
+
+    private String normalizeIcon(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 
     private List<EquipmentClassSensor> toSensors(String code, List<EquipmentDtos.TypeMemberRequest> requests) {

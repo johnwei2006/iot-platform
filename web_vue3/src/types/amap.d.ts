@@ -12,6 +12,7 @@ export interface AmapMap {
   remove(overlay: unknown): void;
   clearMap(): void;
   setFitView(overlays?: unknown[], immediately?: boolean, avoid?: number[]): void;
+  resize(): void;
   destroy(): void;
   on(event: string, handler: (event?: unknown) => void): void;
   off(event: string, handler: (event?: unknown) => void): void;
@@ -67,6 +68,7 @@ export interface AmapGeocoder {
     location: [number, number],
     callback: (status: string, result: {
       regeocode?: {
+        formattedAddress?: string;
         addressComponent?: { adcode?: string; city?: string | string[] };
       };
     }) => void,

@@ -36,6 +36,7 @@ watch(() => userStore.parameters['010007'], () => {
   brandIconFailed.value = false;
 });
 const activeMenu = computed(() => route.path);
+const hideSidebar = computed(() => Boolean(route.meta.hideSidebar));
 const products = computed<ProductView[]>(() => buildProducts(userStore.menus, userStore.products));
 
 const activeProduct = ref<ProductView | null>(null);
@@ -227,7 +228,7 @@ onMounted(() => {
     </header>
 
     <el-container class="kb-body">
-      <el-aside :width="'var(--kb-sidebar-width)'" class="kb-sidebar">
+      <el-aside v-if="!hideSidebar" :width="'var(--kb-sidebar-width)'" class="kb-sidebar">
         <div class="kb-sidebar__title">{{ activeProduct ? productLabel(activeProduct) : $t('layout.workbench') }}</div>
         <el-scrollbar class="kb-sidebar__scroll">
           <el-menu :default-active="activeMenu" router class="kb-menu">

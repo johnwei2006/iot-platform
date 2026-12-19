@@ -46,6 +46,10 @@ function className(code?: string) {
   return (code && classes.value[code]) || code || '--';
 }
 
+function formatCoords(row: EquipmentEntity) {
+  return row.longitude || row.latitude ? `${row.longitude ?? '--'}, ${row.latitude ?? '--'}` : '--';
+}
+
 const pageKey = computed(() =>
   (detail.value?.equipment.uiPageName || detail.value?.equipment.classCode || '').trim());
 
@@ -104,8 +108,8 @@ async function loadEquipment(id: string) {
     });
     detail.value = loaded;
     await resolvePersonal(pageKey.value);
-    // 写回 query，刷新页面后仍能直达当前装备
-    if (route.query.id !== id) {
+    // 旧 ?id= 入口写回 query；静态详情路由已通过 params 携带 id，无需重复。
+    if (!route.params.id && route.query.id !== id) {
       void router.replace({ query: { ...route.query, id } });
     }
   } catch (error) {
@@ -136,14 +140,12 @@ function choose(row: EquipmentEntity) {
 }
 
 function backToList() {
-  detail.value = null;
-  personalComp.value = null;
-  void router.replace({ query: {} });
-  void loadSelector();
+  void router.push({ path: '/iot/equipment-detail' });
 }
 
 onMounted(() => {
-  const id = route.query.id ? String(route.query.id) : '';
+  const rawId = route.params.id || route.query.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId ? String(rawId) : '';
   if (id) {
     void loadEquipment(id);
   } else {
@@ -174,6 +176,12 @@ const personalProps = computed<EquipmentPersonalPageProps | null>(() => {
           </el-table-column>
           <el-table-column :label="$t('equipment.personalizedBy')" min-width="130">
             <template #default="{ row }"><span class="mono">{{ row.uiPageName || '--' }}</span></template>
+          </el-table-column>
+          <el-table-column :label="$t('equipment.coords')" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }"><span class="mono">{{ formatCoords(row) }}</span></template>
+          </el-table-column>
+          <el-table-column prop="address" :label="$t('equipment.address')" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.address || '--' }}</template>
           </el-table-column>
           <el-table-column width="100" align="center">
             <template #default>

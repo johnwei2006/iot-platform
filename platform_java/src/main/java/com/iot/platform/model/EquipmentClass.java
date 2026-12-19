@@ -17,6 +17,8 @@ public class EquipmentClass {
     private String code;
     private String defaultName;
     private String uiPageName;
+    /** 地图图标 key：按装备类型区分分布图 marker 图标 */
+    private String icon;
     private String createBy;
     private Date createTime;
     /** 非持久化：列表展示用，传感器/控制设备规格数量 */
@@ -33,6 +35,8 @@ public class EquipmentClass {
     public void setDefaultName(String defaultName) { this.defaultName = defaultName; }
     public String getUiPageName() { return uiPageName; }
     public void setUiPageName(String uiPageName) { this.uiPageName = uiPageName; }
+    public String getIcon() { return icon; }
+    public void setIcon(String icon) { this.icon = icon; }
     public String getCreateBy() { return createBy; }
     public void setCreateBy(String createBy) { this.createBy = createBy; }
     public Date getCreateTime() { return createTime; }

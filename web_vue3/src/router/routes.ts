@@ -26,7 +26,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'cockpit/map',
         name: 'CockpitMap',
         component: () => import('@/views/cockpit/index.vue'),
-        meta: { title: 'route.cockpitMap', requiresAuth: true },
+        meta: { title: 'route.cockpitMap', requiresAuth: true, hideSidebar: true },
       },
       {
         path: 'iot/gateways/:id',
@@ -56,6 +56,12 @@ export const routes: RouteRecordRaw[] = [
         path: 'iot/equipments/:id',
         name: 'IotEquipmentForm',
         component: () => import('@/views/iot/equipment/equipment-form.vue'),
+        meta: { title: 'route.iotEquipmentForm', requiresAuth: true },
+      },
+      {
+        path: 'iot/equipment-view/:id',
+        name: 'IotEquipmentView',
+        component: () => import('@/views/iot/equipment/equipment-detail.vue'),
         meta: { title: 'route.iotEquipmentForm', requiresAuth: true },
       },
       {

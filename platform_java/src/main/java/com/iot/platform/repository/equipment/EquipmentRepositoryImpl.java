@@ -1,6 +1,7 @@
 package com.iot.platform.repository.equipment;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.iot.platform.mapper.EquipmentDeviceMapper;
 import com.iot.platform.mapper.EquipmentMapper;
@@ -92,6 +93,18 @@ public class EquipmentRepositoryImpl implements EquipmentRepository {
                 mapper.update(null, Wrappers.<Equipment>lambdaUpdate()
                         .set(Equipment::getOrgCode, null)
                         .eq(Equipment::getId, equipment.getId()));
+            }
+            // 位置字段清空（地图取消选点 / 删除地址）时需显式置 null。
+            boolean clearLng = equipment.getLongitude() == null;
+            boolean clearLat = equipment.getLatitude() == null;
+            boolean clearAddr = equipment.getAddress() == null;
+            if (clearLng || clearLat || clearAddr) {
+                LambdaUpdateWrapper<Equipment> update = Wrappers.<Equipment>lambdaUpdate()
+                        .eq(Equipment::getId, equipment.getId());
+                if (clearLng) update.set(Equipment::getLongitude, null);
+                if (clearLat) update.set(Equipment::getLatitude, null);
+                if (clearAddr) update.set(Equipment::getAddress, null);
+                mapper.update(null, update);
             }
         }
         return equipment;

@@ -37,6 +37,8 @@ public final class EquipmentDtos {
         private String code;
         private String defaultName;
         private String uiPageName;
+        /** 地图图标 key，可空；空值表示按类型编码自动分配 */
+        private String icon;
         private List<TypeMemberRequest> sensors;
         private List<TypeMemberRequest> devices;
 
@@ -46,6 +48,8 @@ public final class EquipmentDtos {
         public void setDefaultName(String defaultName) { this.defaultName = defaultName; }
         public String getUiPageName() { return uiPageName; }
         public void setUiPageName(String uiPageName) { this.uiPageName = uiPageName; }
+        public String getIcon() { return icon; }
+        public void setIcon(String icon) { this.icon = icon; }
         public List<TypeMemberRequest> getSensors() { return sensors; }
         public void setSensors(List<TypeMemberRequest> sensors) { this.sensors = sensors; }
         public List<TypeMemberRequest> getDevices() { return devices; }
@@ -83,6 +87,11 @@ public final class EquipmentDtos {
         private String code;
         private String name;
         private String uiPageName;
+        /** 地图选点结果，可空；空串表示清空 */
+        private String longitude;
+        private String latitude;
+        /** 安装地址：地图反算后支持手动修改，可空 */
+        private String address;
         private List<EquipmentMemberRequest> sensors;
         private List<EquipmentMemberRequest> devices;
 
@@ -96,6 +105,12 @@ public final class EquipmentDtos {
         public void setName(String name) { this.name = name; }
         public String getUiPageName() { return uiPageName; }
         public void setUiPageName(String uiPageName) { this.uiPageName = uiPageName; }
+        public String getLongitude() { return longitude; }
+        public void setLongitude(String longitude) { this.longitude = longitude; }
+        public String getLatitude() { return latitude; }
+        public void setLatitude(String latitude) { this.latitude = latitude; }
+        public String getAddress() { return address; }
+        public void setAddress(String address) { this.address = address; }
         public List<EquipmentMemberRequest> getSensors() { return sensors; }
         public void setSensors(List<EquipmentMemberRequest> sensors) { this.sensors = sensors; }
         public List<EquipmentMemberRequest> getDevices() { return devices; }

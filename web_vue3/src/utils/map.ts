@@ -103,9 +103,15 @@ export function mapCenterForOrg(): { center: [number, number]; hasOrgLocation: b
 export interface ReverseGeocodeResult {
   adcode: string;
   city: string;
+  /** 高德返回的完整地址文本；无结果时为空串。 */
+  formattedAddress: string;
 }
 
-/** 坐标 → 所在行政区（adcode/城市名）；失败或无结果返回 null。 */
+/**
+ * 坐标 → 所在行政区与完整地址。
+ * 供首页天气（adcode/city）与装备/机构维护的地址反算（formattedAddress）共用。
+ * 失败或无结果返回 null。
+ */
 export function reverseGeocode(lng: number, lat: number): Promise<ReverseGeocodeResult | null> {
   return loadAmap().then(
     (amap) =>
@@ -118,7 +124,11 @@ export function reverseGeocode(lng: number, lat: number): Promise<ReverseGeocode
           }
           const component = result.regeocode.addressComponent;
           const city = Array.isArray(component.city) ? '' : (component.city || '');
-          resolve({ adcode: component.adcode!, city });
+          resolve({
+            adcode: component.adcode!,
+            city,
+            formattedAddress: result.regeocode.formattedAddress || '',
+          });
         });
       }),
   );

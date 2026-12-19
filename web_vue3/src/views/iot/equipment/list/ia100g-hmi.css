@@ -1,0 +1,88 @@
+/* iA100G 臭氧气一体机浅色工业 HMI 样式；由 ia100g.vue 全局引入。 */
+.ia-hmi-shell {
+  --ia-blue: #2563eb;
+  --ia-blue-dark: #16325c;
+  --ia-ink: #1d3557;
+  --ia-muted: #64748b;
+  --ia-green: #059669;
+  --ia-amber: #d97706;
+  --ia-red: #dc2626;
+  --ia-line: #c8d9ee;
+  display: flex; flex-direction: column; gap: 12px; width: 100%;
+  color: #f8fafc; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.ia-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border: 1px solid #334155; border-radius: 10px 10px 0 0; background: linear-gradient(180deg, #111c31, #0f172a); }
+.ia-toolbar-title { font-size: 15px; font-weight: 700; }
+.ia-toolbar-title small { margin-left: 10px; color: #94a3b8; font-size: 12px; font-weight: 400; }
+.ia-toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: #cbd5e1; font-size: 12px; }
+.ia-pill { border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 700; border: 1px solid rgba(148,163,184,.4); }
+.ia-pill.online { background: #059669; border-color: #34d399; color: #fff; }
+.ia-pill.offline { background: #dc2626; border-color: #f87171; color: #fff; }
+.ia-pill.info { background: rgba(37,99,235,.28); border-color: rgba(96,165,250,.6); color: #dbeafe; }
+.ia-bezel { padding: 10px; border: 2px solid #334155; border-radius: 0 0 16px 16px; background: #0b1120; box-shadow: 0 18px 42px rgba(0,0,0,.38); }
+.ia-screen { overflow: hidden; border-radius: 8px; background: linear-gradient(135deg, #f1f6fc 0%, #e1ecf8 100%); color: var(--ia-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -2px 8px rgba(22,50,92,.12); }
+.ia-screen-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 18px; background: linear-gradient(90deg, #16325c 0%, #1e4b8a 60%, #1a5b9c 100%); color: #fff; }
+.ia-badge { padding: 3px 8px; border-radius: 5px; background: #10b981; font-size: 11px; font-weight: 800; letter-spacing: .5px; }
+.ia-title { margin-left: 10px; font-size: 16px; font-weight: 700; }
+.ia-subtitle { margin-left: 10px; color: #bfdbfe; font-size: 11.5px; }
+.ia-screen-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.ia-danger { margin: 10px 12px 0; padding: 7px 12px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 12px; font-weight: 700; }
+.ia-danger.small { margin: 0; padding: 5px 8px; font-size: 11px; }
+.ia-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 12px; align-items: start; }
+.ia-card { border: 1px solid var(--ia-line); border-radius: 12px; background: rgba(255,255,255,.94); box-shadow: 0 4px 16px rgba(22,50,92,.06); }
+.ia-process-card { padding: 10px 12px 12px; background-color: #fff; background-image: linear-gradient(rgba(148,163,184,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.055) 1px, transparent 1px); background-size: 24px 24px; }
+.ia-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 0 3px 8px; }
+.ia-card-title { font-size: 14px; font-weight: 800; color: var(--ia-blue-dark); }
+.ia-legend { display: flex; gap: 12px; flex-wrap: wrap; color: #475569; font-size: 11.5px; }
+.ia-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; vertical-align: -1px; }
+.ia-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 1.2fr; gap: 8px; align-items: center; margin-bottom: 12px; }
+.ia-flow-node { position: relative; display: flex; flex-direction: column; align-items: center; }
+.ia-flow-line { position: absolute; top: 30px; left: 50%; width: 100%; height: 4px; background: #cbd5e1; }
+.ia-flow-line.flowing { background: repeating-linear-gradient(90deg, #0ea5e9 0 10px, transparent 10px 16px); animation: ia-flow .7s linear infinite; }
+.ia-flow-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; width: 100%; padding: 8px 4px; border-radius: 10px; border: 2px solid #cbd5e1; background: #fff; color: #64748b; cursor: pointer; }
+.ia-flow-box.on { border-color: #059669; color: #047857; box-shadow: 0 0 0 3px rgba(5,150,105,.12); }
+.ia-flow-box:disabled { cursor: not-allowed; opacity: .6; }
+.ia-flow-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #eef4fb; font-size: 12px; font-weight: 800; }
+.ia-flow-box.on .ia-flow-icon { background: #d1fae5; }
+.ia-flow-name { font-size: 11.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ia-flow-status { font-size: 10.5px; }
+.ia-flow-output { display: flex; flex-direction: column; align-items: center; padding: 8px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; }
+.ia-flow-output-label { color: #92400e; font-size: 11px; font-weight: 700; }
+.ia-flow-output strong { color: #b45309; font-size: 17px; font-variant-numeric: tabular-nums; }
+.ia-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 7px; border-left: 3px solid var(--ia-blue); padding-left: 7px; color: #1e468e; font-size: 12px; font-weight: 800; }
+.ia-section-title span { color: #64748b; font-size: 11px; font-weight: 500; }
+.ia-sensor-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.ia-sensor-grid.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ia-sensor-card { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border: 1px solid #dbe7f5; border-radius: 8px; background: #fff; color: var(--ia-ink); text-align: left; cursor: pointer; }
+.ia-sensor-card:hover:not(:disabled) { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(37,99,235,.08); }
+.ia-sensor-card:disabled { cursor: default; opacity: .62; }
+.ia-sensor-name { color: var(--ia-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ia-sensor-value { color: #1e40af; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ia-sensor-code { color: #94a3b8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ia-three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ia-control-card { display: flex; flex-direction: column; gap: 7px; padding: 11px 12px; }
+.ia-primary-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.ia-action { padding: 8px 6px; border-radius: 8px; border: 1px solid #93c5fd; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 800; cursor: pointer; }
+.ia-action.start { background: #059669; border-color: #34d399; color: #fff; }
+.ia-action.stop { background: #dc2626; border-color: #f87171; color: #fff; }
+.ia-action.ghost { background: #fff; }
+.ia-action:disabled, .ia-mini-btn:disabled { cursor: not-allowed; opacity: .5; }
+.ia-button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.ia-mini-btn { border: 1px solid #93c5fd; border-radius: 6px; background: #eff6ff; color: #1d4ed8; padding: 5px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.ia-mini-btn:hover:not(:disabled) { background: #dbeafe; }
+.ia-mini-btn.amber { border-color: #fcd34d; background: #fffbeb; color: #b45309; }
+.ia-device-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #dbe7f5; border-radius: 8px; background: #fff; }
+.ia-device-meta { flex: 1; min-width: 0; }
+.ia-device-name { display: block; overflow: hidden; color: var(--ia-ink); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ia-device-status { display: block; color: var(--ia-muted); font-size: 10.5px; }
+.ia-note { color: #92400e; font-size: 10.5px; }
+.ia-alarm-head { margin-top: 4px; color: #1e468e; font-size: 12px; font-weight: 800; }
+.ia-alarm-bar { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #64748b; font-size: 11px; }
+.ia-alarm-bar.severe { border-color: #fecaca; background: #fef2f2; }
+.ia-alarm-bar .severe { color: #b91c1c; font-weight: 800; }
+@keyframes ia-flow { from { background-position: 0 0; } to { background-position: 16px 0; } }
+@media (max-width: 1180px) {
+  .ia-main { grid-template-columns: minmax(0, 1fr); }
+  .ia-three-col { grid-template-columns: minmax(0, 1fr); }
+  .ia-control-card { max-width: none; }
+}

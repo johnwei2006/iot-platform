@@ -32,6 +32,10 @@ function className(code?: string) {
   return (code && classMap.value.get(code)) || code || '--';
 }
 
+function formatCoords(row: EquipmentEntity) {
+  return row.longitude || row.latitude ? `${row.longitude ?? '--'}, ${row.latitude ?? '--'}` : '--';
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -47,8 +51,8 @@ async function load() {
 
 function openForm(row: EquipmentEntity, mode: 'view' | 'edit') {
   if (mode === 'view') {
-    // 详情：进入个性化装备详情页（按装备类型页面名称渲染）
-    void router.push({ path: '/iot/equipment-detail', query: { id: row.id! } });
+    // 详情：进入独立装备详情路由（按装备类型页面名称渲染）
+    void router.push({ name: 'IotEquipmentView', params: { id: row.id! } });
     return;
   }
   void router.push({ name: 'IotEquipmentForm', params: { id: row.id! }, query: { mode } });
@@ -80,6 +84,12 @@ onMounted(load);
         <el-table-column prop="name" :label="$t('equipment.name')" min-width="150" show-overflow-tooltip />
         <el-table-column :label="$t('equipment.className')" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ className(row.classCode) }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('equipment.coords')" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }"><span class="mono">{{ formatCoords(row) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="address" :label="$t('equipment.address')" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.address || '--' }}</template>
         </el-table-column>
         <el-table-column :label="$t('equipment.sensorCount')" width="120" align="center">
           <template #default="{ row }">{{ row.sensorCount ?? 0 }}</template>

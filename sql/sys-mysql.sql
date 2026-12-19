@@ -355,7 +355,7 @@ INSERT IGNORE INTO `sys_product_menu` VALUES
 INSERT IGNORE INTO `sys_menu` VALUES
 ('e3a1f000-0000-4000-8000-000000000110',NULL,'2026-12-16 16:00:00.000000','Tools','装备管理','42b3d096-6e25-4fe2-b3d4-22a21b549049','/iot/equipment-manage',NULL,'765','ENABLED','DIR'),
 ('e3a1f000-0000-4000-8000-000000000111','iot/equipment/equipments','2026-12-16 16:00:00.000000','Box','装备列表','e3a1f000-0000-4000-8000-000000000110','/iot/equipments','iot:equipment:page','10','ENABLED','MENU'),
-('e3a1f000-0000-4000-8000-000000000112','iot/equipment/equipment-detail','2026-12-16 16:00:00.000000','Document','装备详情','e3a1f000-0000-4000-8000-000000000110','/iot/equipment-detail','iot:equipment:detail','20','ENABLED','MENU'),
+('e3a1f000-0000-4000-8000-000000000112','iot/equipment/equipment-distribution','2026-12-19 00:00:00.000000','Document','装备分布','e3a1f000-0000-4000-8000-000000000110','/iot/equipment-detail','iot:equipment:detail','20','ENABLED','MENU'),
 ('e3a1f000-0000-4000-8000-000000000121',NULL,'2026-12-16 16:00:00.000000',NULL,'详情','e3a1f000-0000-4000-8000-000000000111',NULL,'iot:equipment:view','0','ENABLED','BUTTON'),
 ('e3a1f000-0000-4000-8000-000000000122',NULL,'2026-12-16 16:00:00.000000',NULL,'编辑','e3a1f000-0000-4000-8000-000000000111',NULL,'iot:equipment:edit','0','ENABLED','BUTTON');
 

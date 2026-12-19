@@ -6,6 +6,7 @@ import {
   loadAmap,
   mapCenterForOrg,
   resolveCenter,
+  reverseGeocode,
   type LocationValue,
 } from '@/utils/map';
 import type { AmapMarker, AmapMap, AmapNamespace } from '@/types/amap';
@@ -16,10 +17,13 @@ const props = defineProps<{
   center?: [number, number];
   /** 地图高度（px） */
   height?: number;
+  /** 选点后是否自动反算地址并通过 address-resolved 抛出（默认关闭，兼容机构页） */
+  emitAddress?: boolean;
 }>();
 
 const emit = defineEmits<{
   'update:modelValue': [value: LocationValue];
+  'address-resolved': [address: string];
 }>();
 
 const { t } = useI18n();
@@ -68,10 +72,24 @@ function clearMarker() {
   }
 }
 
+let geocodeSeq = 0;
+/** 选点后反算地址；仅 emitAddress 开启时生效，失败不覆盖已有地址。 */
+function resolveAddress(lng: string, lat: string) {
+  if (!props.emitAddress) return;
+  const center = resolveCenter(lng, lat);
+  if (!center) return;
+  const seq = ++geocodeSeq;
+  void reverseGeocode(center[0], center[1]).then((result) => {
+    if (seq !== geocodeSeq) return; // 丢弃过期结果，避免快速连点覆盖
+    if (result?.formattedAddress) emit('address-resolved', result.formattedAddress);
+  });
+}
+
 function emitValue(lng: string, lat: string) {
   longitude.value = lng;
   latitude.value = lat;
   emit('update:modelValue', { longitude: lng, latitude: lat });
+  resolveAddress(lng, lat);
 }
 
 /** 手工输入经纬度：合法则移动标记并同步，非法则提示且不写回。 */
