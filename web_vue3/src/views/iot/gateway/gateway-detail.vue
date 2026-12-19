@@ -7,9 +7,11 @@ import { ArrowLeft, Edit } from '@element-plus/icons-vue';
 import { getDevice, updateDevice } from '@/api/iot/gateway';
 import { fetchOrgList } from '@/api/system/org';
 import AreaSelect from '@/components/AreaSelect.vue';
+import MapPicker from '@/components/MapPicker.vue';
+import type { LocationValue } from '@/utils/map';
 import type { Device, OrgRecord } from '@/types';
 
-type Field = 'name' | 'orgCode' | 'longitude' | 'latitude' | 'address' | 'areaId' | 'gatewayType' | 'firmwareVersion' | 'pic';
+type Field = 'name' | 'orgCode' | 'location' | 'areaId' | 'gatewayType' | 'firmwareVersion' | 'pic';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -20,10 +22,21 @@ const orgs = ref<OrgRecord[]>([]);
 const loading = ref(false);
 const activeField = ref<Field | null>(null);
 const draftValue = ref<string | number>('');
-const coordDraft = ref({ longitude: '', latitude: '' });
+const addressDraft = ref('');
 const editInputRef = ref<{ focus: () => void } | null>(null);
 
 const orgName = computed(() => orgs.value.find((o) => o.code === device.value?.orgCode)?.name || '--');
+const location = computed<LocationValue>({
+  get: () => ({
+    longitude: device.value?.longitude ?? '',
+    latitude: device.value?.latitude ?? '',
+  }),
+  set: (value) => {
+    if (!device.value) return;
+    device.value.longitude = value.longitude;
+    device.value.latitude = value.latitude;
+  },
+});
 
 function typeName(type?: number) {
   if (type === undefined || type === null) return '--';
@@ -44,11 +57,9 @@ function formatTime(value?: string) {
 function startEdit(field: Field) {
   if (!device.value) return;
   activeField.value = field;
-  if (field === 'longitude' || field === 'latitude') {
-    coordDraft.value = {
-      longitude: device.value.longitude ?? '',
-      latitude: device.value.latitude ?? '',
-    };
+  if (field === 'location') {
+    addressDraft.value = device.value.address ?? '';
+    draftValue.value = '';
   } else {
     draftValue.value = device.value[field] ?? (field === 'gatewayType' ? 1 : '');
   }
@@ -81,7 +92,7 @@ async function saveArea(areaId?: string) {
 async function save(field: Field) {
   if (!device.value || activeField.value !== field) return;
   const value = field === 'gatewayType' ? Number(draftValue.value) : String(draftValue.value ?? '');
-  if (value === (device.value[field] ?? '')) {
+  if (value === ((device.value as Record<string, unknown>)[field] ?? '')) {
     activeField.value = null;
     return;
   }
@@ -90,14 +101,22 @@ async function save(field: Field) {
   await applyPatch(patch);
 }
 
-async function saveCoords() {
+function onAddressResolved(address: string) {
+  if (activeField.value === 'location') addressDraft.value = address;
+}
+
+async function saveLocation() {
   if (!device.value) return;
-  const { longitude, latitude } = coordDraft.value;
-  if (longitude === (device.value.longitude ?? '') && latitude === (device.value.latitude ?? '')) {
-    activeField.value = null;
-    return;
-  }
-  await applyPatch({ longitude, latitude });
+  await applyPatch({
+    longitude: location.value.longitude,
+    latitude: location.value.latitude,
+    address: addressDraft.value.trim(),
+  });
+}
+
+function cancelEdit() {
+  activeField.value = null;
+  void load();
 }
 
 function placeholder(feature: string) {
@@ -191,17 +210,21 @@ onMounted(load);
       <div class="info-cell">
         <span class="info-label">{{ $t('gateway.coords') }}</span>
         <div class="info-value coord-value">
-          <template v-if="activeField === 'longitude' || activeField === 'latitude'">
-            <el-input ref="editInputRef" v-model="coordDraft.longitude" size="small" :placeholder="$t('gateway.longitude')"
-                      @blur="saveCoords" @keyup.enter="saveCoords" />
-            <span>,</span>
-            <el-input v-model="coordDraft.latitude" size="small" :placeholder="$t('gateway.latitude')"
-                      @blur="saveCoords" @keyup.enter="saveCoords" />
-          </template>
-          <template v-else>
-            <span>{{ device.longitude || device.latitude ? `${device.longitude ?? '--'}, ${device.latitude ?? '--'}` : '--' }}</span>
-            <el-button link :icon="Edit" :aria-label="$t('gateway.editCoords')" @click="startEdit('longitude')" />
-          </template>
+          <span>{{ device.longitude || device.latitude ? `${device.longitude ?? '--'}, ${device.latitude ?? '--'}` : '--' }}</span>
+          <el-button link :icon="Edit" :aria-label="$t('gateway.editCoords')" @click="startEdit('location')" />
+        </div>
+      </div>
+
+      <div v-if="activeField === 'location'" class="info-cell location-editor">
+        <span class="info-label">{{ $t('equipment.location') }}</span>
+        <MapPicker v-model="location" :height="220" :emit-address="true" @address-resolved="onAddressResolved" />
+        <div class="location-address">
+          <span>{{ $t('equipment.address') }}</span>
+          <el-input v-model="addressDraft" :placeholder="$t('equipment.addressTip')" />
+        </div>
+        <div class="location-actions">
+          <el-button type="primary" size="small" @click="saveLocation">{{ $t('common.save') }}</el-button>
+          <el-button size="small" @click="cancelEdit">{{ $t('common.cancel') }}</el-button>
         </div>
       </div>
 
@@ -250,12 +273,8 @@ onMounted(load);
       <div class="info-cell">
         <span class="info-label">{{ $t('gateway.address') }}</span>
         <div class="info-value">
-          <el-input v-if="activeField === 'address'" ref="editInputRef" v-model="draftValue" size="small"
-                    @blur="save('address')" @keyup.enter="save('address')" />
-          <template v-else>
-            <span>{{ device.address || '--' }}</span>
-            <el-button link :icon="Edit" :aria-label="$t('gateway.editAddress')" @click="startEdit('address')" />
-          </template>
+          <span>{{ device.address || '--' }}</span>
+          <el-button link :icon="Edit" :aria-label="$t('gateway.editAddress')" @click="startEdit('location')" />
         </div>
       </div>
 
@@ -283,6 +302,10 @@ onMounted(load);
 .info-value { display: flex; align-items: center; gap: 4px; min-height: 24px; color: #303133; font-size: 14px; }
 .info-value > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coord-value :deep(.el-input) { width: 90px; }
+.location-editor { grid-column: 1 / -1; gap: 10px; }
+.location-address { display: flex; align-items: center; gap: 8px; }
+.location-address > span { flex: 0 0 auto; color: #909399; font-size: 12px; }
+.location-actions { display: flex; gap: 8px; }
 .gateway-pic { width: 56px; height: 40px; border-radius: 4px; }
 @media (max-width: 900px) { .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .info-cell:nth-child(3n) { border-right: 1px solid #ebeef5; } .info-cell:nth-child(2n) { border-right: none; } }
 </style>

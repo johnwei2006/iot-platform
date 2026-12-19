@@ -19,6 +19,10 @@ const areaNames = ref(new Map<string, string>());
 function areaName(id?: string) {
   return (id && areaNames.value.get(id)) || '--';
 }
+
+function formatCoords(row: NodeEntity) {
+  return row.longitude || row.latitude ? `${row.longitude ?? '--'}, ${row.latitude ?? '--'}` : '--';
+}
 const gatewayField = ref('gatewayCode');
 const nodeField = ref('nodeCode');
 const gatewayKey = ref('');
@@ -143,6 +147,12 @@ onMounted(load);
         </el-table-column>
         <el-table-column :label="$t('gateway.area')" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ areaName(row.areaId) }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('equipment.coords')" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatCoords(row) }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('equipment.address')" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.address || '--' }}</template>
         </el-table-column>
         <el-table-column :label="$t('gateway.lastSeen')" width="170" align="center">
           <template #default="{ row }">{{ formatTime(row.lastReportTime) }}</template>

@@ -12,14 +12,15 @@ import {
   type StreamPayload,
 } from '@/api/ai';
 import { transcribeAudio } from '@/api/ai/asr';
-import { useAiScope } from '@/api/ai/client';
+import { useUserStore } from '@/stores/modules/user';
 import { autoSpeakEnabled, setAutoSpeak, speak, speechSupported, stopSpeaking, stripMarkdownForSpeech } from '@/utils/speech';
-import OrgPicker from '../components/org-picker.vue';
 import MessageItem, { type UiMessage } from './components/message-item.vue';
 
 /** AI 对话：左侧历史会话，右侧消息流（SSE 流式输出，设备控制需用户确认）。 */
 const { t } = useI18n();
-const scope = useAiScope();
+const userStore = useUserStore();
+const orgCode = computed(() => userStore.userInfo?.orgCode || '');
+const ready = computed(() => !!orgCode.value);
 
 const sessions = ref<ChatSession[]>([]);
 const sessionId = ref<string | null>(null);
@@ -31,7 +32,7 @@ const listEl = ref<HTMLElement | null>(null);
 let controller: AbortController | null = null;
 let seq = 0;
 
-const canSend = computed(() => !streaming.value && !!input.value.trim() && scope.ready.value);
+const canSend = computed(() => !streaming.value && !!input.value.trim() && ready.value);
 const showWelcome = computed(() => messages.value.length === 0);
 
 /* ---------- 语音输入：MediaRecorder 录音 → iot-ai ASR → 回填输入框 ---------- */
@@ -99,7 +100,7 @@ async function finishRecording() {
   recordChunks = [];
   transcribing.value = true;
   try {
-    const text = await transcribeAudio(scope.orgCode.value, blob);
+    const text = await transcribeAudio(orgCode.value, blob);
     if (text) {
       input.value = input.value ? `${input.value} ${text}` : text;
     } else {
@@ -139,16 +140,10 @@ function scrollToBottom() {
   });
 }
 
-/** 超管切换目标机构：会话按机构隔离，需要重新加载 */
-function onOrgChange() {
-  newChat();
-  loadSessions();
-}
-
 async function loadSessions() {
-  if (!scope.ready.value) return;
+  if (!ready.value) return;
   try {
-    sessions.value = await listSessions(scope.orgCode.value);
+    sessions.value = await listSessions(orgCode.value);
   } catch (error) {
     ElMessage.error((error as Error).message || t('ai.chat.loadSessionsFailed'));
   }
@@ -161,7 +156,7 @@ async function openSession(id: string) {
   sessionId.value = id;
   messages.value = [];
   try {
-    const data = await listMessages(scope.orgCode.value, id);
+    const data = await listMessages(orgCode.value, id);
     messages.value = data.messages.map((m) => newMessage(m.role, m.content));
   } catch (error) {
     ElMessage.error((error as Error).message || t('ai.chat.loadMessagesFailed'));
@@ -180,7 +175,7 @@ function newChat() {
 
 async function removeSession(id: string) {
   try {
-    await deleteSession(scope.orgCode.value, id);
+    await deleteSession(orgCode.value, id);
     sessions.value = sessions.value.filter((s) => s.id !== id);
     if (sessionId.value === id) newChat();
   } catch (error) {
@@ -233,7 +228,7 @@ async function run(payload: StreamPayload, target: UiMessage) {
   controller = new AbortController();
   try {
     let needSessions = false;
-    await streamChat(scope.orgCode.value, payload, (event) => {
+    await streamChat(orgCode.value, payload, (event) => {
       if (applyEvent(target, event)) needSessions = true;
       if (event.type === 'delta' || event.type === 'tool_call' || event.type === 'control_request') scrollToBottom();
     }, controller.signal);
@@ -285,7 +280,7 @@ const stageText = computed(() => {
   return t('ai.chat.thinking');
 });
 
-watch(() => scope.ready.value, (ready) => {
+watch(() => ready.value, (ready) => {
   if (ready) {
     newChat();
     loadSessions();
@@ -293,7 +288,7 @@ watch(() => scope.ready.value, (ready) => {
 });
 
 onMounted(() => {
-  if (scope.ready.value) loadSessions();
+  if (ready.value) loadSessions();
 });
 
 onBeforeUnmount(() => {
@@ -306,10 +301,9 @@ onBeforeUnmount(() => {
   <div class="chat-page">
     <header class="chat-header">
       <h2 class="page-title">{{ $t('ai.chat.title') }}</h2>
-      <OrgPicker v-if="scope.superAdmin.value" v-model="scope.orgCode.value" @update:model-value="onOrgChange" />
     </header>
 
-    <el-alert v-if="!scope.ready.value" :title="$t('ai.common.needOrg')" type="warning" :closable="false" show-icon />
+    <el-alert v-if="!ready" :title="$t('ai.common.needOrg')" type="warning" :closable="false" show-icon />
 
     <div v-else class="chat-layout">
       <aside class="chat-sessions">
@@ -367,7 +361,7 @@ onBeforeUnmount(() => {
             :rows="3"
             resize="none"
             :placeholder="$t('ai.chat.placeholder')"
-            :disabled="!scope.ready.value"
+            :disabled="!ready"
             @keydown.enter.exact.prevent="send"
           />
           <div class="chat-input__actions">
@@ -376,7 +370,7 @@ onBeforeUnmount(() => {
                 v-if="!recording"
                 class="chat-input__icon"
                 circle
-                :disabled="!scope.ready.value || streaming || transcribing"
+                :disabled="!ready || streaming || transcribing"
                 @click="startRecording"
               >{{ transcribing ? '⏳' : '🎤' }}</el-button>
               <el-button

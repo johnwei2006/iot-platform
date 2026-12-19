@@ -15,11 +15,13 @@ import {
 } from '@/api/iot/device';
 import { fetchOrgList } from '@/api/system/org';
 import AreaSelect from '@/components/AreaSelect.vue';
+import MapPicker from '@/components/MapPicker.vue';
+import type { LocationValue } from '@/utils/map';
 import type { OrgRecord } from '@/types';
 import NodeSensorTable from './components/node-sensor-table.vue';
 import NodeDeviceTable from './components/node-device-table.vue';
 
-type Field = 'nodeName' | 'longitude' | 'latitude' | 'address';
+type Field = 'nodeName' | 'location';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -37,10 +39,21 @@ const loading = ref(false);
 const activeTab = ref('sensor');
 const activeField = ref<Field | null>(null);
 const draftValue = ref('');
-const coordDraft = ref({ longitude: '', latitude: '' });
+const addressDraft = ref('');
 const editInputRef = ref<{ focus: () => void } | null>(null);
 
 const orgName = computed(() => orgs.value.find((o) => o.code === node.value?.orgCode)?.name || '--');
+const location = computed<LocationValue>({
+  get: () => ({
+    longitude: node.value?.longitude ?? '',
+    latitude: node.value?.latitude ?? '',
+  }),
+  set: (value) => {
+    if (!node.value) return;
+    node.value.longitude = value.longitude;
+    node.value.latitude = value.latitude;
+  },
+});
 
 async function loadList<T>(promise: Promise<{ data?: T[] }>, label: string): Promise<T[]> {
   try {
@@ -55,8 +68,9 @@ async function loadList<T>(promise: Promise<{ data?: T[] }>, label: string): Pro
 function startEdit(field: Field) {
   if (!node.value) return;
   activeField.value = field;
-  if (field === 'longitude' || field === 'latitude') {
-    coordDraft.value = { longitude: node.value.longitude ?? '', latitude: node.value.latitude ?? '' };
+  if (field === 'location') {
+    addressDraft.value = node.value.address ?? '';
+    draftValue.value = '';
   } else {
     draftValue.value = String(node.value[field] ?? '');
   }
@@ -89,21 +103,29 @@ async function saveArea(areaId?: string) {
 async function save(field: Field) {
   if (!node.value || activeField.value !== field) return;
   const value = draftValue.value.trim();
-  if (value === (node.value[field] ?? '')) {
+  if (value === ((node.value as Record<string, unknown>)[field] ?? '')) {
     activeField.value = null;
     return;
   }
   await applyPatch({ [field]: value } as Partial<NodeEntity>);
 }
 
-async function saveCoords() {
+function onAddressResolved(address: string) {
+  if (activeField.value === 'location') addressDraft.value = address;
+}
+
+async function saveLocation() {
   if (!node.value) return;
-  const { longitude, latitude } = coordDraft.value;
-  if (longitude === (node.value.longitude ?? '') && latitude === (node.value.latitude ?? '')) {
-    activeField.value = null;
-    return;
-  }
-  await applyPatch({ longitude, latitude });
+  await applyPatch({
+    longitude: location.value.longitude,
+    latitude: location.value.latitude,
+    address: addressDraft.value.trim(),
+  });
+}
+
+function cancelEdit() {
+  activeField.value = null;
+  void load();
 }
 
 async function load() {
@@ -154,7 +176,7 @@ onMounted(load);
         </el-tag>
       </div>
       <div class="header-actions">
-        <el-button @click="startEdit('address')">{{ $t('node.installLocation') }}</el-button>
+        <el-button @click="startEdit('location')">{{ $t('node.installLocation') }}</el-button>
         <el-button type="primary" @click="showDeviceTab">{{ $t('node.viewDevices') }}</el-button>
       </div>
     </header>
@@ -178,17 +200,21 @@ onMounted(load);
       <div class="info-cell">
         <span class="info-label">{{ $t('gateway.coords') }}</span>
         <div class="info-value coord-value">
-          <template v-if="activeField === 'longitude' || activeField === 'latitude'">
-            <el-input ref="editInputRef" v-model="coordDraft.longitude" size="small" :placeholder="$t('gateway.longitude')"
-                      @blur="saveCoords" @keyup.enter="saveCoords" />
-            <span>,</span>
-            <el-input v-model="coordDraft.latitude" size="small" :placeholder="$t('gateway.latitude')"
-                      @blur="saveCoords" @keyup.enter="saveCoords" />
-          </template>
-          <template v-else>
-            <span>{{ node.longitude || node.latitude ? `${node.longitude ?? '--'}, ${node.latitude ?? '--'}` : '--' }}</span>
-            <el-button link :icon="Edit" :aria-label="$t('gateway.editCoords')" @click="startEdit('longitude')" />
-          </template>
+          <span>{{ node.longitude || node.latitude ? `${node.longitude ?? '--'}, ${node.latitude ?? '--'}` : '--' }}</span>
+          <el-button link :icon="Edit" :aria-label="$t('gateway.editCoords')" @click="startEdit('location')" />
+        </div>
+      </div>
+
+      <div v-if="activeField === 'location'" class="info-cell location-editor">
+        <span class="info-label">{{ $t('equipment.location') }}</span>
+        <MapPicker v-model="location" :height="220" :emit-address="true" @address-resolved="onAddressResolved" />
+        <div class="location-address">
+          <span>{{ $t('equipment.address') }}</span>
+          <el-input v-model="addressDraft" :placeholder="$t('equipment.addressTip')" />
+        </div>
+        <div class="location-actions">
+          <el-button type="primary" size="small" @click="saveLocation">{{ $t('common.save') }}</el-button>
+          <el-button size="small" @click="cancelEdit">{{ $t('common.cancel') }}</el-button>
         </div>
       </div>
       <div class="info-cell"><span class="info-label">{{ $t('node.reportInterval') }}</span><div class="info-value"><span>{{ node.reportInterval ?? '--' }}</span></div></div>
@@ -209,9 +235,8 @@ onMounted(load);
       <div class="info-cell">
         <span class="info-label">{{ $t('gateway.address') }}</span>
         <div class="info-value">
-          <el-input v-if="activeField === 'address'" ref="editInputRef" v-model="draftValue" size="small"
-                    @blur="save('address')" @keyup.enter="save('address')" />
-          <template v-else><span>{{ node.address || '--' }}</span></template>
+          <span>{{ node.address || '--' }}</span>
+          <el-button link :icon="Edit" :aria-label="$t('gateway.editAddress')" @click="startEdit('location')" />
         </div>
       </div>
     </div>
@@ -241,6 +266,10 @@ onMounted(load);
 .info-value { display: flex; align-items: center; gap: 4px; min-height: 24px; color: #303133; font-size: 14px; }
 .info-value > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coord-value :deep(.el-input) { width: 90px; }
+.location-editor { grid-column: 1 / -1; gap: 10px; }
+.location-address { display: flex; align-items: center; gap: 8px; }
+.location-address > span { flex: 0 0 auto; color: #909399; font-size: 12px; }
+.location-actions { display: flex; gap: 8px; }
 .section-title { margin: 24px 0 8px; font-size: 16px; font-weight: 600; color: #303133; }
 .detail-tabs :deep(.el-tabs__header) { margin: 0; }
 @media (max-width: 900px) { .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .info-cell:nth-child(3n) { border-right: 1px solid #ebeef5; } .info-cell:nth-child(2n) { border-right: none; } }

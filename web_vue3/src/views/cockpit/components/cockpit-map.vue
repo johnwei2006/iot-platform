@@ -160,3 +160,20 @@ onBeforeUnmount(() => {
     <div ref="host" class="cockpit-map-host" :class="{ 'is-hidden': !keyReady || !!loadError }" />
   </div>
 </template>
+
+<style>
+/* 高德把 label 固定在 marker 左上角，direction/offset/style 均不生效；按容器覆盖。 */
+.cockpit-map-host .amap-marker-label {
+  transform: translate(32px, 6px) !important;
+  background: rgba(8, 21, 39, 0.94) !important;
+  border: 1px solid rgba(0, 216, 255, 0.7) !important;
+  border-radius: 5px !important;
+  color: #e8f4ff !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 16px !important;
+  padding: 3px 6px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+  white-space: nowrap !important;
+}
+</style>

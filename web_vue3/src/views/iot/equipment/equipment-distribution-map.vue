@@ -38,9 +38,8 @@ function iconFor(classCode: string): AmapIcon | undefined {
 function labelFor(row: EquipmentEntity): Record<string, unknown> {
   return {
     content: row.name || row.code || '装备',
-    className: 'equipment-dist-label',
-    direction: 'top',
-    offset: { x: 0, y: -10 },
+    direction: 'right',
+    offset: { x: 12, y: -18 },
     style: {
       color: '#e8f4ff',
       backgroundColor: 'rgba(8,21,39,.92)',
@@ -154,8 +153,9 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
-/* 高德会忽略 label.style 的背景/边框，必须全局类强制覆盖默认白底蓝框。 */
-.amap-marker-label.equipment-dist-label {
+/* 高德把 label 固定在 marker 左上角，direction/offset/style 均不生效；按容器覆盖。 */
+.dist-map-host .amap-marker-label {
+  transform: translate(32px, 6px) !important;
   background: rgba(8, 21, 39, 0.94) !important;
   border: 1px solid rgba(0, 216, 255, 0.7) !important;
   border-radius: 5px !important;
