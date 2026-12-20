@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,19 +43,5 @@ public class MessageController {
         } catch (RuntimeException e) {
             return ApiResponse.fail(400, e.getMessage());
         }
-    }
-
-    @GetMapping("/notify-prefs")
-    public ApiResponse<?> pref(HttpServletRequest request) {
-        String userId = (String) request.getAttribute("subject");
-        return ApiResponse.success(messageService.prefOf(userId));
-    }
-
-    /** 更新通知偏好：body {"receiveKinds":"[\"ALARM\"]","channels":"[\"INAPP\"]"}（JSON 字符串）。 */
-    @PostMapping("/notify-prefs")
-    public ApiResponse<?> updatePref(@RequestBody Map<String, String> body, HttpServletRequest request) {
-        String userId = (String) request.getAttribute("subject");
-        return ApiResponse.success(messageService.updatePref(userId,
-                body.get("receiveKinds"), body.get("channels")));
     }
 }

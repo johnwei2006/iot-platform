@@ -1,6 +1,9 @@
 package com.iot.platform.service.handler;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.iot.api.message.MessageFeignClient;
+import com.iot.api.message.Receiver;
+import com.iot.api.message.SendMessageRequest;
 import com.iot.platform.model.Alarm;
 import com.iot.platform.model.MetricThreshold;
 import com.iot.platform.model.SensorMetadata;
@@ -12,15 +15,20 @@ import com.iot.platform.service.converter.SensorMetadataRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 测点阈值超限联动告警：0x18 读数入库后按 iot_metric_threshold 判定，
- * 超限且无未恢复同因告警时落 iot_alarm（OPEN）并给阈值维护人发站内消息。旁路步骤。
+ * 超限且无未恢复同因告警时直接落 sys_message（OPEN）并给阈值维护人发站内消息。旁路步骤。
  */
 @Component
 public class ThresholdAlarmHandler implements UplinkHandler {
@@ -32,15 +40,19 @@ public class ThresholdAlarmHandler implements UplinkHandler {
     private final MetricThresholdRepository thresholdRepository;
     private final AlarmRepository alarmRepository;
     private final SensorMetadataRegistry registry;
-    private final com.iot.platform.repository.MessageRepository messageRepository;
     /** 传感器级阈值后备来源（iot_sensor.warn_min/warn_max，优先于网关级阈值） */
     private final com.iot.platform.repository.sensor.SensorRepository sensorRepository;
     private final com.iot.platform.repository.node.NodeRepository nodeRepository;
 
+    @Autowired
+    private MessageFeignClient messageFeignClient;
+
+    @Value("${message.alarm.channels:WEB}")
+    private String alarmChannels;
+
     public ThresholdAlarmHandler(MetricThresholdRepository thresholdRepository,
                                  AlarmRepository alarmRepository,
                                  SensorMetadataRegistry registry,
-                                 com.iot.platform.repository.MessageRepository messageRepository,
                                  @org.springframework.beans.factory.annotation.Autowired(required = false)
                                  com.iot.platform.repository.sensor.SensorRepository sensorRepository,
                                  @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -48,7 +60,6 @@ public class ThresholdAlarmHandler implements UplinkHandler {
         this.thresholdRepository = thresholdRepository;
         this.alarmRepository = alarmRepository;
         this.registry = registry;
-        this.messageRepository = messageRepository;
         this.sensorRepository = sensorRepository;
         this.nodeRepository = nodeRepository;
     }
@@ -117,9 +128,11 @@ public class ThresholdAlarmHandler implements UplinkHandler {
             }
             Alarm alarm = new Alarm();
             alarm.setId(UUID.randomUUID().toString());
+            alarm.setUserId(t.getUpdatedBy());
             alarm.setDeviceId(deviceId);
             alarm.setRule(rule);
             alarm.setLevel("WARN");
+            alarm.setTitle("指标超限告警");
             alarm.setMessage(metric + " 超出阈值：当前 " + value
                     + "（下限 " + t.getMinValue() + " / 上限 " + t.getMaxValue() + "）");
             alarm.setStatus("OPEN");
@@ -133,20 +146,37 @@ public class ThresholdAlarmHandler implements UplinkHandler {
         if (t.getUpdatedBy() == null || t.getUpdatedBy().isEmpty()) {
             return;
         }
-        com.iot.platform.model.Message m = new com.iot.platform.model.Message();
-        m.setId(UUID.randomUUID().toString());
-        m.setUserId(t.getUpdatedBy());
-        m.setType("ALARM");
-        m.setRefId(alarm.getId());
-        m.setTitle("指标超限告警");
-        m.setContent(alarm.getMessage());
-        m.setCreatedAt(new Date());
-        messageRepository.save(m);
+        try {
+            SendMessageRequest request = new SendMessageRequest();
+            request.setProductCode("IOT");
+            request.setBizType("ALARM");
+            request.setBizId(alarm.getId());
+            request.setTitle("指标超限告警");
+            request.setContent(alarm.getMessage());
+            request.setTemplateCode("ALARM");
+            request.setOrgCode(t.getOrgCode());
+            request.setTemplateParams(Map.of(
+                    "title", "指标超限告警",
+                    "deviceId", alarm.getDeviceId() == null ? "" : alarm.getDeviceId(),
+                    "level", alarm.getLevel() == null ? "WARN" : alarm.getLevel(),
+                    "warnContent", alarm.getMessage() == null ? "" : alarm.getMessage()));
+            request.setChannels(Arrays.stream(alarmChannels.split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toList()));
+            Receiver receiver = new Receiver();
+            receiver.setUserId(t.getUpdatedBy());
+            request.setReceivers(List.of(receiver));
+            request.setIdempotencyKey("IOT:ALARM:" + alarm.getId());
+            messageFeignClient.send(request);
+            return;
+        } catch (Exception e) {
+            // 告警本体已写入 sys_message；此处只影响多渠道投递记录，不再重复写收件箱。
+            log.warn("send alarm via message_manager failed, alarm stays in sys_message: {}", e.getMessage());
+        }
     }
 
     /**
      * 传感器级阈值判定：经 iot_node 校验挂靠关系后按 node_code+channel 找 iot_sensor；
-     * sensor 配置了 warn_min/warn_max 且超限、且无未恢复同因告警时落 iot_alarm。
+     * sensor 配置了 warn_min/warn_max 且超限、且无未恢复同因告警时落 sys_message。
      *
      * @return true 表示已按传感器级阈值处理（跳过网关级 MetricThreshold）
      */
@@ -189,6 +219,7 @@ public class ThresholdAlarmHandler implements UplinkHandler {
                 alarm.setDeviceId(gatewayCode);
                 alarm.setRule(rule);
                 alarm.setLevel("WARN");
+                alarm.setTitle("指标超限告警");
                 alarm.setMessage(s.getSensorName() + " 超出阈值：当前 " + value
                         + "（下限 " + s.getWarnMin() + " / 上限 " + s.getWarnMax() + "）");
                 alarm.setStatus("OPEN");

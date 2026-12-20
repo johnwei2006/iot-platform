@@ -78,6 +78,13 @@ mybatis-plus:
       # 主键由应用层显式赋值（UUID 或迁移保留的历史 id）
       id-type: none
 
+message:
+  service:
+    base-url: ${MESSAGE_SERVICE_BASE_URL:http://localhost:9005}
+  # 告警通知渠道，逗号分隔；默认仅站内信，可按需开启 WECHAT_MP/MINI_APP/DINGTALK
+  alarm:
+    channels: ${MESSAGE_ALARM_CHANNELS:WEB}
+
 app:
   # 鉴权（阶段 3）：优先本地验签——从 auth-service JWKS 拉取 RS256 公钥，
   # 本地完成签名/过期/iss/aud 校验 + Redis 撤销检查（内存短缓存）；

@@ -42,7 +42,7 @@ if [[ "$WITH_TESTS" -eq 0 ]]; then
   MVN_ARGS+=(-DskipTests)
 fi
 
-for module in auth-service admin-service platform_java ProxyTcp GatewayMock; do
+for module in auth-service admin-service platform_java message_manager ProxyTcp GatewayMock; do
   echo "[build] $module"
   (cd "$REPO_DIR/$module" && "$MAVEN" "${MVN_ARGS[@]}")
 done

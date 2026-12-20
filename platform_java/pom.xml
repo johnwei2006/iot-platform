@@ -36,6 +36,12 @@
             <artifactId>auth-service-api</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
+        <!-- 统一消息管理契约：告警等消息通过 Feign 发送 -->
+        <dependency>
+            <groupId>com.iot</groupId>
+            <artifactId>message-manager-api</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>

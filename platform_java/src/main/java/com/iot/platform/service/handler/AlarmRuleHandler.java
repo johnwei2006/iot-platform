@@ -45,6 +45,7 @@ public class AlarmRuleHandler implements UplinkHandler {
         alarm.setDeviceId(message.getGatewayId());
         alarm.setRule("SERVICE_TYPE_99");
         alarm.setLevel("ERROR");
+        alarm.setTitle("设备告警");
         alarm.setMessage("device reported alarm serviceType=99");
         alarm.setStatus("OPEN");
         alarm.setCreatedAt(new Date());

@@ -61,23 +61,13 @@ export function listControlLogs(params?: Record<string, unknown>): Promise<ApiRe
 /* ---------- 消息 ---------- */
 
 export function listMessages(params?: Record<string, unknown>): Promise<ApiResponse<KbMessage[]>> {
-  return request<KbMessage[]>({ url: '/api/messages', data: params, method: 'GET' });
+  return request<KbMessage[]>({ url: '/api/v1/messages/inbox', data: params, method: 'GET' });
 }
 
 export function unreadCount(): Promise<ApiResponse<{ count: number }>> {
-  return request<{ count: number }>({ url: '/api/messages/unread-count', method: 'GET' });
+  return request<{ count: number }>({ url: '/api/v1/messages/unread-count', method: 'GET' });
 }
 
-export function markMessageRead(id: string): Promise<ApiResponse<KbMessage>> {
-  return request<KbMessage>({ url: `/api/messages/${id}/read`, method: 'POST' });
-}
-
-/* ---------- 通知偏好 ---------- */
-
-export function getNotifyPref(): Promise<ApiResponse<{ receiveKinds?: string; channels?: string }>> {
-  return request({ url: '/api/messages/notify-prefs', method: 'GET' });
-}
-
-export function updateNotifyPref(pref: { receiveKinds?: string; channels?: string }): Promise<ApiResponse<{ receiveKinds?: string; channels?: string }>> {
-  return request({ url: '/api/messages/notify-prefs', data: pref as unknown as object, method: 'POST' });
+export function markMessageRead(id: string): Promise<ApiResponse<void>> {
+  return request<void>({ url: `/api/v1/messages/inbox/${id}/read`, method: 'POST' });
 }

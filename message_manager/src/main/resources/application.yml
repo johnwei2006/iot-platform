@@ -1,0 +1,99 @@
+server:
+  port: ${MESSAGE_PORT:9005}
+
+spring:
+  application:
+    name: message-manager
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DB:iot-platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:jwmhw5154}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${MYSQL_POOL_MAX:10}
+      minimum-idle: ${MYSQL_POOL_MIN:2}
+      connection-timeout: 30000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:iot123456}
+      database: ${REDIS_DATABASE:0}
+      timeout: ${REDIS_TIMEOUT:2000}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: none
+
+message:
+  service:
+    base-url: ${MESSAGE_SERVICE_BASE_URL:http://localhost:9005}
+  channels:
+    # 凭证只从环境变量注入，不落库、不进代码库
+    wechat-mp:
+      app-id: ${WX_MP_APP_ID:}
+      secret: ${WX_MP_APP_SECRET:}
+    mini-app:
+      app-id: ${WX_MINI_APP_ID:}
+      secret: ${WX_MINI_APP_SECRET:}
+    dingtalk:
+      webhook: ${DINGTALK_WEBHOOK:}
+      secret: ${DINGTALK_SECRET:}
+    # 无厂商绑定：配置 webhook 即可接入短信/电话供应商；留空时渠道明确失败
+    sms:
+      webhook: ${SMS_WEBHOOK:}
+      token: ${SMS_TOKEN:}
+      from: ${SMS_FROM:}
+    phone:
+      webhook: ${PHONE_WEBHOOK:}
+      token: ${PHONE_TOKEN:}
+  dispatch:
+    # 定时消息扫描间隔（毫秒）
+    poll-ms: ${MESSAGE_POLL_MS:5000}
+    # 单批扫描条数
+    batch-size: ${MESSAGE_BATCH_SIZE:100}
+    # 渠道投递失败最大重试次数
+    max-attempts: ${MESSAGE_MAX_ATTEMPTS:3}
+    # SENDING 超过该时长视为进程崩溃残留，允许重新认领
+    stale-sending-minutes: ${MESSAGE_STALE_SENDING_MINUTES:10}
+  http:
+    # 渠道供应商 HTTP 连接/读取超时（毫秒）
+    connect-timeout-ms: ${MESSAGE_HTTP_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${MESSAGE_HTTP_READ_TIMEOUT_MS:5000}
+  monitor:
+    # 失败投递统计窗口（分钟）
+    failure-window-minutes: ${MESSAGE_FAILURE_WINDOW_MINUTES:10}
+    # 窗口内失败数达到该值：health=DOWN 并输出告警日志
+    failure-threshold: ${MESSAGE_FAILURE_THRESHOLD:5}
+    # 告警检查间隔（毫秒）
+    poll-ms: ${MESSAGE_MONITOR_POLL_MS:60000}
+
+auth:
+  service:
+    base-url: ${AUTH_SERVICE_BASE_URL:http://localhost:9000}
+    internal:
+      service-id: message_manager
+      service-secret: ${AUTH_SERVICE_MESSAGE_SECRET:message-manager-internal-secret}
+
+app:
+  internal:
+    # 允许内部 HMAC 调用的调用方及其密钥，与 auth-service service-keys 同一部署变量
+    service-keys:
+      platform_java: ${AUTH_SERVICE_PLATFORM_SECRET:platform-service-secret-change-me}
+      admin_service: ${AUTH_SERVICE_ADMIN_SECRET:iot-admin-internal-secret}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.iot.messagemanager: info

@@ -42,7 +42,7 @@ SERVER_IP="${SERVER_IP:-}"
 #   COMPONENTS="auth-service admin-service platform-java"   （web/nginx 用 "web" 表示）
 #   iot-ai（AI 助手）为可选组件：需要服务器能联网安装 Python 3.11，并已配置 Milvus，
 #   故不放进默认清单，需要时显式加入：COMPONENTS="... web iot-ai"
-COMPONENTS="${COMPONENTS:-auth-service admin-service platform-java proxytcp gatewaymock}"
+COMPONENTS="${COMPONENTS:-auth-service admin-service platform-java message-manager proxytcp gatewaymock}"
 has() { [[ " $COMPONENTS " == *" $1 "* ]]; }
 
 if [[ "$SERVER_IP" != *.* ]] || [[ "$SERVER_IP" == *'填写'* ]]; then
@@ -132,7 +132,7 @@ ensure_iot_ai_runtime() {
 }
 
 id -u iot >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin iot
-mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,proxytcp/data,gatewaymock,web/dist,secrets,backups}
+mkdir -p "$ROOT"/{auth-service,admin-service,platform-java,message-manager,proxytcp/data,gatewaymock,web/dist,secrets,backups}
 [ -d "$ROOT/iot-ai" ] || mkdir -p "$ROOT/iot-ai"
 chmod 700 "$ROOT/secrets"
 
@@ -180,8 +180,8 @@ fi
 
 echo "[install] artifacts"
 # 单元名 -> bundle 模块目录名:jar 名
-declare -A MODULE_DIR=( [auth-service]=auth-service [admin-service]=admin-service [platform-java]=platform_java [proxytcp]=ProxyTcp [gatewaymock]=GatewayMock )
-declare -A JAR_NAME=(  [auth-service]=auth-service.jar [admin-service]=admin-service.jar [platform-java]=platform-java.jar [proxytcp]=proxytcp.jar [gatewaymock]=gateway-mock.jar )
+declare -A MODULE_DIR=( [auth-service]=auth-service [admin-service]=admin-service [platform-java]=platform_java [message-manager]=message_manager [proxytcp]=ProxyTcp [gatewaymock]=GatewayMock )
+declare -A JAR_NAME=(  [auth-service]=auth-service.jar [admin-service]=admin-service.jar [platform-java]=platform-java.jar [message-manager]=message-manager.jar [proxytcp]=proxytcp.jar [gatewaymock]=gateway-mock.jar )
 for m in $COMPONENTS; do
   [[ "$m" == "iot-ai" ]] && continue   # 非 jar 组件，在下方单独处理
   copy_jar "${MODULE_DIR[$m]}" "$ROOT/$m/${JAR_NAME[$m]}"
@@ -209,6 +209,7 @@ APP_SECRET="$(resolve_secret AUTH_CLIENT_APP_SECRET gen_hex)"
 MINI_SECRET="$(resolve_secret AUTH_CLIENT_MINI_SECRET gen_hex)"
 ADMIN_SECRET="$(resolve_secret AUTH_SERVICE_ADMIN_SECRET gen_hex)"
 PLATFORM_SECRET="$(resolve_secret AUTH_SERVICE_PLATFORM_SECRET gen_hex)"
+MESSAGE_SECRET="$(resolve_secret AUTH_SERVICE_MESSAGE_SECRET gen_hex)"
 PROXY_SECRET="$(resolve_secret AUTH_SERVICE_PROXY_SECRET gen_hex)"
 AI_LLM_KEY="$(resolve_secret AI_LLM_API_KEY true)"
 BOOTSTRAP_PWD="$(resolve_secret ADMIN_BOOTSTRAP_PASSWORD gen_pass)"
@@ -220,6 +221,7 @@ AUTH_CLIENT_APP_SECRET=$APP_SECRET
 AUTH_CLIENT_MINI_SECRET=$MINI_SECRET
 AUTH_SERVICE_ADMIN_SECRET=$ADMIN_SECRET
 AUTH_SERVICE_PLATFORM_SECRET=$PLATFORM_SECRET
+AUTH_SERVICE_MESSAGE_SECRET=$MESSAGE_SECRET
 AUTH_SERVICE_PROXY_SECRET=$PROXY_SECRET
 ADMIN_BOOTSTRAP_PASSWORD=$BOOTSTRAP_PWD
 GATEWAY_AUTH_MASTER_TOKEN=$MASTER_TOKEN
@@ -286,6 +288,7 @@ start_unit() { # $1=单元名 $2=端口变量名 $3=默认端口
 start_unit auth-service AUTH_PORT 9000
 start_unit admin-service ADMIN_PORT 9001
 start_unit platform-java PLATFORM_PORT 9002
+start_unit message-manager MESSAGE_PORT 9005
 start_unit proxytcp PROXY_TCP_PORT 50001
 start_unit iot-ai AI_PORT 9010
 has gatewaymock && systemctl restart gatewaymock
@@ -302,6 +305,7 @@ if has web; then
 fi
 has auth-service && echo "  auth api:      http://$SERVER_IP:${AUTH_PORT:-9000}/api/auth/login"
 has platform-java && echo "  platform api:  http://$SERVER_IP:${PLATFORM_PORT:-9002}/actuator/health"
+has message-manager && echo "  message api:   http://$SERVER_IP:${WEB_PORT:-18080}/api/v1/messages/unread-count"
 has proxytcp && echo "  gateway TCP:   $SERVER_IP:${PROXY_TCP_PORT:-50001}"
 has iot-ai && echo "  ai api:        http://$SERVER_IP:${WEB_PORT:-18080}/ai-api/health"
 echo "  logs:          journalctl -u $COMPONENTS -f"

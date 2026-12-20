@@ -7,8 +7,8 @@ import com.baomidou.mybatisplus.annotation.TableName;
 
 import java.util.Date;
 
-/** 站内消息：任务/告警/系统通知，read_at 为空表示未读（角标）。本期仅站内，不实际推送。 */
-@TableName("iot_message")
+/** 站内消息：任务/告警/系统通知，read_at 为空表示未读（角标）。Web 收件箱表，实际多渠道投递由 message_manager 负责。 */
+@TableName("sys_message")
 public class Message {
 
     @TableId(value = "id", type = IdType.NONE)

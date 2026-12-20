@@ -12,20 +12,6 @@ CREATE DATABASE IF NOT EXISTS `iot-platform` DEFAULT CHARACTER SET utf8mb4 COLLA
 USE `iot-platform`;
 SET NAMES utf8mb4;
 
-CREATE TABLE IF NOT EXISTS `iot_alarm` (
-  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `device_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `rule` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `level` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'INFO / WARN / ERROR',
-  `message` varchar(1024) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `status` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'OPEN / RESOLVED',
-  `created_at` datetime(6) DEFAULT NULL,
-  `resolved_at` datetime(6) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_iot_alarm_device` (`device_id`),
-  KEY `idx_iot_alarm_status` (`status`),
-  KEY `idx_iot_alarm_created` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='告警';
 CREATE TABLE IF NOT EXISTS `iot_area` (
   `id` varchar(36) NOT NULL COMMENT '主键',
   `org_code` varchar(64) DEFAULT NULL COMMENT '归属机构',
@@ -322,19 +308,25 @@ CREATE TABLE IF NOT EXISTS `iot_gateway_task` (
   KEY `idx_gw_task_gateway` (`gateway_code`,`task_no`),
   KEY `idx_gw_task_org` (`org_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='网关本地任务定义';
-CREATE TABLE IF NOT EXISTS `iot_message` (
+CREATE TABLE IF NOT EXISTS `sys_message` (
   `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '接收用户',
   `type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'TASK / ALARM / SYSTEM',
   `ref_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '关联对象（任务/告警/控制记录 id）',
+  `device_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '告警设备编号',
+  `rule` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '告警规则',
+  `level` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '告警级别：INFO / WARN / ERROR',
   `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `content` varchar(2048) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `read_at` datetime(6) DEFAULT NULL COMMENT '已读时间（未读角标）',
+  `read_at` datetime(6) DEFAULT NULL COMMENT '已读时间（未读角标），与告警恢复无关',
+  `resolved_at` datetime(6) DEFAULT NULL COMMENT '告警恢复时间；为空表示 OPEN',
   `created_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_iot_msg_user` (`user_id`,`created_at`),
-  KEY `idx_iot_msg_read` (`user_id`,`read_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息';
+  KEY `idx_sys_msg_user` (`user_id`,`created_at`),
+  KEY `idx_sys_msg_read` (`user_id`,`read_at`),
+  KEY `idx_sys_msg_alarm` (`type`(8),`device_id`(64),`rule`(64),`resolved_at`),
+  KEY `idx_sys_msg_alarm_status` (`type`,`resolved_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='站内消息与告警统一表（Web 收件箱）';
 CREATE TABLE IF NOT EXISTS `iot_metric_threshold` (
   `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `device_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '传感器设备编号',
@@ -383,15 +375,6 @@ CREATE TABLE IF NOT EXISTS `iot_node` (
   KEY `iot_node_owner_IDX` (`owner_user_id`),
   KEY `idx_node_area` (`area_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='节点（挂在网关下）';
-CREATE TABLE IF NOT EXISTS `iot_notify_pref` (
-  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '用户（唯一）',
-  `receive_kinds` json DEFAULT NULL COMMENT '接收类型开关 ["TASK","ALARM","SYSTEM"]',
-  `channels` json DEFAULT NULL COMMENT '渠道开关（本期仅存配置不实际推送）',
-  `updated_at` datetime(6) DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_iot_notify_user` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知偏好';
 CREATE TABLE IF NOT EXISTS `iot_sensor` (
   `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '主键',
   `org_code` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '机构编码',
@@ -603,3 +586,153 @@ CREATE TABLE IF NOT EXISTS `iot_equipment_device` (
   PRIMARY KEY (`id`),
   KEY `idx_eq_device_equipment` (`equipment_id`,`seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备控制设备成员';
+
+-- ===================== 消息管理 message_manager =====================
+CREATE TABLE IF NOT EXISTS `msg_message` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `product_code` varchar(64) NOT NULL COMMENT '产品模块编码',
+  `biz_type` varchar(64) NOT NULL COMMENT '业务类型',
+  `biz_id` varchar(64) NOT NULL COMMENT '业务Id',
+  `title` varchar(255) NOT NULL COMMENT '消息标题',
+  `content` varchar(4000) DEFAULT NULL COMMENT '消息正文',
+  `template_code` varchar(64) DEFAULT NULL COMMENT '模板编码',
+  `template_params` text COMMENT '模板参数（JSON 字符串，兼容 MySQL 5.6）',
+  `send_time` datetime(6) DEFAULT NULL COMMENT '定时推送时间，空=立即',
+  `status` varchar(16) NOT NULL COMMENT 'CREATED/SCHEDULED/SENDING/SENT/PARTIAL/FAILED/CANCELLED',
+  `org_code` varchar(32) DEFAULT NULL COMMENT '归属机构',
+  `creator` varchar(36) DEFAULT NULL COMMENT '创建人',
+  `idempotency_key` varchar(128) NOT NULL COMMENT '业务幂等键',
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_msg_idem` (`idempotency_key`),
+  KEY `idx_msg_biz` (`product_code`,`biz_type`,`biz_id`),
+  KEY `idx_msg_status_send` (`status`,`send_time`),
+  KEY `idx_msg_org` (`org_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息主记录';
+
+CREATE TABLE IF NOT EXISTS `msg_receiver` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `message_id` varchar(36) NOT NULL COMMENT '消息Id',
+  `user_id` varchar(36) DEFAULT NULL COMMENT '平台用户Id',
+  `openid` varchar(128) DEFAULT NULL COMMENT '微信 openid（调用方可直接传）',
+  `phone` varchar(64) DEFAULT NULL COMMENT '手机号（调用方可直接传）',
+  `ding_talk_user_id` varchar(128) DEFAULT NULL COMMENT '钉钉 userid（调用方可直接传）',
+  `channels` text COMMENT '该接收人覆盖的渠道（JSON 数组字符串，兼容 MySQL 5.6），空=使用消息级渠道',
+  `created_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_recv_message` (`message_id`),
+  KEY `idx_recv_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息接收人快照';
+
+CREATE TABLE IF NOT EXISTS `msg_delivery` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `message_id` varchar(36) NOT NULL COMMENT '消息Id',
+  `receiver_id` varchar(36) NOT NULL COMMENT '接收人Id',
+  `channel` varchar(16) NOT NULL COMMENT 'WEB/MINI_APP/WECHAT_MP/DINGTALK/SMS/PHONE',
+  `template_id` varchar(128) DEFAULT NULL COMMENT '渠道侧模板Id',
+  `payload` text COMMENT '投递快照（JSON 字符串，兼容 MySQL 5.6）',
+  `status` varchar(16) NOT NULL COMMENT 'PENDING/QUEUED/SENT/DELIVERED/READ/FAILED/EXPIRED',
+  `attempts` int DEFAULT '0' COMMENT '已尝试次数',
+  `provider_msg_id` varchar(128) DEFAULT NULL COMMENT '渠道返回的消息Id',
+  `sent_at` datetime(6) DEFAULT NULL COMMENT '提交渠道时间',
+  `delivered_at` datetime(6) DEFAULT NULL COMMENT '渠道送达回执时间',
+  `read_at` datetime(6) DEFAULT NULL COMMENT '阅读时间',
+  `fail_reason` varchar(1000) DEFAULT NULL COMMENT '失败原因',
+  `next_retry_at` datetime(6) DEFAULT NULL COMMENT '下次重试时间',
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_del_message` (`message_id`),
+  KEY `idx_del_receiver` (`receiver_id`),
+  KEY `idx_del_retry` (`status`,`next_retry_at`),
+  KEY `idx_del_provider` (`provider_msg_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道投递记录（状态与阅读回执落点）';
+
+CREATE TABLE IF NOT EXISTS `msg_template` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `code` varchar(64) NOT NULL COMMENT '模板编码',
+  `channel` varchar(16) NOT NULL COMMENT '适用渠道',
+  `provider_template_id` varchar(128) DEFAULT NULL COMMENT '渠道侧模板Id',
+  `content_template` varchar(4000) DEFAULT NULL COMMENT '内容模板',
+  `param_schema` text COMMENT '参数定义（JSON 字符串，兼容 MySQL 5.6）',
+  `enabled` tinyint DEFAULT '1' COMMENT '是否启用',
+  `org_code` varchar(32) DEFAULT NULL,
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_msg_tpl` (`code`,`channel`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息模板';
+
+CREATE TABLE IF NOT EXISTS `msg_channel_config` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `channel` varchar(16) NOT NULL COMMENT '渠道编码',
+  `app_id` varchar(128) DEFAULT NULL COMMENT '应用Id',
+  `secret_ref` varchar(255) DEFAULT NULL COMMENT '凭证引用（不存明文）',
+  `enabled` tinyint DEFAULT '1' COMMENT '是否启用',
+  `rate_limit` int DEFAULT NULL COMMENT '每分钟限流',
+  `retry_policy` varchar(255) DEFAULT NULL COMMENT '重试策略',
+  `org_code` varchar(32) DEFAULT NULL,
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_msg_channel` (`channel`,`org_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道配置';
+
+CREATE TABLE IF NOT EXISTS `msg_message_event` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `message_id` varchar(36) DEFAULT NULL COMMENT '消息Id',
+  `delivery_id` varchar(36) DEFAULT NULL COMMENT '投递Id',
+  `from_status` varchar(16) DEFAULT NULL COMMENT '原状态',
+  `to_status` varchar(16) DEFAULT NULL COMMENT '新状态',
+  `operator` varchar(64) DEFAULT NULL COMMENT '操作者',
+  `created_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_event_message` (`message_id`),
+  KEY `idx_event_delivery` (`delivery_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息状态变更流水';
+-- 4) 渠道配置种子（短信/电话暂未接供应商，默认禁用）
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'WEB',NULL,NULL,1,NULL,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='WEB' AND `org_code` IS NULL);
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'WECHAT_MP',NULL,'env:WX_MP_APP_SECRET',1,200,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='WECHAT_MP' AND `org_code` IS NULL);
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'MINI_APP',NULL,'env:WX_MINI_APP_SECRET',1,200,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='MINI_APP' AND `org_code` IS NULL);
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'DINGTALK',NULL,'env:DINGTALK_SECRET',1,60,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='DINGTALK' AND `org_code` IS NULL);
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'SMS',NULL,NULL,0,NULL,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='SMS' AND `org_code` IS NULL);
+INSERT INTO `msg_channel_config` (`id`,`channel`,`app_id`,`secret_ref`,`enabled`,`rate_limit`,`retry_policy`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'PHONE',NULL,NULL,0,NULL,NULL,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_channel_config` WHERE `channel`='PHONE' AND `org_code` IS NULL);
+
+-- 5) 模板种子（迁移自历史硬编码模板 ID）
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'ALARM','WECHAT_MP','imfdx35QkWA3KK_ETmtQ_p0Kv-S_f8xyjSkYtSTjgXo',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'ALARM_LEVEL','WECHAT_MP','imfdx35QkWA3KK_ETmtQ_p0Kv-S_f8xyjSkYtSTjgXo',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM_LEVEL' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'BINDING_SUCCESS','WECHAT_MP','MMxgHozfBRWEapH3qhirtS7_I6cGWIBbRw7XQP3Sw2s',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='BINDING_SUCCESS' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'WEATHER_WARN','WECHAT_MP','7oML5L5OUR4xnkkAYEsX_JOygrwA7xb-0WEFyoVMqGk',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='WEATHER_WARN' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'REPEAT_REMIND','WECHAT_MP','MRC945-dH8WSItqT0OJfG3fed58teRpuXqDIMGKrrsE',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='REPEAT_REMIND' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'BCH_WARN','WECHAT_MP','7oML5L5OUR4xnkkAYEsX_JOygrwA7xb-0WEFyoVMqGk',NULL,'{"url":"http://www.kebaidata.com"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='BCH_WARN' AND `channel`='WECHAT_MP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'ALARM','MINI_APP','','','{"page":"pages/index/index"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM' AND `channel`='MINI_APP');
+INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
+SELECT UUID(),'ALARM','DINGTALK','','','{"titlePrefix":"钉钉消息推送"}',1,NULL,NOW(),NOW()
+WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM' AND `channel`='DINGTALK');

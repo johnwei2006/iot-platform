@@ -88,13 +88,6 @@ export interface MetricThreshold {
   maxValue?: number;
 }
 
-export interface NotifyPref {
-  id?: string;
-  userId: string;
-  receiveKinds?: string;
-  channels?: string;
-}
-
 export interface RealtimeSensor {
   channel: number;
   sensorCode?: string;

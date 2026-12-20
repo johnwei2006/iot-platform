@@ -71,6 +71,7 @@ public class DataInitializer implements ApplicationRunner {
             ensureParameterCatalog();
             ensureSystemProductMenu();
             initIotMenus();
+            ensureMessageManageMenus();
             initThreeLayerMenus();
             ensureStaticMenus();
             removeDataQueryMenu();
@@ -115,6 +116,30 @@ public class DataInitializer implements ApplicationRunner {
         menu("消息中心", Menu.TYPE_MENU, iotDir.getId(), "/iot/messages",
                 "iot/messages/index", "iot:message:page", "90");
         log.info("Bootstrap iot menus created");
+    }
+
+    /** 消息管理：平台超管专属目录，含消息监控与消息统计两个二级菜单。 */
+    private void ensureMessageManageMenus() {
+        java.util.Optional<Menu> iotDir = menuRepository.findByPath("/iot");
+        if (!iotDir.isPresent()) {
+            return;
+        }
+        java.util.Optional<Menu> dir = menuRepository.findByPath("/iot/message-manage");
+        if (!dir.isPresent()) {
+            dir = java.util.Optional.of(menu("消息管理", Menu.TYPE_DIR, iotDir.get().getId(),
+                    "/iot/message-manage", null, null, "91"));
+        }
+        Menu messageManageDir = dir.get();
+        String parentId = messageManageDir.getId();
+        if (!menuRepository.findByPath("/iot/message-monitor").isPresent()) {
+            menu("消息监控", Menu.TYPE_MENU, parentId, "/iot/message-monitor",
+                    "iot/messages/monitor", "iot:message:monitor:page", "10");
+        }
+        if (!menuRepository.findByPath("/iot/message-statistics").isPresent()) {
+            menu("消息统计", Menu.TYPE_MENU, parentId, "/iot/message-statistics",
+                    "iot/messages/statistics", "iot:message:statistics:page", "20");
+        }
+        productRepository.findByCode("IOT").ifPresent(product -> bindMenuSubtree(product, messageManageDir));
     }
 
     /**
@@ -910,6 +935,9 @@ public class DataInitializer implements ApplicationRunner {
         icons.put("/iot/control/rules", "Timer");
         icons.put("/iot/control/logs", "Document");
         icons.put("/iot/messages", "ChatDotRound");
+        icons.put("/iot/message-manage", "Monitor");
+        icons.put("/iot/message-monitor", "DataLine");
+        icons.put("/iot/message-statistics", "TrendCharts");
         icons.put("/iot/gateways", "Connection");
         icons.put("/iot/sensor-data", "DataLine");
         icons.put("/iot/area", "Location");

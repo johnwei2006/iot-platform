@@ -22,6 +22,7 @@
         <module>auth-service-api</module>
         <module>admin-service-api</module>
         <module>platform-api</module>
+        <module>message-manager-api</module>
     </modules>
 
     <properties>
