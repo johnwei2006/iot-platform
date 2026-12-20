@@ -47,6 +47,16 @@ public class JwtFilterTest {
     }
 
     @Test
+    public void firmwareStaticPathSkipsVerification() throws Exception {
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request("/firmware/test.bin", null), new MockHttpServletResponse(), chain);
+
+        assertNotNull(chain.getRequest());
+        verifyNoInteractions(client);
+    }
+
+    @Test
     public void missingAuthorizationHeaderReturns401() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
 

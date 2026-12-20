@@ -26,6 +26,10 @@ spring:
   # 表结构基线由 sql/sys-mysql.sql + sql/iot-mysql.sql 建立；项目已移除 Liquibase changelog。
   liquibase:
     enabled: false
+  servlet:
+    multipart:
+      max-file-size: ${FIRMWARE_MAX_FILE_SIZE:100MB}
+      max-request-size: ${FIRMWARE_MAX_REQUEST_SIZE:100MB}
   data:
     # 设备实时状态缓存。Lettuce 为懒连接，未部署 Redis 时应用仍可启动。
     # （Spring Boot 3 起 Redis 连接属性由 spring.redis 迁移到 spring.data.redis）
@@ -119,6 +123,10 @@ app:
   # 网关绑定二维码指向的 H5 页面基地址（部署时注入 IOT_H5_BASE_URL）
   h5:
     base-url: ${IOT_H5_BASE_URL:}
+  # 固件文件：158 本地目录 + /firmware/** 静态暴露；139 nginx 反代同一路径
+  firmware:
+    dir: ${FIRMWARE_DIR:/opt/iot-platform/firmware}
+    base-url: ${FIRMWARE_BASE_URL:}
   # 内部服务 HMAC 密钥（/internal/**，与 auth-service service-keys 同一部署变量）
   internal:
     service-keys:

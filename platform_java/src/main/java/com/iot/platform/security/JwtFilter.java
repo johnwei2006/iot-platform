@@ -38,7 +38,7 @@ public class JwtFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AntPathMatcher matcher = new AntPathMatcher();
     private final List<String> whiteList = Arrays.asList(
-            "/api/auth/**", "/health", "/actuator/**", "/error", "/favicon.ico", "/internal/**");
+            "/api/auth/**", "/health", "/actuator/**", "/error", "/favicon.ico", "/internal/**", "/firmware/**");
 
     public JwtFilter(AuthServiceClient authServiceClient,
                      LocalJwtVerifier localVerifier,

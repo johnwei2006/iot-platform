@@ -3,9 +3,11 @@ package com.iot.platform.config;
 import com.iot.platform.security.AdminPermChecker;
 import com.iot.platform.security.RoleInterceptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
@@ -22,6 +24,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final RoleInterceptor roleInterceptor;
+
+    @Value("${app.firmware.dir:/opt/iot-platform/firmware}")
+    private String firmwareDir;
 
     public WebMvcConfig(ObjectProvider<AdminPermChecker> permCheckerProvider) {
         this.roleInterceptor = new RoleInterceptor(permCheckerProvider.getIfAvailable());
@@ -41,5 +46,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .maxAge(3600);
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        registry.addResourceHandler("/firmware/**")
+                .addResourceLocations("file:" + firmwareDir + "/");
     }
 }

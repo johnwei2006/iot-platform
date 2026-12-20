@@ -627,7 +627,35 @@ public class DataInitializer implements ApplicationRunner {
         buttonOnce(equipmentMenu.getId(), "新增", "production:equipment:create");
         buttonOnce(equipmentMenu.getId(), "编辑", "production:equipment:edit");
         buttonOnce(equipmentMenu.getId(), "删除", "production:equipment:delete");
+        initGatewayFirmwareUpgradeMenus(dir.get().getId());
         log.info("Bootstrap gateway management menus ensured");
+    }
+
+    /** 网关固件升级：/production 下的 DIR + 固件管理/升级管理/升级历史三个 MENU，幂等。 */
+    private void initGatewayFirmwareUpgradeMenus(String productionRootId) {
+        Menu upgradeDir = menuRepository.findByPath("/production/gateway-firmware-upgrade").orElseGet(() ->
+                menu("网关固件升级", Menu.TYPE_DIR, productionRootId,
+                        "/production/gateway-firmware-upgrade", null, null, "27"));
+
+        Menu firmwareMenu = menuOnce(upgradeDir, "固件管理", "/production/gateway/firmware/firmwares",
+                "production/gateway/firmware/firmwares", "production:gateway_firmware:firmware:page", "10");
+        buttonOnce(firmwareMenu.getId(), "查看", "production:gateway_firmware:firmware:view");
+        buttonOnce(firmwareMenu.getId(), "新增", "production:gateway_firmware:firmware:create");
+        buttonOnce(firmwareMenu.getId(), "编辑", "production:gateway_firmware:firmware:edit");
+        buttonOnce(firmwareMenu.getId(), "删除", "production:gateway_firmware:firmware:delete");
+
+        Menu upgradeMenu = menuOnce(upgradeDir, "升级管理", "/production/gateway/firmware/upgrades",
+                "production/gateway/firmware/upgrades", "production:gateway_firmware:upgrade:page", "20");
+        buttonOnce(upgradeMenu.getId(), "升级下发", "production:gateway_firmware:upgrade:issue");
+
+        Menu historyMenu = menuOnce(upgradeDir, "升级历史", "/production/gateway/firmware/upgrade-history",
+                "production/gateway/firmware/upgrade-history", "production:gateway_firmware:history:page", "30");
+        buttonOnce(historyMenu.getId(), "查看步骤", "production:gateway_firmware:history:view");
+    }
+
+    private Menu menuOnce(Menu parent, String name, String path, String component, String perm, String sort) {
+        return menuRepository.findByPath(path).orElseGet(() ->
+                menu(name, Menu.TYPE_MENU, parent.getId(), path, component, perm, sort));
     }
 
     private void ensureGatewayMenu(Menu parent, String name, String path, String component, String perm, String sort) {

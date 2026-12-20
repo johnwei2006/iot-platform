@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.service.converter.ProcessResult;
+import com.iot.platform.service.upgrade.UpgradeRecordService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -48,6 +50,18 @@ public class GatewayUpgradeStatusProtocolServiceTest {
         assertEquals("FAIL", feedback.path("result").asText());
         assertEquals(6, feedback.path("status").asInt());
         assertTrue(feedback.path("message").asText().contains("status=6"));
+    }
+
+    @Test
+    public void statusReportingAlsoRecordsUpgradeStep() throws Exception {
+        GatewayUplinkFeedbackService feedbackService = mock(GatewayUplinkFeedbackService.class);
+        UpgradeRecordService recordService = mock(UpgradeRecordService.class);
+        GatewayUpgradeStatusProtocolService service =
+                new GatewayUpgradeStatusProtocolService(feedbackService, recordService);
+
+        service.process(messageWith(8833, 5));
+
+        verify(recordService).recordStatus(any(UplinkMessage.class));
     }
 
     private static UplinkMessage messageWith(int eventId, int status) throws Exception {

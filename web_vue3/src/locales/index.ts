@@ -17,6 +17,7 @@ import equipment from './domains/equipment';
 import gatewayManage from './domains/gatewayManage';
 import video from './domains/video';
 import ai from './domains/ai';
+import firmware from './domains/firmware';
 
 export type AppLocale = 'zh-CN' | 'en';
 
@@ -43,6 +44,7 @@ const domainModules: Record<AppLocale, LocaleMessage>[] = [
   gatewayManage,
   video,
   ai,
+  firmware,
 ];
 
 function pickMessages(locale: AppLocale): LocaleMessage {
