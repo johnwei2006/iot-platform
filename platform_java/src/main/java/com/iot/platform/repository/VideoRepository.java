@@ -13,6 +13,9 @@ public interface VideoRepository {
     /** 按主键查询。 */
     Optional<Video> findById(String id);
 
+    /** 按来源编码查询（未删除）。 */
+    Video findBySourceCode(String sourceCode);
+
     /** 新增或更新。 */
     Video save(Video video);
 }

@@ -1,6 +1,8 @@
 package com.iot.platform.service.video;
 
 import com.iot.platform.model.Video;
+import com.iot.platform.model.VideoCredential;
+import com.iot.platform.repository.VideoCredentialRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -46,13 +48,16 @@ public class VideoCloudService {
     private final LcCloudClient lcClient;
     private final VideoCloudProperties properties;
     private final VideoCloudCache cache;
+    private final VideoCredentialRepository credentialRepository;
 
     public VideoCloudService(YsCloudClient ysClient, LcCloudClient lcClient,
-                             VideoCloudProperties properties, VideoCloudCache cache) {
+                             VideoCloudProperties properties, VideoCloudCache cache,
+                             VideoCredentialRepository credentialRepository) {
         this.ysClient = ysClient;
         this.lcClient = lcClient;
         this.properties = properties;
         this.cache = cache;
+        this.credentialRepository = credentialRepository;
     }
 
     /** 取流结果：地址与协议标识。 */
@@ -134,7 +139,8 @@ public class VideoCloudService {
     /** 单设备状态查询（先查缓存再查云平台）。 */
     public Integer statusOf(Video video) {
         Integer firm = video.getFirm();
-        if (!isConfigured(firm)) {
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
             return null;
         }
         String serial = video.getDeviceSerial();
@@ -147,11 +153,10 @@ public class VideoCloudService {
         }
         int status;
         if (Integer.valueOf(FIRM_YS).equals(firm)) {
-            String token = tokenOf(firm, true);
+            String token = tokenOf(video, true);
             status = ysClient.fetchDeviceStatus(token, serial);
         } else if (Integer.valueOf(FIRM_LC).equals(firm)) {
-            VideoCloudProperties.Vendor vendor = properties.of(firm);
-            String token = tokenOf(firm, true);
+            String token = tokenOf(video, true);
             status = lcClient.fetchDeviceStatus(vendor.getAppKey(), vendor.getAppSecret(),
                     token, serial, video.getChannel());
         } else {
@@ -161,6 +166,11 @@ public class VideoCloudService {
         return status;
     }
 
+    /** 当前设备实际使用的凭证是否完整（机构凭证优先）。 */
+    public boolean isConfigured(Video video) {
+        return vendorOf(video).isConfigured();
+    }
+
     /**
      * 取直播地址（不落库，每次实时向云平台申请）。
      *
@@ -168,7 +178,8 @@ public class VideoCloudService {
      */
     public Stream liveAddress(Video video, int quality) {
         Integer firm = video.getFirm();
-        if (!isConfigured(firm)) {
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
             throw new IllegalStateException(credentialMissingMessage(firm));
         }
         String serial = video.getDeviceSerial();
@@ -176,14 +187,13 @@ public class VideoCloudService {
             throw new IllegalStateException("设备序列号为空，无法取流");
         }
         if (Integer.valueOf(FIRM_YS).equals(firm)) {
-            String token = tokenOf(firm, true);
+            String token = tokenOf(video, true);
             String url = ysClient.fetchLiveAddress(token, serial, video.getChannel(),
                     PROTOCOL_FLV, quality, TYPE_LIVE);
             return new Stream(url, "flv");
         }
         if (Integer.valueOf(FIRM_LC).equals(firm)) {
-            VideoCloudProperties.Vendor vendor = properties.of(firm);
-            String token = tokenOf(firm, true);
+            String token = tokenOf(video, true);
             String url = lcClient.fetchLiveAddress(vendor.getAppKey(), vendor.getAppSecret(),
                     token, serial, video.getChannel(), quality);
             return new Stream(url, "hls");
@@ -191,12 +201,21 @@ public class VideoCloudService {
         throw new IllegalStateException("不支持的厂商：" + firm);
     }
 
-    /**
-     * 取云回放地址。本期仅萤石支持（乐橙未接入云回放接口）。
-     */
+    /** 取云回放地址（默认最近一段，可由前端传时间段）。 */
     public Stream playbackAddress(Video video, int quality) {
+        return playbackAddress(video, quality, null, null);
+    }
+
+    /**
+     * 取云回放地址，可指定时间段。本期仅萤石支持。
+     *
+     * @param startTime yyyy-MM-dd HH:mm:ss，空表示平台默认
+     * @param endTime   yyyy-MM-dd HH:mm:ss，空表示平台默认
+     */
+    public Stream playbackAddress(Video video, int quality, String startTime, String endTime) {
         Integer firm = video.getFirm();
-        if (!isConfigured(firm)) {
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
             throw new IllegalStateException(credentialMissingMessage(firm));
         }
         if (!Integer.valueOf(FIRM_YS).equals(firm)) {
@@ -206,10 +225,136 @@ public class VideoCloudService {
         if (serial == null || serial.trim().isEmpty()) {
             throw new IllegalStateException("设备序列号为空，无法取回放");
         }
-        String token = tokenOf(firm, true);
+        String token = tokenOf(video, true);
         String url = ysClient.fetchLiveAddress(token, serial, video.getChannel(),
-                PROTOCOL_HLS, quality, TYPE_CLOUD_PLAYBACK);
+                PROTOCOL_HLS, quality, TYPE_CLOUD_PLAYBACK, startTime, endTime);
         return new Stream(url, "hls");
+    }
+
+    /**
+     * 云台控制。direction：0=左 1=右 2=上 3=下 8=放大 9=缩小；
+     * 萤石还支持 4-7 斜向与 10/11 焦距，乐橙仅支持左右上下与变焦。
+     */
+    public void control(Video video, int direction, int speed, boolean start) {
+        Integer firm = video.getFirm();
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
+            throw new IllegalStateException(credentialMissingMessage(firm));
+        }
+        String serial = video.getDeviceSerial();
+        if (serial == null || serial.trim().isEmpty()) {
+            throw new IllegalStateException("设备序列号为空，无法控制云台");
+        }
+        String token = tokenOf(video, true);
+        if (Integer.valueOf(FIRM_YS).equals(firm)) {
+            ysClient.controlPtz(token, serial, video.getChannel(), start, direction, speed);
+            return;
+        }
+        if (Integer.valueOf(FIRM_LC).equals(firm)) {
+            lcClient.controlPtz(vendor.getAppKey(), vendor.getAppSecret(), token,
+                    serial, video.getChannel(), lcOperation(direction),
+                    start ? Math.max(100, speed * 100) : 0);
+            return;
+        }
+        throw new IllegalStateException("不支持的厂商：" + firm);
+    }
+
+    /** 抓图，返回厂商图片 URL。 */
+    public String capture(Video video) {
+        Integer firm = video.getFirm();
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
+            throw new IllegalStateException(credentialMissingMessage(firm));
+        }
+        String serial = video.getDeviceSerial();
+        if (serial == null || serial.trim().isEmpty()) {
+            throw new IllegalStateException("设备序列号为空，无法抓图");
+        }
+        String token = tokenOf(video, true);
+        if (Integer.valueOf(FIRM_YS).equals(firm)) {
+            return ysClient.capture(token, serial, video.getChannel());
+        }
+        if (Integer.valueOf(FIRM_LC).equals(firm)) {
+            return lcClient.capture(vendor.getAppKey(), vendor.getAppSecret(), token,
+                    serial, video.getChannel());
+        }
+        throw new IllegalStateException("不支持的厂商：" + firm);
+    }
+
+    /** 新增预置点；仅萤石开放平台支持。 */
+    public int addPreset(Video video, String presetName, Integer index) {
+        requireYs(video);
+        return ysClient.addPreset(tokenOf(video, true), video.getDeviceSerial(),
+                video.getChannel(), presetName, index);
+    }
+
+    /** 调用预置点；仅萤石开放平台支持。 */
+    public void movePreset(Video video, int index) {
+        requireYs(video);
+        ysClient.movePreset(tokenOf(video, true), video.getDeviceSerial(), video.getChannel(), index);
+    }
+
+    /** 清除预置点；仅萤石开放平台支持。 */
+    public void clearPreset(Video video, int index) {
+        requireYs(video);
+        ysClient.clearPreset(tokenOf(video, true), video.getDeviceSerial(), video.getChannel(), index);
+    }
+
+    /** 校验一组凭证是否有效（保存机构凭证前调用，不写缓存）。 */
+    public void validateCredential(Integer firm, String appKey, String appSecret) {
+        if (appKey == null || appKey.trim().isEmpty() || appSecret == null || appSecret.trim().isEmpty()) {
+            throw new IllegalStateException("appKey/appSecret 不能为空");
+        }
+        if (Integer.valueOf(FIRM_YS).equals(firm)) {
+            ysClient.fetchToken(appKey.trim(), appSecret.trim());
+            return;
+        }
+        if (Integer.valueOf(FIRM_LC).equals(firm)) {
+            lcClient.fetchToken(appKey.trim(), appSecret.trim());
+            return;
+        }
+        throw new IllegalStateException("不支持的厂商：" + firm);
+    }
+
+    /** 乐橙云台方向码映射。 */
+    private String lcOperation(int direction) {
+        if (direction == 0) return "left";
+        if (direction == 1) return "right";
+        if (direction == 2) return "up";
+        if (direction == 3) return "down";
+        if (direction == 8) return "zoomIn";
+        if (direction == 9) return "zoomOut";
+        throw new IllegalStateException("乐橙暂不支持该云台方向：" + direction);
+    }
+
+    /** 仅萤石支持的预置点能力前置校验。 */
+    private void requireYs(Video video) {
+        Integer firm = video.getFirm();
+        if (!Integer.valueOf(FIRM_YS).equals(firm)) {
+            throw new IllegalStateException(firmName(firm) + "暂不支持预置点");
+        }
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
+        if (!vendor.isConfigured()) {
+            throw new IllegalStateException(credentialMissingMessage(firm));
+        }
+    }
+
+    /** 机构凭证优先，未配置时回退到全局配置。 */
+    private VideoCloudProperties.Vendor vendorOf(Video video) {
+        if (video != null) {
+            VideoCredential credential = credentialRepository.findByOrgCodeAndFirm(
+                    video.getOrgCode(), video.getFirm());
+            if (credential != null && credential.getAppKey() != null
+                    && !credential.getAppKey().trim().isEmpty()
+                    && credential.getAppSecret() != null
+                    && !credential.getAppSecret().trim().isEmpty()) {
+                VideoCloudProperties.Vendor vendor = new VideoCloudProperties.Vendor();
+                vendor.setAppKey(credential.getAppKey().trim());
+                vendor.setAppSecret(credential.getAppSecret().trim());
+                return vendor;
+            }
+        }
+        return properties.of(video == null ? null : video.getFirm());
     }
 
     /**
@@ -217,8 +362,9 @@ public class VideoCloudService {
      *
      * @param refresh false 时只用缓存，缓存缺失返回 null
      */
-    private String tokenOf(Integer firm, boolean refresh) {
-        VideoCloudProperties.Vendor vendor = properties.of(firm);
+    private String tokenOf(Video video, boolean refresh) {
+        Integer firm = video == null ? null : video.getFirm();
+        VideoCloudProperties.Vendor vendor = vendorOf(video);
         if (!vendor.isConfigured()) {
             throw new IllegalStateException(credentialMissingMessage(firm));
         }

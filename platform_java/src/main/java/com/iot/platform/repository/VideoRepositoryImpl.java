@@ -39,6 +39,17 @@ public class VideoRepositoryImpl implements VideoRepository {
     }
 
     @Override
+    public Video findBySourceCode(String sourceCode) {
+        if (sourceCode == null || sourceCode.trim().isEmpty()) {
+            return null;
+        }
+        return mapper.selectOne(Wrappers.<Video>lambdaQuery()
+                .eq(Video::getSourceCode, sourceCode.trim())
+                .eq(Video::getIsDeleted, 0)
+                .last("LIMIT 1"));
+    }
+
+    @Override
     public Video save(Video video) {
         if (video.getId() == null || video.getId().isEmpty()) {
             video.setId(UUID.randomUUID().toString());

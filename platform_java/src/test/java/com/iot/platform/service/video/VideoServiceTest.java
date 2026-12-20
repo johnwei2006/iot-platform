@@ -3,6 +3,7 @@ package com.iot.platform.service.video;
 import com.iot.platform.model.Area;
 import com.iot.platform.model.Video;
 import com.iot.platform.repository.AreaRepository;
+import com.iot.platform.repository.VideoPresetRepository;
 import com.iot.platform.repository.VideoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,8 @@ public class VideoServiceTest {
         videoRepository = mock(VideoRepository.class);
         areaRepository = mock(AreaRepository.class);
         cloudService = mock(VideoCloudService.class);
-        service = new VideoService(videoRepository, areaRepository, cloudService);
+        service = new VideoService(videoRepository, areaRepository,
+                mock(VideoPresetRepository.class), cloudService);
     }
 
     private static Video video(String id, String orgCode, String areaId, Integer firm) {

@@ -40,6 +40,8 @@ public class LcCloudClient {
     private static final String PATH_TOKEN = "/openapi/accessToken";
     private static final String PATH_CHANNEL_INFO = "/openapi/bindDeviceChannelInfo";
     private static final String PATH_LIVE = "/openapi/bindDeviceLive";
+    private static final String PATH_PTZ = "/openapi/controlMovePTZ";
+    private static final String PATH_SNAP = "/openapi/setDeviceSnap";
 
     /** 厂商枚举：乐橙。 */
     public static final int FIRM = 2;
@@ -119,6 +121,38 @@ public class LcCloudClient {
         String url = streams.get(0).path("hls").asText(null);
         if (url == null || url.isEmpty()) {
             throw new IllegalStateException("乐橙取流地址失败：响应缺少 hls 地址");
+        }
+        return url;
+    }
+
+    /** 云台控制：operation 由前端传入（如 left/right/up/down/zoomIn/zoomOut）。 */
+    public void controlPtz(String appId, String appSecret, String accessToken,
+                           String deviceSerial, String channelNo, String operation, int duration) {
+        Map<String, Object> params = new LinkedHashMap<String, Object>();
+        params.put("token", accessToken);
+        params.put("deviceId", deviceSerial);
+        params.put("channelId", channelNo == null || channelNo.isEmpty() ? "1" : channelNo);
+        params.put("operation", operation);
+        params.put("duration", duration);
+        JsonNode root = postJson(PATH_PTZ, LcSigner.body(appId, appSecret, params));
+        requireResult(root, "乐橙云台控制");
+    }
+
+    /** 抓图并返回图片 URL。 */
+    public String capture(String appId, String appSecret, String accessToken,
+                          String deviceSerial, String channelNo) {
+        Map<String, Object> params = new LinkedHashMap<String, Object>();
+        params.put("token", accessToken);
+        params.put("deviceId", deviceSerial);
+        params.put("channelId", channelNo == null || channelNo.isEmpty() ? "1" : channelNo);
+        JsonNode root = postJson(PATH_SNAP, LcSigner.body(appId, appSecret, params));
+        JsonNode result = requireResult(root, "乐橙抓图");
+        String url = result.path("data").path("snapUrl").asText(null);
+        if (url == null || url.isEmpty()) {
+            url = result.path("data").path("url").asText(null);
+        }
+        if (url == null || url.isEmpty()) {
+            throw new IllegalStateException("乐橙抓图失败：响应缺少图片地址");
         }
         return url;
     }

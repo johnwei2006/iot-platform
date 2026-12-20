@@ -65,6 +65,7 @@ onMounted(load);
           :loading="loading"
           @play="openPlayer($event, 'live')"
           @playback="openPlayer($event, 'playback')"
+          @changed="load"
         />
       </el-tab-pane>
       <el-tab-pane :label="$t('video.tabMonitor')" name="monitor">

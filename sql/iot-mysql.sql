@@ -489,6 +489,40 @@ CREATE TABLE IF NOT EXISTS `iot_video` (
   KEY `idx_video_owner` (`owner_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='视频设备';
 
+CREATE TABLE IF NOT EXISTS `iot_video_credential` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `org_code` varchar(64) NOT NULL COMMENT '归属机构',
+  `firm` tinyint NOT NULL COMMENT '厂商：1=萤石 2=乐橙',
+  `app_key` varchar(128) NOT NULL COMMENT '开放平台 appKey/appId',
+  `app_secret` varchar(256) NOT NULL COMMENT '开放平台 appSecret',
+  `sort` int DEFAULT '0' COMMENT '排序',
+  `create_by` varchar(64) DEFAULT NULL,
+  `create_time` datetime(6) DEFAULT NULL,
+  `update_by` varchar(64) DEFAULT NULL,
+  `update_time` datetime(6) DEFAULT NULL,
+  `is_deleted` tinyint DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_video_credential_org` (`org_code`),
+  KEY `idx_video_credential_firm` (`firm`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='视频云平台机构凭证';
+
+CREATE TABLE IF NOT EXISTS `iot_video_preset` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `video_id` varchar(36) NOT NULL COMMENT '视频设备ID',
+  `org_code` varchar(64) DEFAULT NULL COMMENT '归属机构',
+  `preset_index` int NOT NULL COMMENT '预置点序号',
+  `preset_name` varchar(128) DEFAULT NULL COMMENT '预置点名称',
+  `imageurl` varchar(512) DEFAULT NULL COMMENT '预置点抓图URL',
+  `create_by` varchar(64) DEFAULT NULL,
+  `create_time` datetime(6) DEFAULT NULL,
+  `update_by` varchar(64) DEFAULT NULL,
+  `update_time` datetime(6) DEFAULT NULL,
+  `is_deleted` tinyint DEFAULT '0',
+  PRIMARY KEY (`id`),
+  KEY `idx_video_preset_video` (`video_id`),
+  KEY `idx_video_preset_org` (`org_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='视频预置点';
+
 -- ---------- 基础字典数据 ----------
 INSERT IGNORE INTO `iot_area` VALUES ('1','000001','测试区域1',NULL,12.0000,12.0000,NULL,NULL,NULL,NULL,0,NULL);
 INSERT IGNORE INTO `iot_device_class` VALUES ('10','外遮阳',3,'展开','收拢','停止',''),('11','内遮荫',3,'展开','收拢','停止',''),('12','侧遮阳',3,'展开','收拢','停止',''),('13','内保温',3,'展开','收拢','停止',''),('14','侧保温',3,'展开','收拢','停止',''),('15','上通风',3,'开窗','关窗','停止',''),('16','前通风',3,'开窗','关窗','停止',''),('17','天窗(顶开窗)',3,'开窗','关窗','停止',''),('18','侧窗(外翻窗)',3,'开窗','关窗','停止',''),('19','侧卷膜',3,'卷起','关闭','停止',''),('20','内膜',3,'展开','收拢','停止',''),('21','风机',2,'启动','停止','',''),('22','湿帘',2,'启动','停止','',''),('23','保温被',3,'卷被','放被','停止',''),('40','电磁阀',2,'启动','停止','',''),('41','电动阀',3,'打开','关闭','停止',''),('42','水流状态阀',2,'启动','停止','',''),('43','蝶阀',3,'开闸','关闸','停止',''),('44','阀门',3,'开闸','关闸','停止',''),('45','闸门',3,'开闸','关闸','停止',''),('60','水泵',2,'启动','停止','',''),('61','变频器',2,'启动','停止','',''),('62','水肥一体机(电源)',2,'启动','停止','',''),('63','加水阀',2,'启动','停止','',''),('64','搅拌电机',2,'启动','停止','',''),('65','施肥泵',2,'启动','停止','',''),('80','灯',2,'启动','停止','',''),('81','空调',2,'启动','停止','',''),('90','开度设备',1,'','','','设置'),('99','开关',2,'打开','关闭','','');

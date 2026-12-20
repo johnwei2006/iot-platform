@@ -36,6 +36,11 @@ public class YsCloudClient {
     private static final String URL_TOKEN = "https://open.ys7.com/api/lapp/token/get";
     private static final String URL_DEVICE_INFO = "https://open.ys7.com/api/lapp/device/info";
     private static final String URL_LIVE_ADDRESS = "https://open.ys7.com/api/lapp/v2/live/address/get";
+    private static final String URL_PTZ = "https://open.ys7.com/api/lapp/device/ptz";
+    private static final String URL_CAPTURE = "https://open.ys7.com/api/lapp/device/capture";
+    private static final String URL_PRESET_ADD = "https://open.ys7.com/api/lapp/device/preset/add";
+    private static final String URL_PRESET_MOVE = "https://open.ys7.com/api/lapp/device/preset/move";
+    private static final String URL_PRESET_CLEAR = "https://open.ys7.com/api/lapp/device/preset/clear";
 
     /** 厂商枚举：萤石。 */
     public static final int FIRM = 1;
@@ -105,6 +110,17 @@ public class YsCloudClient {
      */
     public String fetchLiveAddress(String accessToken, String deviceSerial, String channelNo,
                                    int protocol, int quality, int type) {
+        return fetchLiveAddress(accessToken, deviceSerial, channelNo, protocol, quality, type, null, null);
+    }
+
+    /**
+     * 取直播/回放地址，可带回放时间段。
+     *
+     * @param startTime 回放开始时间，格式 yyyy-MM-dd HH:mm:ss；实时预览传 null
+     * @param endTime   回放结束时间，格式 yyyy-MM-dd HH:mm:ss；实时预览传 null
+     */
+    public String fetchLiveAddress(String accessToken, String deviceSerial, String channelNo,
+                                   int protocol, int quality, int type, String startTime, String endTime) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
         form.add("accessToken", accessToken);
         form.add("deviceSerial", deviceSerial);
@@ -112,6 +128,12 @@ public class YsCloudClient {
         form.add("protocol", String.valueOf(protocol));
         form.add("quality", String.valueOf(quality));
         form.add("type", String.valueOf(type));
+        if (startTime != null && !startTime.trim().isEmpty()) {
+            form.add("startTime", startTime.trim());
+        }
+        if (endTime != null && !endTime.trim().isEmpty()) {
+            form.add("endTime", endTime.trim());
+        }
 
         JsonNode root = postForm(URL_LIVE_ADDRESS, form);
         if (root == null || !"200".equals(root.path("code").asText())) {
@@ -122,6 +144,84 @@ public class YsCloudClient {
             throw new IllegalStateException("萤石取流地址失败：响应缺少 url");
         }
         return url;
+    }
+
+    /** 云台控制：start=true 开始转动，false 停止。direction 0-11（萤石定义）。 */
+    public void controlPtz(String accessToken, String deviceSerial, String channelNo,
+                           boolean start, int direction, int speed) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
+        form.add("accessToken", accessToken);
+        form.add("deviceSerial", deviceSerial);
+        form.add("channelNo", channelNo == null || channelNo.isEmpty() ? "1" : channelNo);
+        form.add("direction", String.valueOf(direction));
+        form.add("speed", String.valueOf(speed));
+        JsonNode root = postForm(URL_PTZ + "/" + (start ? "start" : "stop"), form);
+        if (root == null || !"200".equals(root.path("code").asText())) {
+            throw new IllegalStateException("萤石云台控制失败：" + message(root));
+        }
+    }
+
+    /** 抓图并返回图片 URL。 */
+    public String capture(String accessToken, String deviceSerial, String channelNo) {
+        MultiValueMap<String, String> form = baseForm(accessToken, deviceSerial, channelNo);
+        JsonNode root = postForm(URL_CAPTURE, form);
+        if (root == null || !"200".equals(root.path("code").asText())) {
+            throw new IllegalStateException("萤石抓图失败：" + message(root));
+        }
+        String url = root.path("data").path("picUrl").asText(null);
+        if (url == null || url.isEmpty()) {
+            url = root.path("data").path("url").asText(null);
+        }
+        if (url == null || url.isEmpty()) {
+            throw new IllegalStateException("萤石抓图失败：响应缺少 picUrl");
+        }
+        return url;
+    }
+
+    /** 新增预置点，返回厂商预置点序号。 */
+    public int addPreset(String accessToken, String deviceSerial, String channelNo,
+                         String presetName, Integer index) {
+        MultiValueMap<String, String> form = baseForm(accessToken, deviceSerial, channelNo);
+        form.add("presetName", presetName == null || presetName.trim().isEmpty() ? "预置点" : presetName.trim());
+        if (index != null) {
+            form.add("index", String.valueOf(index));
+        }
+        JsonNode root = postForm(URL_PRESET_ADD, form);
+        if (root == null || !"200".equals(root.path("code").asText())) {
+            throw new IllegalStateException("萤石新增预置点失败：" + message(root));
+        }
+        JsonNode data = root.path("data");
+        int result = data.path("index").asInt(-1);
+        return result >= 0 ? result : data.path("presetIndex").asInt(-1);
+    }
+
+    /** 调用预置点。 */
+    public void movePreset(String accessToken, String deviceSerial, String channelNo, int index) {
+        MultiValueMap<String, String> form = baseForm(accessToken, deviceSerial, channelNo);
+        form.add("index", String.valueOf(index));
+        JsonNode root = postForm(URL_PRESET_MOVE, form);
+        if (root == null || !"200".equals(root.path("code").asText())) {
+            throw new IllegalStateException("萤石调用预置点失败：" + message(root));
+        }
+    }
+
+    /** 清除预置点。 */
+    public void clearPreset(String accessToken, String deviceSerial, String channelNo, int index) {
+        MultiValueMap<String, String> form = baseForm(accessToken, deviceSerial, channelNo);
+        form.add("index", String.valueOf(index));
+        JsonNode root = postForm(URL_PRESET_CLEAR, form);
+        if (root == null || !"200".equals(root.path("code").asText())) {
+            throw new IllegalStateException("萤石清除预置点失败：" + message(root));
+        }
+    }
+
+    /** 设备类接口公共表单。 */
+    private MultiValueMap<String, String> baseForm(String accessToken, String deviceSerial, String channelNo) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
+        form.add("accessToken", accessToken);
+        form.add("deviceSerial", deviceSerial);
+        form.add("channelNo", channelNo == null || channelNo.isEmpty() ? "1" : channelNo);
+        return form;
     }
 
     /** 表单 POST（application/x-www-form-urlencoded）。 */
