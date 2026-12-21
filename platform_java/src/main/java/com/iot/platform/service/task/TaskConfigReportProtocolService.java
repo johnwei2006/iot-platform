@@ -13,17 +13,22 @@ import org.springframework.stereotype.Component;
 public class TaskConfigReportProtocolService extends AbstractUplinkProtocolService {
 
     private final GatewayUplinkFeedbackService feedbackService;
+    private final TaskConfigUplinkPersistenceService persistenceService;
 
-    public TaskConfigReportProtocolService(GatewayUplinkFeedbackService feedbackService) {
+    public TaskConfigReportProtocolService(GatewayUplinkFeedbackService feedbackService,
+                                           TaskConfigUplinkPersistenceService persistenceService) {
         super(ServiceType.GATEWAY_CONFIG_TASK_REPORT);
         this.feedbackService = feedbackService;
+        this.persistenceService = persistenceService;
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
+        ProcessResult result = persistenceService.apply(
+                message == null ? null : message.getGatewayId(), decoded);
         feedbackService.markCommandFeedback(message == null ? null : message.getGatewayId(),
                 serviceType().getCode(), decoded, message == null ? 0 : message.getEventId());
-        return ProcessResult.success(1, 0);
+        return result;
     }
 }

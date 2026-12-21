@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.codec.protocol.ServiceType;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.service.converter.ProcessResult;
+import com.iot.platform.service.protocol.AbstractUplinkProtocolService;
 import com.iot.platform.service.protocol.UplinkProtocolService;
 import org.junit.jupiter.api.Test;
 
@@ -135,6 +136,23 @@ public class BusinessDispatcherHandlerTest {
 
         assertThrows(IllegalStateException.class,
                 () -> new BusinessDispatcherHandler(Arrays.asList(first, second)));
+    }
+
+    @Test
+    public void dispatchesRealTemplateServiceWithoutChangingResult() throws Exception {
+        UplinkProtocolService service = new AbstractUplinkProtocolService(ServiceType.GATEWAY_HEART_BEAT) {
+            @Override
+            protected ProcessResult doProcess(UplinkMessage message) {
+                return ProcessResult.success(0, 0);
+            }
+        };
+        BusinessDispatcherHandler handler =
+                new BusinessDispatcherHandler(Collections.singletonList(service));
+
+        ProcessResult result = handler.dispatch(message(1, null, "OK"));
+
+        assertEquals(ProcessResult.STATUS_OK, result.getStatus());
+        assertEquals(0, result.getProcessed());
     }
 
     private UplinkMessage message(int serviceType, String decodedJson, String decodeStatus)

@@ -16,7 +16,7 @@ public class NoopUplinkProtocolService extends AbstractUplinkProtocolService {
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         if (serviceType().isUnsupported()) {
             log.warn("unsupported uplink protocol ignored: serviceType={} deviceId={}",
                     serviceType().getCode(), message == null ? null : message.getGatewayId());

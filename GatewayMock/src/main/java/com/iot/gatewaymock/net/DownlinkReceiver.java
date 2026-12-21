@@ -56,6 +56,8 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
     private static final int GATEWAY_CONFIG_TASK_REPORT = 34;
     private static final int GATEWAY_CONFIG_TASK = 35;
     private static final int GATEWAY_CONFIG_TASK_RESPONSE = 36;
+    private static final int GATEWAY_CONFIG_TASK_LIST = 37;
+    private static final int GATEWAY_CONFIG_TASK_LIST_RESPONSE = 38;
     private static final int GATEWAY_UPGRADE = 91;
     private static final int GATEWAY_UPGRADE_STATUS = 92;
     private static final int GATEWAY_REBOOT = 99;
@@ -193,6 +195,9 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
             sendTaskConfigReport(eventId, message.getMessageId());
         } else if (!duplicate && serviceType == GATEWAY_CONFIG_TASK) {
             sendTaskConfigResponse(eventId, message.getMessageId());
+        } else if (!duplicate && serviceType == GATEWAY_CONFIG_TASK_LIST) {
+            sendTaskListResponse(eventId, message.getMessageId(),
+                    business == null ? null : business.getBusiness());
         } else if (!duplicate && serviceType == GATEWAY_UPGRADE) {
             sendGatewayUpgradeStatus(eventId, message.getMessageId(),
                     business == null ? null : business.getBusiness());
@@ -667,6 +672,50 @@ public final class DownlinkReceiver implements Consumer<TransportMessage> {
         } catch (RuntimeException | IOException e) {
             log.warn("failed to send GATEWAY_CONFIG_TASK_RESPONSE for eventId={} configMessageId={}: {}",
                     eventId, configMessageId, e.getMessage());
+        }
+    }
+
+    /** 0x25 任务列表下发 -> 0x26 任务列表部署反馈：eventId 原样回显，messageId 重新生成。 */
+    private void sendTaskListResponse(int eventId, int deployMessageId, JsonNode downlink) {
+        try {
+            JsonNode sample = codec.sample(GATEWAY_CONFIG_TASK_LIST_RESPONSE).deepCopy();
+            if (sample instanceof ObjectNode) {
+                ObjectNode response = (ObjectNode) sample;
+                JsonNode tasks = downlink == null ? null : downlink.path("tasks");
+                int count = tasks != null && tasks.isArray() ? tasks.size() : 1;
+                response.put("taskCount", count);
+                JsonNode results = response.path("tasks");
+                if (results.isArray()) {
+                    for (int i = 0; i < results.size(); i++) {
+                        JsonNode result = results.path(i);
+                        if (result instanceof ObjectNode) {
+                            ((ObjectNode) result).put("result", RESULT_OK);
+                            if (tasks != null && tasks.isArray() && i < tasks.size()) {
+                                ((ObjectNode) result).put("taskId", tasks.path(i).path("taskId").asInt(1));
+                            }
+                        }
+                    }
+                }
+                response.put("message", "task deployed");
+            }
+            byte[] serviceData = codec.encode(GATEWAY_CONFIG_TASK_LIST_RESPONSE, sample);
+            int responseMessageId = nextReportMessageId(deployMessageId);
+            byte[] payload = GatewayFrameCodec.buildPayload(config.getDeviceId(), config.getNodeId(),
+                    GATEWAY_CONFIG_TASK_LIST_RESPONSE, GatewayFrameCodec.SERVICE_VERSION,
+                    ProtocolCodec.ENCODING_BINARY, ProtocolCodec.PROTOCOL_VERSION_1,
+                    ProtocolCodec.ENCRYPTION_NONE, eventId, responseMessageId,
+                    tokenSupplier.get(), serviceData);
+            connection.send(payload);
+            if (resendQueue != null) {
+                resendQueue.track(responseMessageId, eventId, GATEWAY_CONFIG_TASK_LIST_RESPONSE, payload,
+                        System.currentTimeMillis());
+            }
+            log.info("gateway task list response sent: eventId={} messageId={} deployMessageId={} pending={}",
+                    eventId, responseMessageId, deployMessageId,
+                    resendQueue == null ? 0 : resendQueue.size());
+        } catch (RuntimeException | IOException e) {
+            log.warn("failed to send GATEWAY_CONFIG_TASK_LIST_RESPONSE for eventId={} deployMessageId={}: {}",
+                    eventId, deployMessageId, e.getMessage());
         }
     }
 

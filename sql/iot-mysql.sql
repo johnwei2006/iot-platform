@@ -251,6 +251,10 @@ CREATE TABLE IF NOT EXISTS `iot_gateway_config` (
   `heartbeat_interval` int DEFAULT NULL COMMENT '心跳间隔',
   `report_interval` int DEFAULT NULL COMMENT '上报间隔',
   `lora_freq_group` int DEFAULT NULL COMMENT 'Lora频率组',
+  `lora_sf` int DEFAULT NULL COMMENT 'Lora扩频因子',
+  `lora_bw` int DEFAULT NULL COMMENT 'Lora带宽',
+  `lora_cr` int DEFAULT NULL COMMENT 'Lora编码率',
+  `lora_tx_power` int DEFAULT NULL COMMENT 'Lora发射功率',
   `config_time` datetime(6) DEFAULT NULL COMMENT '配置时间',
   `send_time` datetime(6) DEFAULT NULL COMMENT '下发时间',
   `status` varchar(16) NOT NULL DEFAULT 'SUCCESS' COMMENT '状态：SUCCESS-已生效 / PENDING-未下发 / FAILED-下发失败',
@@ -358,6 +362,9 @@ CREATE TABLE IF NOT EXISTS `iot_node` (
   `speed` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '速率',
   `battery_voltage` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '电池电压',
   `report_interval` int DEFAULT NULL COMMENT '上报频率',
+  `sensor_count` tinyint DEFAULT NULL COMMENT '上报传感器数量（0x0C）',
+  `device_count` tinyint DEFAULT NULL COMMENT '上报控制设备数量（0x0C）',
+  `config_time` datetime(6) DEFAULT NULL COMMENT '节点配置时间（0x0C）',
   `last_report_time` datetime DEFAULT NULL COMMENT '最后上报时间',
   `online` tinyint DEFAULT '1' COMMENT '是否在线',
   `pic` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '设备图片地址',
@@ -736,3 +743,47 @@ WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM' AND `channel
 INSERT INTO `msg_template` (`id`,`code`,`channel`,`provider_template_id`,`content_template`,`param_schema`,`enabled`,`org_code`,`created_at`,`updated_at`)
 SELECT UUID(),'ALARM','DINGTALK','','','{"titlePrefix":"钉钉消息推送"}',1,NULL,NOW(),NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `msg_template` WHERE `code`='ALARM' AND `channel`='DINGTALK');
+
+-- 上行配置类协议业务落库（与 sql/migrations/2026-12-21-uplink-config-business.sql 保持一致）
+CREATE TABLE IF NOT EXISTS `iot_sensor_config` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '主键(UUID)',
+  `gateway_code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '网关编码',
+  `node_id` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '节点编码',
+  `channel` int NOT NULL COMMENT '通道号',
+  `sensor_code` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '传感器编码',
+  `sensor_type` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '传感器类型编码',
+  `read_hex` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '读数指令 Hex',
+  `result` int DEFAULT NULL COMMENT '0x10 上报结果码',
+  `config_time` datetime(6) DEFAULT NULL COMMENT '网关配置时间',
+  `reported_at` datetime(6) DEFAULT NULL COMMENT '平台上报接收时间',
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  `payload` text COLLATE utf8mb4_unicode_ci COMMENT '解码后的完整上报内容',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sensor_cfg_gw_node_channel` (`gateway_code`,`node_id`,`channel`),
+  KEY `idx_sensor_cfg_gateway` (`gateway_code`,`reported_at`),
+  KEY `idx_sensor_cfg_sensor` (`sensor_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='传感器配置当前态（0x10）';
+
+CREATE TABLE IF NOT EXISTS `iot_device_config` (
+  `id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '主键(UUID)',
+  `gateway_code` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '网关编码',
+  `node_id` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '节点编码',
+  `channel` int NOT NULL COMMENT '通道号',
+  `device_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '控制设备编码',
+  `switch_type` int DEFAULT NULL COMMENT '开关类型',
+  `device_type` int DEFAULT NULL COMMENT '控制设备类型编码',
+  `on_hex` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '开指令 Hex',
+  `off_hex` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '关指令 Hex',
+  `set_hex` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '设置指令 Hex',
+  `result` int DEFAULT NULL COMMENT '0x14 上报结果码',
+  `config_time` datetime(6) DEFAULT NULL COMMENT '网关配置时间',
+  `reported_at` datetime(6) DEFAULT NULL COMMENT '平台上报接收时间',
+  `created_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  `payload` text COLLATE utf8mb4_unicode_ci COMMENT '解码后的完整上报内容',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_device_cfg_gw_node_channel` (`gateway_code`,`node_id`,`channel`),
+  KEY `idx_device_cfg_gateway` (`gateway_code`,`reported_at`),
+  KEY `idx_device_cfg_code` (`device_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='控制设备配置当前态（0x14）';

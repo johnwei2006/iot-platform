@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.constant.GatewayProtocolConstants;
 import com.iot.platform.model.GatewayConfigSnapshot;
 import com.iot.platform.repository.gateway.GatewayConfigSnapshotRepository;
+import com.iot.platform.service.converter.JsonNodeUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -75,7 +76,9 @@ public class GatewayConfigService {
         }
         applyFields(decoded, record);
         record.setStatus(GatewayConfigSnapshot.STATUS_SUCCESS);
-        record.setConfigTime(reportedAt != null ? reportedAt : new Date());
+        Date configTime = JsonNodeUtils.time6Date(decoded.get("configTime"));
+        record.setConfigTime(configTime != null ? configTime
+                : (reportedAt != null ? reportedAt : new Date()));
         record.setReportedAt(reportedAt);
         record.setPayload(decoded.toString());
         return isNew ? repository.save(record) : update(record);
@@ -123,6 +126,14 @@ public class GatewayConfigService {
         if (reportInterval != null) dst.setReportInterval(reportInterval);
         Integer loraFreqGroup = intOf(src.path("loraFreqGroup"));
         if (loraFreqGroup != null) dst.setLoraFreqGroup(loraFreqGroup);
+        Integer loraSf = intOf(src.path("loraSf"));
+        if (loraSf != null) dst.setLoraSf(loraSf);
+        Integer loraBw = intOf(src.path("loraBw"));
+        if (loraBw != null) dst.setLoraBw(loraBw);
+        Integer loraCr = intOf(src.path("loraCr"));
+        if (loraCr != null) dst.setLoraCr(loraCr);
+        Integer loraTxPower = intOf(src.path("loraTxPower"));
+        if (loraTxPower != null) dst.setLoraTxPower(loraTxPower);
     }
 
     private void applyFields(Map<String, Object> src, GatewayConfigSnapshot dst) {
@@ -142,6 +153,14 @@ public class GatewayConfigService {
         if (reportInterval != null) dst.setReportInterval(reportInterval);
         Integer loraFreqGroup = intOf(src.get("loraFreqGroup"));
         if (loraFreqGroup != null) dst.setLoraFreqGroup(loraFreqGroup);
+        Integer loraSf = intOf(src.get("loraSf"));
+        if (loraSf != null) dst.setLoraSf(loraSf);
+        Integer loraBw = intOf(src.get("loraBw"));
+        if (loraBw != null) dst.setLoraBw(loraBw);
+        Integer loraCr = intOf(src.get("loraCr"));
+        if (loraCr != null) dst.setLoraCr(loraCr);
+        Integer loraTxPower = intOf(src.get("loraTxPower"));
+        if (loraTxPower != null) dst.setLoraTxPower(loraTxPower);
     }
 
     private static Integer intOf(JsonNode node) {

@@ -1,0 +1,21 @@
+2026-12-17 23:11:25.938 INFO  [main] c.i.g.GatewayMockApplication - device profile loaded: path=C:/KeBai/5_Codes_Github/2_codes/iot-platform/GatewayMock/profiles/fertilizer-30261128001.json gateway=30261128001 nodes=2 sensors=5 devices=4
+2026-12-17 23:11:26.387 INFO  [main] c.i.g.GatewayMockApplication - gateway mock starting: 120.26.254.139:50001 device=30261128001 node=a0261216001 heartbeat=60000ms sensor=15000ms device-status=30000ms auth=master-token
+2026-12-17 23:11:26.388 INFO  [main] c.i.g.state.GatewayStateMachine - gateway state: DISCONNECTED -> CONNECTING
+2026-12-17 23:11:26.569 INFO  [main] c.i.gatewaymock.net.GatewayTcpClient - connected to 120.26.254.139:50001
+2026-12-17 23:11:26.593 INFO  [main] c.i.g.state.GatewayStateMachine - gateway state: CONNECTING -> AUTHENTICATING
+2026-12-17 23:11:26.593 INFO  [main] c.i.g.net.GatewayAuthenticator - authenticated with master token (4 bytes)
+2026-12-17 23:11:26.593 INFO  [main] c.i.g.state.GatewayStateMachine - gateway state: AUTHENTICATING -> ONLINE
+2026-12-17 23:11:26.595 INFO  [main] c.i.g.uplink.PeriodicUplinkReporter - time sync request sent (0x04): sequence=1 messageId=1266510430 eventId=466426023
+2026-12-17 23:11:26.595 INFO  [main] c.i.g.GatewayMockApplication - online, scheduled uplink: 0x01 heartbeat every 60000ms, 0x18 sensor every 15000ms, 0x1A device status every 30000ms; other business periodic uplink disabled; pending=0
+2026-12-17 23:11:26.692 INFO  [gateway-mock-rx] c.i.gatewaymock.net.DownlinkReceiver - downlink eventId=466426023 messageId=1116584005 type=3 (0x03) GATEWAY_TIME_SYNC_RESPONSE status=OK encoding=2 bytes=6 fields={"year":26,"month":12,"date":17,"hour":23,"minute":11,"second":26}
+2026-12-17 23:11:26.697 INFO  [gateway-mock-rx] c.i.gatewaymock.net.DownlinkReceiver - time sync applied: eventId=466426023 time=2026-12-17 23:11:26
+2026-12-17 23:11:41.637 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #2: type=24 (0x18) sensor data sent messageId=1266511115 eventId=466429657 pending=1
+2026-12-17 23:11:41.638 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #3: type=24 (0x18) sensor data sent messageId=1266512204 eventId=466432284 pending=2
+2026-12-17 23:11:55.389 INFO  [gateway-mock-rx] c.i.gatewaymock.net.DownlinkReceiver - downlink eventId=1672894098 messageId=920948648 type=25 (0x19) GATEWAY_DEVICE_CONTROL status=OK encoding=2 bytes=18 fields={"nodeId":"b0261216001","deviceSize":1,"devices":[{"channel":1,"action":1,"value":1}]}
+2026-12-17 23:11:55.393 INFO  [gateway-mock-rx] c.i.gatewaymock.net.DownlinkReceiver - gateway device control response sent: eventId=1672894098 messageId=1197120884 controlMessageId=920948648 pending=1
+2026-12-17 23:11:56.650 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #4: type=24 (0x18) sensor data sent messageId=1266514669 eventId=466434815 pending=1
+2026-12-17 23:11:56.650 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #5: type=24 (0x18) sensor data sent messageId=1266516995 eventId=466436120 pending=2
+2026-12-17 23:11:56.651 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #6: type=26 (0x1A) device status sent messageId=1266518070 eventId=466437556 pending=3
+2026-12-17 23:11:56.651 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #7: type=26 (0x1A) device status sent messageId=1266521937 eventId=466440402 pending=4
+2026-12-17 23:12:11.660 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #8: type=24 (0x18) sensor data sent messageId=1266526010 eventId=466440677 pending=1
+2026-12-17 23:12:11.661 INFO  [gateway-mock-report] c.i.g.uplink.PeriodicUplinkReporter - uplink schedule #9: type=24 (0x18) sensor data sent messageId=1266527742 eventId=466441101 pending=2

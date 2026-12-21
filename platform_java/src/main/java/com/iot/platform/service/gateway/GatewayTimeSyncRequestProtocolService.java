@@ -52,7 +52,7 @@ public class GatewayTimeSyncRequestProtocolService extends AbstractUplinkProtoco
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         if (message == null || message.getGatewayId() == null || message.getGatewayId().isEmpty()) {
             return ProcessResult.skipped("0x04 without gatewayId");
         }

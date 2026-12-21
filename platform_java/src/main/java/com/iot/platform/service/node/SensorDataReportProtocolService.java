@@ -73,7 +73,7 @@ public class SensorDataReportProtocolService extends AbstractUplinkProtocolServi
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message.getServiceDataDecoded();
         JsonNode sensors = decoded == null || !decoded.isObject() ? null : decoded.get("sensors");
         if (sensors == null || !sensors.isArray()) {

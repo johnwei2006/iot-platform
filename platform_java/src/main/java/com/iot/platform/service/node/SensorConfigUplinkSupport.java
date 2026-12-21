@@ -51,7 +51,7 @@ public class SensorConfigUplinkSupport {
         if (nodecode.isEmpty()) {
             nodecode = JsonNodeUtils.text(fallbackNodecode);
         }
-        Node node = sensorRepository == null ? null : ensureNode(stationcode, nodecode);
+        Node node = nodeRepository == null ? null : ensureNode(stationcode, nodecode);
         int processed = 0;
         int skipped = 0;
         for (JsonNode sensor : sensors) {

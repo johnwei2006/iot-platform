@@ -61,7 +61,10 @@ public class GatewayUpgradeStatusProtocolServiceTest {
 
         service.process(messageWith(8833, 5));
 
-        verify(recordService).recordStatus(any(UplinkMessage.class));
+        ArgumentCaptor<UplinkMessage> captured = ArgumentCaptor.forClass(UplinkMessage.class);
+        verify(recordService).recordStatus(captured.capture());
+        assertEquals(5, captured.getValue().getServiceDataDecoded().path("status").asInt());
+        assertEquals("FW-e2e-5B", captured.getValue().getServiceDataDecoded().path("id").asText());
     }
 
     private static UplinkMessage messageWith(int eventId, int status) throws Exception {

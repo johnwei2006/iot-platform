@@ -27,7 +27,7 @@ public class GatewayInfoReportProtocolService extends AbstractUplinkProtocolServ
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();

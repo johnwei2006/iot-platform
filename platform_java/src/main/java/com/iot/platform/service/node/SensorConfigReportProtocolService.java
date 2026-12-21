@@ -15,26 +15,31 @@ import java.util.Date;
 public class SensorConfigReportProtocolService extends AbstractUplinkProtocolService {
 
     private final SensorConfigUplinkSupport support;
+    private final SensorConfigUplinkPersistenceService persistenceService;
     private final GatewayUplinkFeedbackService feedbackService;
 
     public SensorConfigReportProtocolService(SensorConfigUplinkSupport support,
+                                             SensorConfigUplinkPersistenceService persistenceService,
                                              GatewayUplinkFeedbackService feedbackService) {
         super(ServiceType.GATEWAY_CONFIG_SENSOR_REPORT);
         this.support = support;
+        this.persistenceService = persistenceService;
         this.feedbackService = feedbackService;
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
         String gatewayCode = message == null ? null : message.getGatewayId();
+        String nodeId = message == null ? null : message.getNodeId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "SENSOR", decoded, reportedAt);
-        ProcessResult result = support.apply(gatewayCode,
-                message == null ? null : message.getNodeId(), decoded);
+        ProcessResult metadataResult = support.apply(gatewayCode, nodeId, decoded);
+        ProcessResult configResult = persistenceService.apply(gatewayCode, nodeId, decoded, reportedAt);
         feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
                 message == null ? 0 : message.getEventId());
-        return result;
+        return ProcessResult.success(metadataResult.getProcessed() + configResult.getProcessed(),
+                metadataResult.getSkipped() + configResult.getSkipped());
     }
 }

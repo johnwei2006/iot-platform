@@ -15,21 +15,25 @@ import java.util.Date;
 public class DeviceConfigReportProtocolService extends AbstractUplinkProtocolService {
 
     private final GatewayUplinkFeedbackService feedbackService;
+    private final DeviceConfigUplinkPersistenceService persistenceService;
 
-    public DeviceConfigReportProtocolService(GatewayUplinkFeedbackService feedbackService) {
+    public DeviceConfigReportProtocolService(GatewayUplinkFeedbackService feedbackService,
+                                             DeviceConfigUplinkPersistenceService persistenceService) {
         super(ServiceType.GATEWAY_CONFIG_DEVICE_REPORT);
         this.feedbackService = feedbackService;
+        this.persistenceService = persistenceService;
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
         String gatewayCode = message == null ? null : message.getGatewayId();
         feedbackService.recordSnapshot(gatewayCode, serviceType().getCode(), "DEVICE", decoded, reportedAt);
+        ProcessResult result = persistenceService.apply(gatewayCode, decoded, reportedAt);
         feedbackService.markCommandFeedback(gatewayCode, serviceType().getCode(), decoded,
                 message == null ? 0 : message.getEventId());
-        return ProcessResult.success(1, 0);
+        return result;
     }
 }

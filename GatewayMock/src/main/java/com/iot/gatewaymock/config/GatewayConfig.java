@@ -28,6 +28,7 @@ public final class GatewayConfig {
     private boolean deviceIdExplicit;
     private boolean nodeIdExplicit;
     private boolean help;
+    private boolean flow;
 
     public static GatewayConfig parse(String[] args) {
         GatewayConfig config = new GatewayConfig();
@@ -38,6 +39,10 @@ public final class GatewayConfig {
             String arg = args[i];
             if ("--help".equals(arg) || "-h".equals(arg)) {
                 config.help = true;
+                continue;
+            }
+            if ("--flow".equals(arg)) {
+                config.flow = true;
                 continue;
             }
             int eq = arg.indexOf('=');
@@ -129,6 +134,7 @@ public final class GatewayConfig {
     public static String usage() {
         return String.join("\n",
                 "Usage: java -jar gateway-mock.jar [options]",
+                "  --flow                      run local self-contained uplink/downlink flow demo",
                 "  --host=127.0.0.1            ProxyTcp host",
                 "  --port=50001                ProxyTcp TCP port",
                 "  --device-id=30261203001     gateway id (<=11 chars)",
@@ -204,4 +210,5 @@ public final class GatewayConfig {
     public boolean isDeviceIdExplicit() { return deviceIdExplicit; }
     public boolean isNodeIdExplicit() { return nodeIdExplicit; }
     public boolean isHelp() { return help; }
+    public boolean isFlow() { return flow; }
 }

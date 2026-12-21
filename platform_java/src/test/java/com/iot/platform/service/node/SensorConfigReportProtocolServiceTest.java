@@ -1,18 +1,26 @@
 package com.iot.platform.service.node;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.iot.platform.model.SensorConfig;
 import com.iot.platform.model.SensorMetadata;
 import com.iot.platform.mq.UplinkMessage;
+import com.iot.platform.repository.sensor.SensorConfigRepository;
 import com.iot.platform.service.converter.ProcessResult;
 import com.iot.platform.service.converter.SensorMetadataRegistry;
 import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class SensorConfigReportProtocolServiceTest {
 
@@ -25,7 +33,10 @@ public class SensorConfigReportProtocolServiceTest {
     public void setUp() {
         registry = new SensorMetadataRegistry();
         support = new SensorConfigUplinkSupport(registry, null, null);
-        service = new SensorConfigReportProtocolService(support, mock(GatewayUplinkFeedbackService.class));
+        SensorConfigUplinkPersistenceService persistence = mock(SensorConfigUplinkPersistenceService.class);
+        when(persistence.apply(any(), any(), any(), any())).thenReturn(ProcessResult.success(0, 0));
+        service = new SensorConfigReportProtocolService(support, persistence,
+                mock(GatewayUplinkFeedbackService.class));
     }
 
     @Test
@@ -93,6 +104,30 @@ public class SensorConfigReportProtocolServiceTest {
         assertEquals(1, partial.getProcessed());
         assertEquals(1, partial.getSkipped());
         assertEquals("CH7", registry.lookup("GW1", "NODE1", 7).getSensorCode());
+    }
+
+    @Test
+    public void persistsSensorConfigIntoDedicatedTable() throws Exception {
+        SensorConfigRepository repository = mock(SensorConfigRepository.class);
+        SensorConfigUplinkPersistenceService persistence =
+                new SensorConfigUplinkPersistenceService(repository);
+
+        ProcessResult result = persistence.apply("GW1", "NODE1", mapper.readTree(
+                "{\"nodeId\":\"NODE1\",\"result\":0,\"configTime\":{\"year\":26,\"month\":12,"
+                        + "\"date\":21,\"hour\":10,\"minute\":30,\"second\":5},"
+                        + "\"sensors\":[{\"channel\":3,\"sensorType\":2,\"sensorCode\":\"HUM01\","
+                        + "\"readHex\":\"01030000\"}]}"), new Date());
+
+        assertEquals(1, result.getProcessed());
+        ArgumentCaptor<SensorConfig> captor = ArgumentCaptor.forClass(SensorConfig.class);
+        verify(repository).save(captor.capture());
+        SensorConfig saved = captor.getValue();
+        assertEquals("GW1", saved.getGatewayCode());
+        assertEquals("NODE1", saved.getNodeId());
+        assertEquals(3, saved.getChannel().intValue());
+        assertEquals("HUM01", saved.getSensorCode());
+        assertEquals("01030000", saved.getReadHex());
+        assertNotNull(saved.getConfigTime());
     }
 
     private UplinkMessage message(String decodedJson) throws Exception {

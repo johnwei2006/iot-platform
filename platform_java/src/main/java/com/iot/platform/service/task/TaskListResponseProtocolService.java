@@ -29,7 +29,7 @@ public class TaskListResponseProtocolService extends AbstractUplinkProtocolServi
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         long ts = message == null ? 0L : message.getTimestamp();
         Date reportedAt = ts > 0 ? new Date(ts) : new Date();
@@ -61,7 +61,11 @@ public class TaskListResponseProtocolService extends AbstractUplinkProtocolServi
                 continue;
             }
             GatewayTask entity = rows.get(0);
-            entity.setFeedbackMsg(task.path("message").asText(""));
+            String feedbackMsg = decoded.path("message").asText("");
+            if (feedbackMsg.isEmpty()) {
+                feedbackMsg = task.path("message").asText("");
+            }
+            entity.setFeedbackMsg(feedbackMsg);
             entity.setDeployStatus(task.path("result").asInt(0) == 0 ? "SUCCESS" : "FAILED");
             taskRepository.save(entity);
             processed++;

@@ -3,8 +3,10 @@ package com.iot.platform.service.device;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iot.platform.model.ControlLog;
+import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.mq.UplinkMessage;
 import com.iot.platform.repository.ControlLogRepository;
+import com.iot.platform.repository.device.DeviceCtrlRepository;
 import com.iot.platform.service.control.ControlExecutionService;
 import com.iot.platform.service.control.ControlLogStateMachine;
 import com.iot.platform.service.gateway.GatewayUplinkFeedbackService;
@@ -90,13 +92,44 @@ public class DeviceControlResponseProtocolServiceTest {
         assertEquals("device control success", feedback.getValue().path("message").asText());
     }
 
+    @Test
+    public void syncsDeviceStatusAfterSuccessfulControl() throws Exception {
+        ControlLogRepository repository = mock(ControlLogRepository.class);
+        when(repository.findByEventId(7003)).thenReturn(pendingLog("L1", 7003));
+        DeviceCtrlRepository deviceRepository = mock(DeviceCtrlRepository.class);
+        DeviceCtrl device = new DeviceCtrl();
+        device.setNodeCode("NODE1");
+        device.setChannel("2");
+        device.setStatus("0");
+        when(deviceRepository.findByNodeCode("NODE1")).thenReturn(List.of(device));
+        DeviceControlResponseProtocolService service = service(repository, deviceRepository,
+                mock(GatewayUplinkFeedbackService.class));
+
+        UplinkMessage message = message(7003);
+        message.setServiceDataDecoded(new ObjectMapper().readTree(
+                "{\"nodeId\":\"NODE1\",\"devices\":[{\"channel\":2,\"channelResult\":1,"
+                        + "\"status\":1,\"value\":55}]}"));
+        service.process(message);
+
+        ArgumentCaptor<DeviceCtrl> captor = ArgumentCaptor.forClass(DeviceCtrl.class);
+        verify(deviceRepository).save(captor.capture());
+        assertEquals("1", captor.getValue().getStatus());
+        assertEquals("protocol:0x1A", captor.getValue().getUpdateBy());
+    }
+
     private static DeviceControlResponseProtocolService service(ControlLogRepository repository) {
-        return service(repository, mock(GatewayUplinkFeedbackService.class));
+        return service(repository, mock(DeviceCtrlRepository.class), mock(GatewayUplinkFeedbackService.class));
     }
 
     private static DeviceControlResponseProtocolService service(ControlLogRepository repository,
                                                                 GatewayUplinkFeedbackService feedbackService) {
-        return new DeviceControlResponseProtocolService(repository,
+        return service(repository, mock(DeviceCtrlRepository.class), feedbackService);
+    }
+
+    private static DeviceControlResponseProtocolService service(ControlLogRepository repository,
+                                                                DeviceCtrlRepository deviceRepository,
+                                                                GatewayUplinkFeedbackService feedbackService) {
+        return new DeviceControlResponseProtocolService(repository, deviceRepository,
                 new ControlLogStateMachine(repository, mock(ControlExecutionService.class)),
                 feedbackService);
     }

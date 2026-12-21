@@ -10,8 +10,10 @@ import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 public class GatewayConfigReportProtocolServiceTest {
@@ -34,7 +36,7 @@ public class GatewayConfigReportProtocolServiceTest {
 
         assertEquals(ProcessResult.STATUS_OK, result.getStatus());
         verify(configService).applyUpstream(eq("GW1"), eq(decoded), any(Date.class));
-        verify(feedback).recordSnapshot(eq("GW1"), eq(8), eq("CONFIG"), eq(decoded), any(Date.class));
+        verify(feedback, never()).recordSnapshot(any(), anyInt(), any(), any(), any());
         verify(feedback).markCommandFeedback("GW1", 8, decoded, 8801);
     }
 }

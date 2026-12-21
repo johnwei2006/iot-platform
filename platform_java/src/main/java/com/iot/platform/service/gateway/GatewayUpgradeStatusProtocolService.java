@@ -35,7 +35,7 @@ public class GatewayUpgradeStatusProtocolService extends AbstractUplinkProtocolS
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         if (recordService != null) {
             try {
                 recordService.recordStatus(message);

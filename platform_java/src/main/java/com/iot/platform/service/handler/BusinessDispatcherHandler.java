@@ -82,17 +82,20 @@ public class BusinessDispatcherHandler implements UplinkHandler {
         }
 
         long start = System.currentTimeMillis();
+        String serviceName = service.getClass().getSimpleName();
+        log.info("protocol service start: gatewayId={} serviceType={} service={} messageId={} eventId={} protocol={} nodeId={}",
+                message.getGatewayId(), message.getServiceType(), serviceName,
+                message.getMessageId(), message.getEventId(), message.getProtocolName(), message.getNodeId());
         ProcessResult result;
         try {
             result = service.process(message);
         } catch (Exception e) {
-            log.error("protocol service failed: deviceId={} serviceType={} service={} reason={}",
-                    message.getGatewayId(), message.getServiceType(),
-                    service.getClass().getSimpleName(), e.getMessage());
-            result = ProcessResult.failure(service.getClass().getSimpleName() + ": " + e.getMessage());
+            log.error("protocol service failed: gatewayId={} serviceType={} service={} reason={}",
+                    message.getGatewayId(), message.getServiceType(), serviceName, e.getMessage(), e);
+            result = ProcessResult.failure(serviceName + ": " + e.getMessage());
         }
-        log.info("uplink protocol dispatch: deviceId={} serviceType={} result={} costMs={}",
-                message.getGatewayId(), message.getServiceType(), result,
+        log.info("uplink protocol dispatch: gatewayId={} serviceType={} service={} result={} costMs={}",
+                message.getGatewayId(), message.getServiceType(), serviceName, result,
                 System.currentTimeMillis() - start);
         return result;
     }

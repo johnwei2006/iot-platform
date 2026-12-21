@@ -20,7 +20,7 @@ public class DeviceConfigResponseProtocolService extends AbstractUplinkProtocolS
     }
 
     @Override
-    public ProcessResult process(UplinkMessage message) {
+    protected ProcessResult doProcess(UplinkMessage message) {
         JsonNode decoded = message == null ? null : message.getServiceDataDecoded();
         feedbackService.markCommandFeedback(message == null ? null : message.getGatewayId(),
                 serviceType().getCode(), decoded, message == null ? 0 : message.getEventId());

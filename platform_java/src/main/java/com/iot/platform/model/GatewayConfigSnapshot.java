@@ -51,6 +51,18 @@ public class GatewayConfigSnapshot {
     /** Lora频率组 */
     @TableField("lora_freq_group")
     private Integer loraFreqGroup;
+    /** Lora扩频因子 */
+    @TableField("lora_sf")
+    private Integer loraSf;
+    /** Lora带宽 */
+    @TableField("lora_bw")
+    private Integer loraBw;
+    /** Lora编码率 */
+    @TableField("lora_cr")
+    private Integer loraCr;
+    /** Lora发射功率 */
+    @TableField("lora_tx_power")
+    private Integer loraTxPower;
     /** 配置时间 */
     @TableField("config_time")
     private Date configTime;
@@ -90,6 +102,14 @@ public class GatewayConfigSnapshot {
     public void setReportInterval(Integer reportInterval) { this.reportInterval = reportInterval; }
     public Integer getLoraFreqGroup() { return loraFreqGroup; }
     public void setLoraFreqGroup(Integer loraFreqGroup) { this.loraFreqGroup = loraFreqGroup; }
+    public Integer getLoraSf() { return loraSf; }
+    public void setLoraSf(Integer loraSf) { this.loraSf = loraSf; }
+    public Integer getLoraBw() { return loraBw; }
+    public void setLoraBw(Integer loraBw) { this.loraBw = loraBw; }
+    public Integer getLoraCr() { return loraCr; }
+    public void setLoraCr(Integer loraCr) { this.loraCr = loraCr; }
+    public Integer getLoraTxPower() { return loraTxPower; }
+    public void setLoraTxPower(Integer loraTxPower) { this.loraTxPower = loraTxPower; }
     public Date getConfigTime() { return configTime; }
     public void setConfigTime(Date configTime) { this.configTime = configTime; }
     public Date getSendTime() { return sendTime; }

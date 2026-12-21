@@ -44,6 +44,12 @@ public class Node {
     private String batteryVoltage;
     /** 上报频率 */
     private Integer reportInterval;
+    /** 上报传感器数量（0x0C） */
+    private Integer sensorCount;
+    /** 上报控制设备数量（0x0C） */
+    private Integer deviceCount;
+    /** 节点配置时间（0x0C） */
+    private Date configTime;
     /** 最后上报时间 */
     private Date lastReportTime;
     /** 是否在线：0-离线，1-在线 */
@@ -93,6 +99,12 @@ public class Node {
     public void setBatteryVoltage(String batteryVoltage) { this.batteryVoltage = batteryVoltage; }
     public Integer getReportInterval() { return reportInterval; }
     public void setReportInterval(Integer reportInterval) { this.reportInterval = reportInterval; }
+    public Integer getSensorCount() { return sensorCount; }
+    public void setSensorCount(Integer sensorCount) { this.sensorCount = sensorCount; }
+    public Integer getDeviceCount() { return deviceCount; }
+    public void setDeviceCount(Integer deviceCount) { this.deviceCount = deviceCount; }
+    public Date getConfigTime() { return configTime; }
+    public void setConfigTime(Date configTime) { this.configTime = configTime; }
     public Date getLastReportTime() { return lastReportTime; }
     public void setLastReportTime(Date lastReportTime) { this.lastReportTime = lastReportTime; }
     public Integer getOnline() { return online; }

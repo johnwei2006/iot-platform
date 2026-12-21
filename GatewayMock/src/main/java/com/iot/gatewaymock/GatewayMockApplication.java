@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import com.iot.gatewaymock.codec.GatewayFrameCodec;
 import com.iot.gatewaymock.codec.ProtocolCodec;
 import com.iot.gatewaymock.config.GatewayConfig;
+import com.iot.gatewaymock.flow.LocalFlowRunner;
 import com.iot.gatewaymock.fault.FaultScheduler;
 import com.iot.gatewaymock.model.DeviceSimRuntime;
 import com.iot.gatewaymock.model.GatewayVirtualProfile;
@@ -40,6 +41,17 @@ public final class GatewayMockApplication {
         }
         if (config.isHelp()) {
             System.out.println(GatewayConfig.usage());
+            return;
+        }
+        if (config.isFlow()) {
+            if (config.getMasterToken() == null && config.getAuthSecret() == null) {
+                config.setMasterToken("MST1");
+            }
+            ProtocolCodec codec = new ProtocolCodec();
+            if (codec.size() != 38) {
+                throw new IllegalStateException("expected 38 protocols but schema has " + codec.size());
+            }
+            LocalFlowRunner.run(config, codec);
             return;
         }
         try {
