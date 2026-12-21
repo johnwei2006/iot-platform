@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import { listNodes, type NodeEntity } from '@/api/iot/node';
+import { listDevices } from '@/api/iot/gateway';
 import {
   listControlDevices, listDeviceClass, listDeviceClassType,
   type DeviceClassDict, type DeviceClassTypeDict, type DeviceCtrlEntity,
@@ -29,9 +30,18 @@ const classFilter = ref('');
 const typeFilter = ref('');
 const connectFilter = ref<number | ''>('');
 const onlineFilter = ref('');
+const gatewayNameKey = ref('');
+const nodeNameKey = ref('');
+const currentPage = ref(1);
+const pageSize = ref(20);
+
+type SortProp = 'gatewayCode' | 'nodeCode' | 'deviceCode';
+type SortOrder = 'ascending' | 'descending' | null;
+const sortState = ref<{ prop: SortProp; order: SortOrder }>({ prop: 'deviceCode', order: null });
 
 const SWITCH_KEYS: Record<number, string> = { 1: 'device.switchMode_1', 2: 'device.switchMode_4', 3: 'device.switchMode_5' };
 const nodeByCode = computed(() => new Map(nodes.value.map((n) => [n.nodeCode, n])));
+const gatewayNames = ref(new Map<string, string>());
 const areaNameMap = ref(new Map<string, string>());
 
 function areaOf(row: DeviceCtrlEntity) {
@@ -40,6 +50,15 @@ function areaOf(row: DeviceCtrlEntity) {
 
 function nodeOf(code?: string) {
   return code ? nodeByCode.value.get(code) : undefined;
+}
+
+function gatewayCodeOf(row: DeviceCtrlEntity) {
+  return nodeOf(row.nodeCode)?.gatewayCode ?? '';
+}
+
+function gatewayName(code?: string) {
+  if (!code) return '--';
+  return gatewayNames.value.get(code) || code;
 }
 
 function typeName(row: DeviceCtrlEntity) {
@@ -59,8 +78,12 @@ function switchMode(row: DeviceCtrlEntity) {
 const filtered = computed(() => devices.value.filter((d) => {
   const code = codeKey.value.trim().toLowerCase();
   const name = nameKey.value.trim().toLowerCase();
+  const gateway = gatewayNameKey.value.trim().toLowerCase();
+  const node = nodeNameKey.value.trim().toLowerCase();
   return (!code || (d.deviceCode ?? '').toLowerCase().includes(code))
     && (!name || (d.deviceName ?? '').toLowerCase().includes(name))
+    && (!gateway || gatewayName(gatewayCodeOf(d)).toLowerCase().includes(gateway))
+    && (!node || (nodeOf(d.nodeCode)?.nodeName ?? '').toLowerCase().includes(node))
     && (!areaFilter.value || d.areaId === areaFilter.value)
     && (!classFilter.value || d.deviceClass === classFilter.value)
     && (!typeFilter.value || d.deviceClassType === typeFilter.value)
@@ -68,24 +91,59 @@ const filtered = computed(() => devices.value.filter((d) => {
     && (!onlineFilter.value || (d.online === 1 ? 'ON' : 'OFF') === onlineFilter.value);
 }));
 
+/** 网关编码 / 节点编码 / 设备编码排序（自然序，兼容数字编码）。 */
+const sorted = computed(() => {
+  const { prop, order } = sortState.value;
+  if (!order) return filtered.value;
+  const factor = order === 'ascending' ? 1 : -1;
+  return [...filtered.value].sort((a, b) => {
+    const left = prop === 'gatewayCode' ? gatewayCodeOf(a) : ((prop === 'nodeCode' ? a.nodeCode : a.deviceCode) ?? '');
+    const right = prop === 'gatewayCode' ? gatewayCodeOf(b) : ((prop === 'nodeCode' ? b.nodeCode : b.deviceCode) ?? '');
+    return factor * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+  });
+});
+
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return sorted.value.slice(start, start + pageSize.value);
+});
+
+watch(sorted, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
+function onSortChange({ prop, order }: { prop: string; order: SortOrder }) {
+  if (prop !== 'gatewayCode' && prop !== 'nodeCode' && prop !== 'deviceCode') return;
+  sortState.value = { prop, order };
+}
+
 function reset() {
   codeKey.value = '';
   nameKey.value = '';
+  gatewayNameKey.value = '';
+  nodeNameKey.value = '';
   areaFilter.value = '';
   classFilter.value = '';
   typeFilter.value = '';
   connectFilter.value = '';
   onlineFilter.value = '';
+  sortState.value = { prop: 'deviceCode', order: null };
+  currentPage.value = 1;
 }
 
 async function load() {
   loading.value = true;
   try {
-    const [deviceRes, nodeRes, classRes, typeRes, areaRes] = await Promise.all([
-      listControlDevices(), listNodes(), listDeviceClass(), listDeviceClassType(), listAreas(),
+    const [deviceRes, nodeRes, gatewayRes, classRes, typeRes, areaRes] = await Promise.all([
+      listControlDevices(), listNodes(), listDevices(), listDeviceClass(), listDeviceClassType(), listAreas(),
     ]);
     devices.value = deviceRes.data ?? [];
     nodes.value = nodeRes.data ?? [];
+    gatewayNames.value = new Map((gatewayRes.data ?? []).map((g) => [g.deviceId, g.name || g.deviceId]));
     classes.value = classRes.data ?? [];
     classTypes.value = typeRes.data ?? [];
     areaNameMap.value = new Map((areaRes.data ?? []).map((a) => [a.id, a.areaName]));
@@ -124,6 +182,15 @@ onMounted(load);
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
       </div>
+      <el-input v-model="gatewayNameKey" class="search-input" clearable :placeholder="$t('gateway.name')" :aria-label="$t('gateway.name')">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-input v-model="nodeNameKey" class="search-input" clearable :placeholder="$t('node.name')" :aria-label="$t('node.name')">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-select v-model="typeFilter" class="type-select" clearable :placeholder="$t('device.type')" :aria-label="$t('device.type')">
+        <el-option v-for="c in classTypes" :key="c.type" :label="c.typeName" :value="c.type" />
+      </el-select>
       <AreaSelect v-model="areaFilter" class="area-select" :placeholder="$t('sensor.areaFilter')" />
       <el-button type="primary" @click="load">{{ $t('common.search') }}</el-button>
       <el-button @click="reset">{{ $t('common.reset') }}</el-button>
@@ -136,9 +203,6 @@ onMounted(load);
       <el-select v-model="classFilter" clearable :placeholder="$t('device.class')" :aria-label="$t('device.class')">
         <el-option v-for="c in classes" :key="c.deviceClass" :label="c.className" :value="c.deviceClass" />
       </el-select>
-      <el-select v-model="typeFilter" clearable :placeholder="$t('device.type')" :aria-label="$t('device.type')">
-        <el-option v-for="c in classTypes" :key="c.type" :label="c.typeName" :value="c.type" />
-      </el-select>
       <el-select v-model="connectFilter" clearable :placeholder="$t('device.connectType')" :aria-label="$t('device.connectType')">
         <el-option :label="$t('device.connectDirect')" :value="0" />
         <el-option :label="$t('device.connect485')" :value="1" />
@@ -150,13 +214,18 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('common.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="60" align="center" />
-        <el-table-column :label="$t('gateway.code')" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ nodeOf(row.nodeCode)?.gatewayCode || '--' }}</template>
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('common.empty')" @sort-change="onSortChange">
+        <el-table-column :label="$t('common.page')" width="60" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
         </el-table-column>
-        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="deviceCode" :label="$t('device.code')" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="gatewayCode" :label="$t('gateway.code')" min-width="150" show-overflow-tooltip sortable="custom">
+          <template #default="{ row }">{{ gatewayCodeOf(row) || '--' }}</template>
+        </el-table-column>
+        <el-table-column :label="$t('node.name')" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ nodeOf(row.nodeCode)?.nodeName || '--' }}</template>
+        </el-table-column>
+        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="160" show-overflow-tooltip sortable="custom" />
+        <el-table-column prop="deviceCode" :label="$t('device.code')" min-width="160" show-overflow-tooltip sortable="custom" />
         <el-table-column :label="$t('device.name')" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.deviceName || '--' }}</template>
         </el-table-column>
@@ -183,6 +252,18 @@ onMounted(load);
         </el-table-column>
       </el-table>
     </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="sorted.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
+    </div>
   </div>
 </template>
 
@@ -193,10 +274,12 @@ onMounted(load);
 .search-group { display: flex; align-items: center; gap: 4px; }
 .field-select { width: 100px; }
 .search-input { width: 155px; }
+.type-select { width: 150px; }
 .area-select { width: 180px; }
 .more-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 12px; background: #fafafa; border: 1px solid #ebeef5; border-radius: 4px; }
 .more-filter > * { width: 170px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 :deep(.el-table th.el-table__cell) { background: #f5f7fa; color: #606266; font-weight: 600; }
 :deep(.el-table .cell) { font-size: 13px; }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -32,6 +32,8 @@ const gatewayFilter = ref('');
 const statusFilter = ref('');
 const sensorCountMap = ref(new Map<string, number>());
 const deviceCountMap = ref(new Map<string, number>());
+const currentPage = ref(1);
+const pageSize = ref(20);
 
 const NODE_TYPES: Record<number, string> = { 1: 'node.type_1', 2: 'node.type_2', 3: 'node.type_3', 4: 'node.type_4' };
 
@@ -65,6 +67,10 @@ function formatTime(value?: string) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+type SortProp = 'gatewayCode' | 'nodeCode' | 'orgCode';
+type SortOrder = 'ascending' | 'descending' | null;
+const sortState = ref<{ prop: SortProp; order: SortOrder }>({ prop: 'nodeCode', order: null });
+
 const filtered = computed(() => nodes.value.filter((n) => {
   const kw = keyword.value.trim().toLowerCase();
   return (!kw || (n.nodeCode || '').toLowerCase().includes(kw) || (n.nodeName || '').toLowerCase().includes(kw))
@@ -73,11 +79,47 @@ const filtered = computed(() => nodes.value.filter((n) => {
     && (!statusFilter.value || isAssigned(n) === (statusFilter.value === 'ASSIGNED'));
 }));
 
+/** 网关编码 / 节点编码 / 归属机构排序（自然序，兼容数字编码；机构按展示名称排序）。 */
+const sorted = computed(() => {
+  const { prop, order } = sortState.value;
+  if (!order) return filtered.value;
+  const factor = order === 'ascending' ? 1 : -1;
+  return [...filtered.value].sort((a, b) => {
+    const left = prop === 'gatewayCode' ? (a.gatewayCode ?? '')
+      : prop === 'nodeCode' ? (a.nodeCode ?? '')
+        : orgName(a.orgCode);
+    const right = prop === 'gatewayCode' ? (b.gatewayCode ?? '')
+      : prop === 'nodeCode' ? (b.nodeCode ?? '')
+        : orgName(b.orgCode);
+    return factor * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+  });
+});
+
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return sorted.value.slice(start, start + pageSize.value);
+});
+
+watch(sorted, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
+function onSortChange({ prop, order }: { prop: string; order: SortOrder }) {
+  if (prop !== 'gatewayCode' && prop !== 'nodeCode' && prop !== 'orgCode') return;
+  sortState.value = { prop, order };
+}
+
 function resetFilter() {
   keyword.value = '';
   typeFilter.value = '';
   gatewayFilter.value = '';
   statusFilter.value = '';
+  sortState.value = { prop: 'nodeCode', order: null };
+  currentPage.value = 1;
 }
 
 async function load() {
@@ -252,16 +294,18 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('production.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="64" align="center" />
-        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="200">
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('production.empty')" @sort-change="onSortChange">
+        <el-table-column :label="$t('common.page')" width="64" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
+        </el-table-column>
+        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="200" sortable="custom">
           <template #default="{ row }"><span class="mono">{{ row.nodeCode }}</span></template>
         </el-table-column>
         <el-table-column prop="nodeName" :label="$t('node.name')" min-width="140" show-overflow-tooltip />
         <el-table-column :label="$t('node.type')" width="100" align="center">
           <template #default="{ row }">{{ typeName(row.nodeType) }}</template>
         </el-table-column>
-        <el-table-column :label="$t('production.boundGateway')" min-width="190">
+        <el-table-column prop="gatewayCode" :label="$t('production.boundGateway')" min-width="190" sortable="custom">
           <template #default="{ row }">
             <span class="mono">{{ row.gatewayCode || '--' }}</span>
             <span v-if="row.gatewayCode" class="bind-name">（{{ gatewayName(row.gatewayCode) }}）</span>
@@ -280,7 +324,7 @@ onMounted(load);
         <el-table-column :label="$t('production.deviceCount')" width="100" align="center">
           <template #default="{ row }">{{ deviceCountMap.get(row.nodeCode) ?? 0 }}</template>
         </el-table-column>
-        <el-table-column :label="$t('production.orgName')" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="orgCode" :label="$t('production.orgName')" min-width="140" show-overflow-tooltip sortable="custom">
           <template #default="{ row }">{{ orgName(row.orgCode) }}</template>
         </el-table-column>
         <el-table-column :label="$t('common.createTime')" width="160" align="center">
@@ -300,6 +344,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="sorted.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
     </div>
 
     <el-dialog v-model="dialog.visible" :title="dialog.mode === 'create' ? $t('production.createNode') : $t('production.editNode')" width="500px">
@@ -349,6 +405,7 @@ onMounted(load);
 .gw-select { width: 210px; }
 .status-select { width: 130px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 .mono { font-family: monospace; }
 .bind-name { color: #909399; font-size: 12px; }
 .code-hint { margin-bottom: 12px; }

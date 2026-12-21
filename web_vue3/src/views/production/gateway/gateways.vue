@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
@@ -25,6 +25,8 @@ const orgs = ref<OrgRecord[]>([]);
 const keyword = ref('');
 const typeFilter = ref<number | ''>('');
 const statusFilter = ref('');
+const currentPage = ref(1);
+const pageSize = ref(20);
 
 const dialog = reactive({ visible: false, mode: 'create' as 'create' | 'edit', id: '' });
 const form = reactive<{ deviceId: string; name: string; gatewayType: number; firmwareVersion: string }>({
@@ -97,10 +99,24 @@ const filtered = computed(() => gateways.value.filter((g) => {
     && (!statusFilter.value || isAssigned(g) === (statusFilter.value === 'ASSIGNED'));
 }));
 
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filtered.value.slice(start, start + pageSize.value);
+});
+
+watch(filtered, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
 function resetFilter() {
   keyword.value = '';
   typeFilter.value = '';
   statusFilter.value = '';
+  currentPage.value = 1;
 }
 
 async function load() {
@@ -231,8 +247,10 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('production.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="64" align="center" />
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('production.empty')">
+        <el-table-column :label="$t('common.page')" width="64" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
+        </el-table-column>
         <el-table-column prop="deviceId" :label="$t('gateway.code')" min-width="200">
           <template #default="{ row }"><span class="mono">{{ row.deviceId }}</span></template>
         </el-table-column>
@@ -267,6 +285,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="filtered.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
     </div>
 
     <el-dialog v-model="dialog.visible" :title="dialog.mode === 'create' ? $t('production.createGateway') : $t('production.editGateway')" width="480px">
@@ -321,6 +351,7 @@ onMounted(load);
 .type-select { width: 140px; }
 .status-select { width: 130px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 .mono { font-family: monospace; }
 .code-hint { margin-bottom: 12px; }
 .form-tip { font-size: 12px; color: #909399; line-height: 1.4; margin-top: 4px; }

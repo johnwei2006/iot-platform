@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
@@ -25,6 +25,8 @@ const recordsGateway = ref<Device | null>(null);
 const qrVisible = ref(false);
 const qrUrl = ref('');
 const qrGateway = ref<Device | null>(null);
+const currentPage = ref(1);
+const pageSize = ref(20);
 
 async function openQrCode(row: Device) {
   if (!row.id) return;
@@ -89,12 +91,26 @@ const filtered = computed(() => gateways.value.filter((g) => {
   return hitName && hitStatus && hitType && hitArea;
 }));
 
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return filtered.value.slice(start, start + pageSize.value);
+});
+
+watch(filtered, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
 function reset() {
   keyword.value = '';
   nameField.value = 'name';
   onlineFilter.value = '';
   typeFilter.value = '';
   areaFilter.value = '';
+  currentPage.value = 1;
 }
 
 async function load() {
@@ -150,8 +166,10 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('gateway.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="64" align="center" />
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('gateway.empty')">
+        <el-table-column :label="$t('common.page')" width="64" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
+        </el-table-column>
         <el-table-column prop="name" :label="$t('gateway.name')" min-width="180" show-overflow-tooltip />
         <el-table-column prop="deviceId" :label="$t('gateway.code')" min-width="190" show-overflow-tooltip />
         <el-table-column :label="$t('common.status')" width="100" align="center">
@@ -184,6 +202,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="filtered.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
     </div>
 
     <el-dialog
@@ -222,6 +252,7 @@ onMounted(load);
 .status-select { width: 130px; }
 .type-select { width: 160px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 .qr-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .qr-image { width: 280px; height: 280px; }
 .qr-tip { font-size: 13px; color: #909399; word-break: break-all; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
@@ -28,8 +28,11 @@ const classTypes = ref<SensorClassTypeDict[]>([]);
 const orgs = ref<OrgRecord[]>([]);
 const keyword = ref('');
 const nodeFilter = ref('');
+const orgFilter = ref('');
 const classFilter = ref('');
 const statusFilter = ref('');
+const currentPage = ref(1);
+const pageSize = ref(20);
 
 const nodeNameMap = computed(() => new Map(nodes.value.map((n) => [n.nodeCode, n.nodeName || n.nodeCode])));
 const orgNameMap = computed(() => new Map(orgs.value.map((o) => [o.code, o.name])));
@@ -53,20 +56,65 @@ function typeName(row: SensorEntity) {
   return cls || row.sensorClassType || row.sensorClass || '--';
 }
 
+type SortProp = 'sensorType' | 'sensorCode' | 'nodeCode' | 'orgCode' | 'createTime';
+type SortOrder = 'ascending' | 'descending' | null;
+const sortState = ref<{ prop: SortProp; order: SortOrder }>({ prop: 'sensorCode', order: null });
+
 const filtered = computed(() => sensors.value.filter((s) => {
   const kw = keyword.value.trim().toLowerCase();
-  const nf = nodeFilter.value.trim().toLowerCase();
   return (!kw || (s.sensorCode || '').toLowerCase().includes(kw) || (s.sensorName || '').toLowerCase().includes(kw))
-    && (!nf || (s.nodeCode || '').toLowerCase().includes(nf) || nodeName(s.nodeCode).toLowerCase().includes(nf))
+    && (!nodeFilter.value || s.nodeCode === nodeFilter.value)
+    && (!orgFilter.value || s.orgCode === orgFilter.value)
     && (!classFilter.value || s.sensorClass === classFilter.value)
     && (!statusFilter.value || isAssigned(s) === (statusFilter.value === 'ASSIGNED'));
 }));
 
+/** 传感器类型 / 编码 / 归属节点 / 归属机构排序（自然序，按页面展示值）。 */
+const sorted = computed(() => {
+  const { prop, order } = sortState.value;
+  if (!order) return filtered.value;
+  const factor = order === 'ascending' ? 1 : -1;
+  const valueOf = (row: SensorEntity): string => {
+    switch (prop) {
+      case 'sensorType': return typeName(row);
+      case 'sensorCode': return row.sensorCode ?? '';
+      case 'nodeCode': return nodeName(row.nodeCode);
+      case 'orgCode': return orgName(row.orgCode);
+      case 'createTime': return row.createTime ?? '';
+      default: return '';
+    }
+  };
+  return [...filtered.value].sort((a, b) =>
+    factor * valueOf(a).localeCompare(valueOf(b), undefined, { numeric: true, sensitivity: 'base' }));
+});
+
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return sorted.value.slice(start, start + pageSize.value);
+});
+
+watch(sorted, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
+function onSortChange({ prop, order }: { prop: string; order: SortOrder }) {
+  if (prop !== 'sensorType' && prop !== 'sensorCode' && prop !== 'nodeCode'
+    && prop !== 'orgCode' && prop !== 'createTime') return;
+  sortState.value = { prop, order };
+}
+
 function resetFilter() {
   keyword.value = '';
   nodeFilter.value = '';
+  orgFilter.value = '';
   classFilter.value = '';
   statusFilter.value = '';
+  sortState.value = { prop: 'sensorCode', order: null };
+  currentPage.value = 1;
 }
 
 async function load() {
@@ -245,9 +293,12 @@ onMounted(load);
       <el-input v-model="keyword" class="keyword-input" clearable :placeholder="$t('production.searchCode')">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-input v-model="nodeFilter" class="node-input" clearable :placeholder="$t('production.searchNode')">
-        <template #prefix><el-icon><Search /></el-icon></template>
-      </el-input>
+      <el-select v-model="nodeFilter" class="node-select" clearable filterable :placeholder="$t('production.searchNode')" :aria-label="$t('production.boundNode')">
+        <el-option v-for="n in nodes" :key="n.nodeCode" :label="`${n.nodeCode}（${n.nodeName || ''}）`" :value="n.nodeCode" />
+      </el-select>
+      <el-select v-model="orgFilter" class="org-select" clearable filterable :placeholder="$t('production.orgName')" :aria-label="$t('production.orgName')">
+        <el-option v-for="o in orgs" :key="o.code" :label="o.name" :value="o.code" />
+      </el-select>
       <el-select v-model="classFilter" class="type-select" clearable :placeholder="$t('sensor.class')" :aria-label="$t('sensor.class')">
         <el-option v-for="c in classes" :key="c.sensorClass" :label="c.className" :value="c.sensorClass" />
       </el-select>
@@ -261,13 +312,15 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('production.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="64" align="center" />
-        <el-table-column prop="sensorCode" :label="$t('sensor.sensorCode')" min-width="200">
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('production.empty')" @sort-change="onSortChange">
+        <el-table-column :label="$t('common.page')" width="64" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
+        </el-table-column>
+        <el-table-column prop="sensorCode" :label="$t('sensor.sensorCode')" min-width="200" sortable="custom">
           <template #default="{ row }"><span class="mono">{{ row.sensorCode }}</span></template>
         </el-table-column>
         <el-table-column prop="sensorName" :label="$t('sensor.name')" min-width="140" show-overflow-tooltip />
-        <el-table-column :label="$t('sensor.type')" min-width="120">
+        <el-table-column prop="sensorType" :label="$t('sensor.type')" min-width="120" sortable="custom">
           <template #default="{ row }">{{ typeName(row) }}</template>
         </el-table-column>
         <el-table-column :label="$t('production.slotPort')" width="90" align="center">
@@ -276,13 +329,13 @@ onMounted(load);
         <el-table-column :label="$t('sensor.unit')" width="70" align="center">
           <template #default="{ row }">{{ row.unit || '--' }}</template>
         </el-table-column>
-        <el-table-column :label="$t('production.boundNode')" min-width="190">
+        <el-table-column prop="nodeCode" :label="$t('production.boundNode')" min-width="190" sortable="custom">
           <template #default="{ row }">
             <span class="mono">{{ row.nodeCode || '--' }}</span>
             <span v-if="row.nodeCode" class="bind-name">（{{ nodeName(row.nodeCode) }}）</span>
           </template>
         </el-table-column>
-        <el-table-column prop="createTime" :label="$t('production.createDate')" min-width="170" sortable>
+        <el-table-column prop="createTime" :label="$t('production.createDate')" min-width="170" sortable="custom">
           <template #default="{ row }">{{ row.createTime ? row.createTime.replace('T', ' ').slice(0, 19) : '--' }}</template>
         </el-table-column>
         <el-table-column :label="$t('production.assignStatus')" width="100" align="center">
@@ -292,7 +345,7 @@ onMounted(load);
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="$t('production.orgName')" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="orgCode" :label="$t('production.orgName')" min-width="140" show-overflow-tooltip sortable="custom">
           <template #default="{ row }">{{ orgName(row.orgCode) }}</template>
         </el-table-column>
         <el-table-column :label="$t('common.actions')" width="160" align="center" fixed="right">
@@ -307,6 +360,18 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="sorted.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
     </div>
 
     <el-dialog v-model="dialog.visible" :title="dialog.mode === 'create' ? $t('production.createSensor') : $t('production.editSensor')" width="540px">
@@ -355,10 +420,12 @@ onMounted(load);
 .page-title { margin: 0 0 20px; font-size: 20px; font-weight: 600; color: #303133; }
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .keyword-input { width: 200px; }
-.node-input { width: 200px; }
+.node-select { width: 220px; }
+.org-select { width: 160px; }
 .type-select { width: 160px; }
 .status-select { width: 130px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 .mono { font-family: monospace; }
 .bind-name { color: #909399; font-size: 12px; }
 .code-hint { margin-bottom: 12px; }

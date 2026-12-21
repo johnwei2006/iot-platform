@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
@@ -15,6 +15,8 @@ const loading = ref(false);
 const nodes = ref<NodeEntity[]>([]);
 const gatewayNames = ref(new Map<string, string>());
 const areaNames = ref(new Map<string, string>());
+const currentPage = ref(1);
+const pageSize = ref(20);
 
 function areaName(id?: string) {
   return (id && areaNames.value.get(id)) || '--';
@@ -30,6 +32,10 @@ const nodeKey = ref('');
 const areaFilter = ref('');
 const typeFilter = ref<number | ''>('');
 const onlineFilter = ref('');
+
+type SortProp = 'gatewayCode' | 'nodeCode';
+type SortOrder = 'ascending' | 'descending' | null;
+const sortState = ref<{ prop: SortProp; order: SortOrder }>({ prop: 'nodeCode', order: null });
 
 const NODE_TYPES: Record<number, string> = { 1: 'node.type_1', 2: 'node.type_2', 3: 'node.type_3', 4: 'node.type_4' };
 
@@ -57,12 +63,45 @@ function formatTime(value?: string) {
 const filtered = computed(() => nodes.value.filter((n) => {
   const gw = gatewayKey.value.trim().toLowerCase();
   const node = nodeKey.value.trim().toLowerCase();
-  return (!gw || (n.gatewayCode ?? '').toLowerCase().includes(gw))
+  const gatewayHit = !gw || (gatewayField.value === 'gatewayName'
+    ? gatewayName(n.gatewayCode).toLowerCase().includes(gw)
+    : (n.gatewayCode ?? '').toLowerCase().includes(gw));
+  return gatewayHit
     && (!node || (n.nodeCode ?? '').toLowerCase().includes(node))
     && (!areaFilter.value || n.areaId === areaFilter.value)
     && (typeFilter.value === '' || n.nodeType === typeFilter.value)
     && (!onlineFilter.value || (n.online === 1 ? 'ONLINE' : 'OFFLINE') === onlineFilter.value);
 }));
+
+/** 网关编码 / 节点编码排序（自然序，兼容数字编码）。 */
+const sorted = computed(() => {
+  const { prop, order } = sortState.value;
+  if (!order) return filtered.value;
+  const factor = order === 'ascending' ? 1 : -1;
+  return [...filtered.value].sort((a, b) => {
+    const left = ((prop === 'gatewayCode' ? a.gatewayCode : a.nodeCode) ?? '');
+    const right = ((prop === 'gatewayCode' ? b.gatewayCode : b.nodeCode) ?? '');
+    return factor * left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+  });
+});
+
+const paged = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value;
+  return sorted.value.slice(start, start + pageSize.value);
+});
+
+watch(sorted, () => {
+  currentPage.value = 1;
+});
+
+function resetPage() {
+  currentPage.value = 1;
+}
+
+function onSortChange({ prop, order }: { prop: string; order: SortOrder }) {
+  if (prop !== 'gatewayCode' && prop !== 'nodeCode') return;
+  sortState.value = { prop, order };
+}
 
 function reset() {
   gatewayKey.value = '';
@@ -70,6 +109,8 @@ function reset() {
   areaFilter.value = '';
   typeFilter.value = '';
   onlineFilter.value = '';
+  sortState.value = { prop: 'nodeCode', order: null };
+  currentPage.value = 1;
 }
 
 async function load() {
@@ -101,6 +142,7 @@ onMounted(load);
       <div class="search-group">
         <el-select v-model="gatewayField" class="field-select" :aria-label="$t('node.gatewayField')">
           <el-option :label="$t('node.gatewayCode')" value="gatewayCode" />
+          <el-option :label="$t('node.gatewayName')" value="gatewayName" />
         </el-select>
         <el-input v-model="gatewayKey" class="search-input" clearable :placeholder="$t('common.search')">
           <template #prefix><el-icon><Search /></el-icon></template>
@@ -127,14 +169,16 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('common.empty')">
-        <el-table-column :label="$t('common.page')" type="index" width="60" align="center" />
+      <el-table :data="paged" border style="width: 100%" :empty-text="$t('common.empty')" @sort-change="onSortChange">
+        <el-table-column :label="$t('common.page')" width="60" align="center">
+          <template #default="{ $index }">{{ (currentPage - 1) * pageSize + $index + 1 }}</template>
+        </el-table-column>
         <el-table-column :label="$t('node.gatewayName')" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ gatewayName(row.gatewayCode) }}</template>
         </el-table-column>
-        <el-table-column prop="gatewayCode" :label="$t('gateway.code')" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="gatewayCode" :label="$t('gateway.code')" min-width="160" show-overflow-tooltip sortable="custom" />
         <el-table-column prop="nodeName" :label="$t('node.name')" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="nodeCode" :label="$t('node.nodeCode')" min-width="160" show-overflow-tooltip sortable="custom" />
         <el-table-column :label="$t('common.status')" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="row.online === 1 ? 'success' : 'danger'" size="small" effect="light">
@@ -164,6 +208,18 @@ onMounted(load);
         </el-table-column>
       </el-table>
     </div>
+
+    <div class="pager-wrap">
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="sorted.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="resetPage"
+      />
+    </div>
   </div>
 </template>
 
@@ -178,6 +234,7 @@ onMounted(load);
 .type-select { width: 150px; }
 .status-select { width: 150px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
+.pager-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
 :deep(.el-table th.el-table__cell) { background: #f5f7fa; color: #606266; font-weight: 600; }
 :deep(.el-table .cell) { font-size: 13px; }
 </style>
