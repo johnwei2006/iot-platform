@@ -21,11 +21,9 @@ public class EquipmentClass {
     private String icon;
     private String createBy;
     private Date createTime;
-    /** 非持久化：列表展示用，传感器/控制设备规格数量 */
+    /** 非持久化：列表展示用，部件类型数量 */
     @TableField(exist = false)
-    private int sensorCount;
-    @TableField(exist = false)
-    private int deviceCount;
+    private int partCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -41,8 +39,6 @@ public class EquipmentClass {
     public void setCreateBy(String createBy) { this.createBy = createBy; }
     public Date getCreateTime() { return createTime; }
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
-    public int getSensorCount() { return sensorCount; }
-    public void setSensorCount(int sensorCount) { this.sensorCount = sensorCount; }
-    public int getDeviceCount() { return deviceCount; }
-    public void setDeviceCount(int deviceCount) { this.deviceCount = deviceCount; }
+    public int getPartCount() { return partCount; }
+    public void setPartCount(int partCount) { this.partCount = partCount; }
 }

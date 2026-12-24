@@ -25,11 +25,9 @@ public class Equipment {
     private Date createTime;
     private String updateBy;
     private Date updateTime;
-    /** 非持久化：列表展示用，传感器/控制设备成员数量 */
+    /** 非持久化：列表展示用，部件实例数量 */
     @TableField(exist = false)
-    private int sensorCount;
-    @TableField(exist = false)
-    private int deviceCount;
+    private int partCount;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -55,8 +53,6 @@ public class Equipment {
     public void setUpdateBy(String updateBy) { this.updateBy = updateBy; }
     public Date getUpdateTime() { return updateTime; }
     public void setUpdateTime(Date updateTime) { this.updateTime = updateTime; }
-    public int getSensorCount() { return sensorCount; }
-    public void setSensorCount(int sensorCount) { this.sensorCount = sensorCount; }
-    public int getDeviceCount() { return deviceCount; }
-    public void setDeviceCount(int deviceCount) { this.deviceCount = deviceCount; }
+    public int getPartCount() { return partCount; }
+    public void setPartCount(int partCount) { this.partCount = partCount; }
 }

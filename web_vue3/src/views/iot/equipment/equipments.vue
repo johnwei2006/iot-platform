@@ -91,11 +91,8 @@ onMounted(load);
         <el-table-column prop="address" :label="$t('equipment.address')" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ row.address || '--' }}</template>
         </el-table-column>
-        <el-table-column :label="$t('equipment.sensorCount')" width="120" align="center">
-          <template #default="{ row }">{{ row.sensorCount ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column :label="$t('equipment.deviceCount')" width="130" align="center">
-          <template #default="{ row }">{{ row.deviceCount ?? 0 }}</template>
+        <el-table-column :label="$t('equipment.partCount')" width="120" align="center">
+          <template #default="{ row }">{{ row.partCount ?? 0 }}</template>
         </el-table-column>
         <el-table-column :label="$t('production.createDate')" min-width="170">
           <template #default="{ row }">{{ row.createTime ? row.createTime.replace('T', ' ').slice(0, 19) : '--' }}</template>

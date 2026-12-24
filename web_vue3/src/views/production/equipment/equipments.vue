@@ -8,18 +8,23 @@ import {
   createEquipment,
   deleteEquipment,
   getEquipment,
-  getEquipmentTypeMembers,
+  getEquipmentPartClassMembers,
+  listEquipmentPartClasses,
   listEquipments,
   listEquipmentTypes,
   nextEquipmentCode,
   updateEquipment,
   type AvailableEquipmentMembers,
-  type EquipmentClassDeviceEntity,
   type EquipmentClassEntity,
-  type EquipmentClassSensorEntity,
   type EquipmentDetail,
   type EquipmentEntity,
-  type EquipmentMemberRequest,
+  type EquipmentPartClassDeviceEntity,
+  type EquipmentPartClassEntity,
+  type EquipmentPartClassSensorEntity,
+  type EquipmentPartDetail,
+  type EquipmentPartMemberRequest,
+  type EquipmentPartRequest,
+  type EquipmentPartSensorEntity,
   type EquipmentSaveRequest,
 } from '@/api/iot/equipment';
 import { listProductionOrgs } from '@/api/iot/production';
@@ -27,14 +32,27 @@ import { listSensorClassType, type SensorClassTypeDict } from '@/api/iot/sensor'
 import { listDeviceClassType, type DeviceClassTypeDict } from '@/api/iot/device';
 import type { OrgRecord } from '@/types';
 
-interface SensorRuleRow extends EquipmentMemberRequest {
+interface SensorRuleRow extends EquipmentPartMemberRequest {
   sensorClassType?: string;
   defaultName?: string;
 }
 
-interface DeviceRuleRow extends EquipmentMemberRequest {
+interface DeviceRuleRow extends EquipmentPartMemberRequest {
   deviceClassType?: string;
   defaultName?: string;
+}
+
+/** 装备部件编辑器：成员行 + 规格与候选上下文（按 partClassCode 加载） */
+interface PartEditor {
+  id?: string;
+  seq: number;
+  partClassCode: string;
+  partName: string;
+  specSensors: EquipmentPartClassSensorEntity[];
+  specDevices: EquipmentPartClassDeviceEntity[];
+  candidates: AvailableEquipmentMembers;
+  sensorRows: SensorRuleRow[];
+  deviceRows: DeviceRuleRow[];
 }
 
 const { t } = useI18n();
@@ -97,85 +115,106 @@ async function load() {
 }
 
 const dialog = reactive({ visible: false, mode: 'create' as 'create' | 'edit', id: '' });
-const form = reactive<EquipmentSaveRequest>({
-  orgCode: '', classCode: '', name: '', uiPageName: '', sensors: [], devices: [],
-});
+const form = reactive({ orgCode: '', classCode: '', name: '', uiPageName: '' });
 const codePreview = ref('');
-const candidates = reactive<AvailableEquipmentMembers>({ sensors: [], devices: [] });
-const typeSensors = ref<EquipmentClassSensorEntity[]>([]);
-const typeDevices = ref<EquipmentClassDeviceEntity[]>([]);
-const sensorRows = ref<SensorRuleRow[]>([]);
-const deviceRows = ref<DeviceRuleRow[]>([]);
+const partClasses = ref<EquipmentPartClassEntity[]>([]);
+const parts = ref<PartEditor[]>([]);
+const activeIndex = ref(-1);
+
+const activePart = computed<PartEditor | null>(() => parts.value[activeIndex.value] ?? null);
 
 function resetForm() {
-  Object.assign(form, {
-    orgCode: '', classCode: '', name: '', uiPageName: '', sensors: [], devices: [],
-  });
-  sensorRows.value = [];
-  deviceRows.value = [];
-  typeSensors.value = [];
-  typeDevices.value = [];
-  candidates.sensors = [];
-  candidates.devices = [];
+  Object.assign(form, { orgCode: '', classCode: '', name: '', uiPageName: '' });
   codePreview.value = '';
+  partClasses.value = [];
+  parts.value = [];
+  activeIndex.value = -1;
 }
 
-async function loadClassContext(classCode: string) {
-  if (!classCode) {
-    typeSensors.value = [];
-    typeDevices.value = [];
-    candidates.sensors = [];
-    candidates.devices = [];
-    return;
-  }
-  const [rulesRes, membersRes] = await Promise.all([
-    getEquipmentTypeMembers(classCode), availableEquipmentMembers(classCode),
-  ]);
-  typeSensors.value = rulesRes.data?.sensors ?? [];
-  typeDevices.value = rulesRes.data?.devices ?? [];
-  candidates.sensors = membersRes.data?.sensors ?? [];
-  candidates.devices = membersRes.data?.devices ?? [];
+function emptyPart(seq: number): PartEditor {
+  return {
+    seq,
+    partClassCode: '',
+    partName: '',
+    specSensors: [],
+    specDevices: [],
+    candidates: { sensors: [], devices: [] },
+    sensorRows: [],
+    deviceRows: [],
+  };
 }
 
-function buildSensorRows(existing: EquipmentMemberRequest[] = []): SensorRuleRow[] {
-  const size = Math.max(typeSensors.value.length, existing.length);
+/** 规格行（部件类型定义的成员槽位）+ 已有成员合并成可编辑行 */
+function buildSensorRows(part: PartEditor, existing: EquipmentPartSensorEntity[] = []): SensorRuleRow[] {
+  const spec = part.specSensors;
+  const size = Math.max(spec.length, existing.length);
   return Array.from({ length: size }, (_, index) => {
-    const rule = typeSensors.value[index];
+    const rule = spec[index];
     const old = existing[index];
+    const source = old?.sensorId
+      ? part.candidates.sensors.find((item) => item.id === old.sensorId)
+      : undefined;
     return {
       seq: old?.seq ?? rule?.seq ?? index,
-      sensorClassType: rule?.sensorClassType || '',
-      defaultName: rule?.defaultName || '',
+      sensorClassType: source?.sensorClassType || rule?.sensorClassType || '',
+      defaultName: rule?.sensorDefaultName || '',
       id: old?.id,
       sensorId: old?.sensorId,
       sensorCode: old?.sensorCode,
-      name: old?.name || rule?.defaultName || '',
+      name: old?.sensorName || rule?.sensorDefaultName || '',
     };
   });
 }
 
-function buildDeviceRows(existing: EquipmentMemberRequest[] = []): DeviceRuleRow[] {
-  const size = Math.max(typeDevices.value.length, existing.length);
+function buildDeviceRows(
+  part: PartEditor,
+  existing: Array<EquipmentPartDetail['devices'][number]> = [],
+): DeviceRuleRow[] {
+  const spec = part.specDevices;
+  const size = Math.max(spec.length, existing.length);
   return Array.from({ length: size }, (_, index) => {
-    const rule = typeDevices.value[index];
+    const rule = spec[index];
     const old = existing[index];
+    const source = old?.deviceId
+      ? part.candidates.devices.find((item) => item.id === old.deviceId)
+      : undefined;
     return {
       seq: old?.seq ?? rule?.seq ?? index,
-      deviceClassType: rule?.deviceClassType || '',
-      defaultName: rule?.defaultName || '',
+      deviceClassType: source?.deviceClassType || rule?.deviceClassType || '',
+      defaultName: rule?.deviceDefaultName || '',
       id: old?.id,
       deviceId: old?.deviceId,
       deviceCode: old?.deviceCode,
-      name: old?.name || rule?.defaultName || '',
+      name: old?.deviceName || rule?.deviceDefaultName || '',
     };
   });
 }
 
+/** 加载部件的规格与候选成员，并重建成员行 */
+async function loadPartContext(part: PartEditor, existing?: EquipmentPartDetail) {
+  if (!form.classCode || !part.partClassCode) return;
+  const [membersRes, availableRes] = await Promise.all([
+    getEquipmentPartClassMembers(form.classCode, part.partClassCode),
+    availableEquipmentMembers(form.classCode, part.partClassCode),
+  ]);
+  part.specSensors = membersRes.data?.sensors ?? [];
+  part.specDevices = membersRes.data?.devices ?? [];
+  part.candidates = {
+    sensors: availableRes.data?.sensors ?? [],
+    devices: availableRes.data?.devices ?? [],
+  };
+  part.sensorRows = buildSensorRows(part, existing?.sensors ?? []);
+  part.deviceRows = buildDeviceRows(part, existing?.devices ?? []);
+}
+
 async function onClassChange() {
-  await loadClassContext(form.classCode);
-  sensorRows.value = buildSensorRows();
-  deviceRows.value = buildDeviceRows();
-  if (dialog.mode === 'create' && form.classCode) {
+  partClasses.value = [];
+  parts.value = [];
+  activeIndex.value = -1;
+  if (!form.classCode) return;
+  const partClassRes = await listEquipmentPartClasses(form.classCode);
+  partClasses.value = partClassRes.data ?? [];
+  if (dialog.mode === 'create') {
     const selectedType = classes.value.find((item) => item.code === form.classCode);
     form.uiPageName = selectedType?.uiPageName || '';
     const codeRes = await nextEquipmentCode(form.classCode);
@@ -206,22 +245,70 @@ async function openEdit(row: EquipmentEntity) {
     dialog.mode = 'edit';
     dialog.id = detail.equipment.id || '';
     dialog.visible = true;
-    await loadClassContext(form.classCode);
-    sensorRows.value = buildSensorRows(detail.sensors ?? []);
-    deviceRows.value = buildDeviceRows(detail.devices ?? []);
+    const partClassRes = await listEquipmentPartClasses(form.classCode);
+    partClasses.value = partClassRes.data ?? [];
+    const partDetails = detail.parts ?? [];
+    parts.value = partDetails.map((part, index) => ({
+      ...emptyPart(part.part.seq ?? index + 1),
+      id: part.part.id,
+      partClassCode: part.part.partClassCode,
+      partName: part.part.partName || '',
+    }));
+    activeIndex.value = parts.value.length ? 0 : -1;
+    await Promise.all(parts.value.map((part, index) => loadPartContext(part, partDetails[index])));
   } catch (error) {
     ElMessage.error((error as Error).message || t('equipment.loadFailed'));
   }
 }
 
+function onRowCurrentChange(row: PartEditor | null) {
+  if (!row) return;
+  const index = parts.value.indexOf(row);
+  if (index >= 0) activeIndex.value = index;
+}
+
+function addPart() {
+  const nextSeq = parts.value.reduce((max, item) => Math.max(max, item.seq || 0), 0) + 1;
+  parts.value.push(emptyPart(nextSeq));
+  activeIndex.value = parts.value.length - 1;
+}
+
+function removePart(index: number) {
+  parts.value.splice(index, 1);
+  activeIndex.value = Math.min(activeIndex.value, parts.value.length - 1);
+}
+
+async function onPartClassChange(part: PartEditor, value: string | number | undefined) {
+  part.partClassCode = value ? String(value) : '';
+  part.sensorRows = [];
+  part.deviceRows = [];
+  await loadPartContext(part);
+}
+
+function partClassLabel(item: EquipmentPartClassEntity) {
+  return item.partDefaultName ? `${item.partClassCode}（${item.partDefaultName}）` : item.partClassCode;
+}
+
+function boundSensorCount(part: PartEditor) {
+  return part.sensorRows.filter((item) => !!item.sensorId).length;
+}
+
+function boundDeviceCount(part: PartEditor) {
+  return part.deviceRows.filter((item) => !!item.deviceId).length;
+}
+
 function sensorsForRow(row: SensorRuleRow) {
-  if (!row.sensorClassType) return candidates.sensors;
-  return candidates.sensors.filter((item) => item.sensorClassType === row.sensorClassType);
+  if (!activePart.value) return [];
+  if (!row.sensorClassType) return activePart.value.candidates.sensors;
+  return activePart.value.candidates.sensors
+    .filter((item) => item.sensorClassType === row.sensorClassType);
 }
 
 function devicesForRow(row: DeviceRuleRow) {
-  if (!row.deviceClassType) return candidates.devices;
-  return candidates.devices.filter((item) => item.deviceClassType === row.deviceClassType);
+  if (!activePart.value) return [];
+  if (!row.deviceClassType) return activePart.value.candidates.devices;
+  return activePart.value.candidates.devices
+    .filter((item) => item.deviceClassType === row.deviceClassType);
 }
 
 function onSensorPick(row: SensorRuleRow, value: string | number | undefined) {
@@ -231,7 +318,7 @@ function onSensorPick(row: SensorRuleRow, value: string | number | undefined) {
     row.sensorCode = '';
     return;
   }
-  const source = candidates.sensors.find((item) => item.id === id);
+  const source = activePart.value?.candidates.sensors.find((item) => item.id === id);
   row.sensorCode = source?.sensorCode || '';
   if (!row.name) row.name = source?.sensorName || row.defaultName || '';
 }
@@ -243,7 +330,7 @@ function onDevicePick(row: DeviceRuleRow, value: string | number | undefined) {
     row.deviceCode = '';
     return;
   }
-  const source = candidates.devices.find((item) => item.id === id);
+  const source = activePart.value?.candidates.devices.find((item) => item.id === id);
   row.deviceCode = source?.deviceCode || '';
   if (!row.name) row.name = source?.deviceName || row.defaultName || '';
 }
@@ -269,24 +356,37 @@ async function submit() {
     ElMessage.warning(t('equipment.nameRequired'));
     return;
   }
+  if (parts.value.length && parts.value.some((part) => !part.partClassCode)) {
+    ElMessage.warning(t('equipment.partTypeRequired'));
+    return;
+  }
   try {
+    const partRequests: EquipmentPartRequest[] = parts.value
+      .filter((part) => !!part.partClassCode)
+      .map((part) => ({
+        id: part.id,
+        partClassCode: part.partClassCode,
+        seq: part.seq,
+        partName: part.partName,
+        sensors: part.sensorRows
+          .filter((item) => !!item.sensorId)
+          .map((item) => ({
+            id: item.id, sensorId: item.sensorId, sensorCode: item.sensorCode,
+            seq: item.seq, name: item.name,
+          })),
+        devices: part.deviceRows
+          .filter((item) => !!item.deviceId)
+          .map((item) => ({
+            id: item.id, deviceId: item.deviceId, deviceCode: item.deviceCode,
+            seq: item.seq, name: item.name,
+          })),
+      }));
     const payload: EquipmentSaveRequest = {
       orgCode: form.orgCode,
       classCode: form.classCode,
       name: form.name.trim(),
       uiPageName: form.uiPageName,
-      sensors: sensorRows.value
-        .filter((item) => !!item.sensorId)
-        .map((item) => ({
-          id: item.id, sensorId: item.sensorId, sensorCode: item.sensorCode,
-          seq: item.seq, name: item.name,
-        })),
-      devices: deviceRows.value
-        .filter((item) => !!item.deviceId)
-        .map((item) => ({
-          id: item.id, deviceId: item.deviceId, deviceCode: item.deviceCode,
-          seq: item.seq, name: item.name,
-        })),
+      parts: partRequests,
     };
     if (dialog.mode === 'create') {
       await createEquipment(payload);
@@ -347,11 +447,8 @@ onMounted(load);
         <el-table-column :label="$t('equipment.className')" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ className(row.classCode) }}</template>
         </el-table-column>
-        <el-table-column :label="$t('equipment.sensorCount')" width="110" align="center">
-          <template #default="{ row }">{{ row.sensorCount ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column :label="$t('equipment.deviceCount')" width="120" align="center">
-          <template #default="{ row }">{{ row.deviceCount ?? 0 }}</template>
+        <el-table-column :label="$t('equipment.partCount')" width="110" align="center">
+          <template #default="{ row }">{{ row.partCount ?? 0 }}</template>
         </el-table-column>
         <el-table-column :label="$t('equipment.org')" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ orgName(row.orgCode) }}</template>
@@ -399,79 +496,122 @@ onMounted(load);
           <el-input v-model="form.uiPageName" />
         </el-form-item>
 
-        <el-form-item v-if="!form.classCode" :label="$t('equipment.members')">
+        <el-form-item v-if="!form.classCode" :label="$t('equipment.parts')">
           <div class="form-tip">{{ $t('equipment.selectTypeFirst') }}</div>
         </el-form-item>
         <template v-else>
-          <el-form-item :label="$t('equipment.sensorMembers')">
-            <div class="member-list">
-              <el-table :data="sensorRows" border size="small" class="member-table"
-                :empty-text="$t('equipment.noMembers')">
+          <el-form-item :label="$t('equipment.parts')">
+            <div class="part-list">
+              <el-table :data="parts" border size="small" class="part-table" highlight-current-row
+                :empty-text="$t('equipment.noParts')" @current-change="onRowCurrentChange">
                 <el-table-column :label="$t('equipment.seq')" width="76" align="center">
                   <template #default="{ row }">
                     <el-input v-model.number="row.seq" type="number" class="seq-input" />
                   </template>
                 </el-table-column>
-                <el-table-column :label="$t('equipment.sensorTypeName')" width="160" show-overflow-tooltip>
-                  <template #default="{ row }">{{ sensorTypeName(row.sensorClassType) }}</template>
-                </el-table-column>
-                <el-table-column :label="$t('equipment.memberName')" min-width="160">
+                <el-table-column :label="$t('equipment.partType')" min-width="220">
                   <template #default="{ row }">
-                    <el-input v-model="row.name" :placeholder="$t('equipment.memberName')" />
-                  </template>
-                </el-table-column>
-                <el-table-column :label="$t('equipment.available')" min-width="300">
-                  <template #default="{ row }">
-                    <el-select :model-value="row.sensorId" filterable clearable style="width: 100%"
-                      :placeholder="$t('equipment.available')" @change="onSensorPick(row, $event)">
-                      <el-option v-for="item in sensorsForRow(row)" :key="item.id"
-                        :label="`${item.sensorCode}（${item.sensorName || item.sensorCode}）`" :value="item.id" />
+                    <el-select v-model="row.partClassCode" filterable style="width: 100%"
+                      :placeholder="$t('equipment.partType')" @change="onPartClassChange(row, $event)">
+                      <el-option v-for="item in partClasses" :key="item.partClassCode"
+                        :label="partClassLabel(item)" :value="item.partClassCode" />
                     </el-select>
                   </template>
                 </el-table-column>
-                <el-table-column :label="$t('common.actions')" width="80" align="center">
+                <el-table-column :label="$t('equipment.partName')" min-width="150">
                   <template #default="{ row }">
-                    <el-button link type="danger" @click="clearSensor(row)">{{ $t('common.delete') }}</el-button>
+                    <el-input v-model="row.partName" :placeholder="$t('equipment.partName')" />
+                  </template>
+                </el-table-column>
+                <el-table-column :label="$t('equipment.sensorMembers')" width="110" align="center">
+                  <template #default="{ row }">{{ boundSensorCount(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="$t('equipment.deviceMembers')" width="120" align="center">
+                  <template #default="{ row }">{{ boundDeviceCount(row) }}</template>
+                </el-table-column>
+                <el-table-column :label="$t('common.actions')" width="80" align="center">
+                  <template #default="{ $index }">
+                    <el-button link type="danger" @click="removePart($index)">{{ $t('common.delete') }}</el-button>
                   </template>
                 </el-table-column>
               </el-table>
+              <el-button type="primary" plain class="add-part-btn" @click="addPart">
+                {{ $t('equipment.addPart') }}
+              </el-button>
             </div>
           </el-form-item>
 
-          <el-form-item :label="$t('equipment.deviceMembers')">
-            <div class="member-list">
-              <el-table :data="deviceRows" border size="small" class="member-table"
-                :empty-text="$t('equipment.noMembers')">
-                <el-table-column :label="$t('equipment.seq')" width="76" align="center">
-                  <template #default="{ row }">
-                    <el-input v-model.number="row.seq" type="number" class="seq-input" />
-                  </template>
-                </el-table-column>
-                <el-table-column :label="$t('equipment.deviceTypeName')" width="160" show-overflow-tooltip>
-                  <template #default="{ row }">{{ deviceTypeName(row.deviceClassType) }}</template>
-                </el-table-column>
-                <el-table-column :label="$t('equipment.memberName')" min-width="160">
-                  <template #default="{ row }">
-                    <el-input v-model="row.name" :placeholder="$t('equipment.memberName')" />
-                  </template>
-                </el-table-column>
-                <el-table-column :label="$t('equipment.available')" min-width="300">
-                  <template #default="{ row }">
-                    <el-select :model-value="row.deviceId" filterable clearable style="width: 100%"
-                      :placeholder="$t('equipment.available')" @change="onDevicePick(row, $event)">
-                      <el-option v-for="item in devicesForRow(row)" :key="item.id"
-                        :label="`${item.deviceCode}（${item.deviceName || item.deviceCode}）`" :value="item.id" />
-                    </el-select>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="$t('common.actions')" width="80" align="center">
-                  <template #default="{ row }">
-                    <el-button link type="danger" @click="clearDevice(row)">{{ $t('common.delete') }}</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </el-form-item>
+          <template v-if="activePart">
+            <el-form-item :label="$t('equipment.sensorMembers')">
+              <div class="member-list">
+                <el-table :data="activePart.sensorRows" border size="small" class="member-table"
+                  :empty-text="$t('equipment.noMembers')">
+                  <el-table-column :label="$t('equipment.seq')" width="76" align="center">
+                    <template #default="{ row }">
+                      <el-input v-model.number="row.seq" type="number" class="seq-input" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.sensorTypeName')" width="160" show-overflow-tooltip>
+                    <template #default="{ row }">{{ sensorTypeName(row.sensorClassType) }}</template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.memberName')" min-width="160">
+                    <template #default="{ row }">
+                      <el-input v-model="row.name" :placeholder="$t('equipment.memberName')" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.available')" min-width="300">
+                    <template #default="{ row }">
+                      <el-select :model-value="row.sensorId" filterable clearable style="width: 100%"
+                        :placeholder="$t('equipment.available')" @change="onSensorPick(row, $event)">
+                        <el-option v-for="item in sensorsForRow(row)" :key="item.id"
+                          :label="`${item.sensorCode}（${item.sensorName || item.sensorCode}）`" :value="item.id" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('common.actions')" width="80" align="center">
+                    <template #default="{ row }">
+                      <el-button link type="danger" @click="clearSensor(row)">{{ $t('common.delete') }}</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-form-item>
+
+            <el-form-item :label="$t('equipment.deviceMembers')">
+              <div class="member-list">
+                <el-table :data="activePart.deviceRows" border size="small" class="member-table"
+                  :empty-text="$t('equipment.noMembers')">
+                  <el-table-column :label="$t('equipment.seq')" width="76" align="center">
+                    <template #default="{ row }">
+                      <el-input v-model.number="row.seq" type="number" class="seq-input" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.deviceTypeName')" width="160" show-overflow-tooltip>
+                    <template #default="{ row }">{{ deviceTypeName(row.deviceClassType) }}</template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.memberName')" min-width="160">
+                    <template #default="{ row }">
+                      <el-input v-model="row.name" :placeholder="$t('equipment.memberName')" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('equipment.available')" min-width="300">
+                    <template #default="{ row }">
+                      <el-select :model-value="row.deviceId" filterable clearable style="width: 100%"
+                        :placeholder="$t('equipment.available')" @change="onDevicePick(row, $event)">
+                        <el-option v-for="item in devicesForRow(row)" :key="item.id"
+                          :label="`${item.deviceCode}（${item.deviceName || item.deviceCode}）`" :value="item.id" />
+                      </el-select>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="$t('common.actions')" width="80" align="center">
+                    <template #default="{ row }">
+                      <el-button link type="danger" @click="clearDevice(row)">{{ $t('common.delete') }}</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </el-form-item>
+          </template>
         </template>
       </el-form>
       <template #footer>
@@ -491,6 +631,9 @@ onMounted(load);
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
 .mono { font-family: monospace; }
 .form-tip { color: #909399; font-size: 12px; margin-top: 4px; }
+.part-list { width: 100%; }
+.part-table { width: 100%; }
+.add-part-btn { margin-top: 8px; }
 .member-list { width: 100%; }
 .member-table { width: 100%; }
 .seq-input { width: 64px; }

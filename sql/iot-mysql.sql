@@ -533,25 +533,38 @@ CREATE TABLE IF NOT EXISTS `iot_equipment_class` (
   UNIQUE KEY `uk_equipment_class_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备类型字典（全局）';
 
-CREATE TABLE IF NOT EXISTS `iot_equipment_class_sensor` (
+CREATE TABLE IF NOT EXISTS `iot_equipment_part_class` (
   `id` varchar(36) NOT NULL COMMENT '主键',
-  `class_code` varchar(6) NOT NULL COMMENT '装备类型编码',
+  `equipment_class_code` varchar(6) NOT NULL COMMENT '所属装备类型编码',
+  `seq` int DEFAULT '0' COMMENT '排序',
+  `part_class_code` varchar(8) NOT NULL COMMENT '部件类型编码（2-8位，全局唯一）',
+  `part_default_name` varchar(128) DEFAULT NULL COMMENT '默认名称',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `create_time` datetime(6) DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_equipment_part_class_code` (`part_class_code`),
+  KEY `idx_eq_part_class` (`equipment_class_code`,`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件类型字典（全局）';
+
+CREATE TABLE IF NOT EXISTS `iot_equipment_part_class_sensor` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `part_class_code` varchar(8) NOT NULL COMMENT '部件类型编码',
   `seq` int DEFAULT '0' COMMENT '排序',
   `sensor_class_type` varchar(50) DEFAULT NULL COMMENT '传感器小类编码',
-  `default_name` varchar(128) DEFAULT NULL COMMENT '默认名称',
+  `sensor_default_name` varchar(128) DEFAULT NULL COMMENT '默认名称',
   PRIMARY KEY (`id`),
-  KEY `idx_eq_class_sensor` (`class_code`,`seq`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备类型传感器定义';
+  UNIQUE KEY `uk_eq_part_class_sensor` (`part_class_code`,`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件类型传感器定义';
 
-CREATE TABLE IF NOT EXISTS `iot_equipment_class_device` (
+CREATE TABLE IF NOT EXISTS `iot_equipment_part_class_device` (
   `id` varchar(36) NOT NULL COMMENT '主键',
-  `class_code` varchar(6) NOT NULL COMMENT '装备类型编码',
+  `part_class_code` varchar(8) NOT NULL COMMENT '部件类型编码',
   `seq` int DEFAULT '0' COMMENT '排序',
   `device_class_type` varchar(50) DEFAULT NULL COMMENT '控制设备小类编码',
-  `default_name` varchar(128) DEFAULT NULL COMMENT '默认名称',
+  `device_default_name` varchar(128) DEFAULT NULL COMMENT '默认名称',
   PRIMARY KEY (`id`),
-  KEY `idx_eq_class_device` (`class_code`,`seq`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备类型控制设备定义';
+  UNIQUE KEY `uk_eq_part_class_device` (`part_class_code`,`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件类型控制设备定义';
 
 CREATE TABLE IF NOT EXISTS `iot_equipment` (
   `id` varchar(36) NOT NULL COMMENT '主键',
@@ -572,27 +585,41 @@ CREATE TABLE IF NOT EXISTS `iot_equipment` (
   KEY `idx_equipment_class` (`class_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备实例';
 
-CREATE TABLE IF NOT EXISTS `iot_equipment_sensor` (
+CREATE TABLE IF NOT EXISTS `iot_equipment_part` (
   `id` varchar(36) NOT NULL COMMENT '主键',
+  `part_class_code` varchar(8) NOT NULL COMMENT '部件类型编码',
+  `equipment_class_code` varchar(6) NOT NULL COMMENT '装备类型编码（冗余，便于回查）',
   `equipment_id` varchar(36) NOT NULL COMMENT '装备ID',
+  `seq` int DEFAULT '0' COMMENT '排序',
+  `part_name` varchar(128) DEFAULT NULL COMMENT '部件名称（支持修改）',
+  PRIMARY KEY (`id`),
+  KEY `idx_equipment_part_equipment` (`equipment_id`,`seq`),
+  KEY `idx_equipment_part_class` (`part_class_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件实例';
+
+CREATE TABLE IF NOT EXISTS `iot_equipment_part_sensor` (
+  `id` varchar(36) NOT NULL COMMENT '主键',
+  `part_id` varchar(36) NOT NULL COMMENT '部件实例ID',
+  `part_class_code` varchar(8) DEFAULT NULL COMMENT '部件类型编码（冗余，便于回查）',
   `seq` int DEFAULT '0' COMMENT '排序',
   `sensor_id` varchar(36) DEFAULT NULL COMMENT '传感器ID',
   `sensor_code` varchar(50) DEFAULT NULL COMMENT '传感器编码（复制自 iot_sensor.sensor_code）',
-  `name` varchar(128) DEFAULT NULL COMMENT '成员名称',
+  `sensor_name` varchar(128) DEFAULT NULL COMMENT '成员名称',
   PRIMARY KEY (`id`),
-  KEY `idx_eq_sensor_equipment` (`equipment_id`,`seq`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备传感器成员';
+  KEY `idx_eq_part_sensor` (`part_id`,`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件传感器成员';
 
-CREATE TABLE IF NOT EXISTS `iot_equipment_device` (
+CREATE TABLE IF NOT EXISTS `iot_equipment_part_device` (
   `id` varchar(36) NOT NULL COMMENT '主键',
-  `equipment_id` varchar(36) NOT NULL COMMENT '装备ID',
+  `part_id` varchar(36) NOT NULL COMMENT '部件实例ID',
+  `part_class_code` varchar(8) DEFAULT NULL COMMENT '部件类型编码（冗余，便于回查）',
   `seq` int DEFAULT '0' COMMENT '排序',
   `device_id` varchar(36) DEFAULT NULL COMMENT '控制设备ID',
   `device_code` varchar(50) DEFAULT NULL COMMENT '设备编码（复制自 iot_device_ctrl.device_code）',
-  `name` varchar(128) DEFAULT NULL COMMENT '成员名称',
+  `device_name` varchar(128) DEFAULT NULL COMMENT '成员名称',
   PRIMARY KEY (`id`),
-  KEY `idx_eq_device_equipment` (`equipment_id`,`seq`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备控制设备成员';
+  KEY `idx_eq_part_device` (`part_id`,`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='装备部件控制设备成员';
 
 -- ===================== 消息管理 message_manager =====================
 CREATE TABLE IF NOT EXISTS `msg_message` (

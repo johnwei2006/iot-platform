@@ -2,17 +2,14 @@ package com.iot.platform.repository.equipment;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.iot.platform.mapper.EquipmentClassDeviceMapper;
 import com.iot.platform.mapper.EquipmentClassMapper;
-import com.iot.platform.mapper.EquipmentClassSensorMapper;
 import com.iot.platform.mapper.EquipmentMapper;
+import com.iot.platform.mapper.EquipmentPartClassMapper;
 import com.iot.platform.model.Equipment;
 import com.iot.platform.model.EquipmentClass;
-import com.iot.platform.model.EquipmentClassDevice;
-import com.iot.platform.model.EquipmentClassSensor;
+import com.iot.platform.model.EquipmentPartClass;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.List;
@@ -20,18 +17,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 装备类型仓储实现；子表按类型整体覆盖写入。 */
+/** 装备类型仓储实现；规格维护已下沉到 EquipmentPartRepository。 */
 @Repository
 public class EquipmentClassRepositoryImpl implements EquipmentClassRepository {
 
     @Autowired
     private EquipmentClassMapper mapper;
     @Autowired
-    private EquipmentClassSensorMapper sensorMapper;
-    @Autowired
-    private EquipmentClassDeviceMapper deviceMapper;
-    @Autowired
     private EquipmentMapper equipmentMapper;
+    @Autowired
+    private EquipmentPartClassMapper partClassMapper;
 
     @Override
     public List<EquipmentClass> findAll() {
@@ -87,34 +82,10 @@ public class EquipmentClassRepositoryImpl implements EquipmentClassRepository {
     }
 
     @Override
-    public List<EquipmentClassSensor> findSensorsByClassCode(String classCode) {
-        return sensorMapper.selectList(Wrappers.<EquipmentClassSensor>lambdaQuery()
-                .eq(EquipmentClassSensor::getClassCode, classCode)
-                .orderByAsc(EquipmentClassSensor::getSeq));
-    }
-
-    @Override
-    public List<EquipmentClassDevice> findDevicesByClassCode(String classCode) {
-        return deviceMapper.selectList(Wrappers.<EquipmentClassDevice>lambdaQuery()
-                .eq(EquipmentClassDevice::getClassCode, classCode)
-                .orderByAsc(EquipmentClassDevice::getSeq));
-    }
-
-    @Override
-    public Map<String, Integer> countSensorRulesByClassCode() {
-        return countByClassCode(sensorMapper.selectMaps(new QueryWrapper<EquipmentClassSensor>()
-                .select("class_code AS groupKey", "COUNT(*) AS cnt")
-                .groupBy("class_code")));
-    }
-
-    @Override
-    public Map<String, Integer> countDeviceRulesByClassCode() {
-        return countByClassCode(deviceMapper.selectMaps(new QueryWrapper<EquipmentClassDevice>()
-                .select("class_code AS groupKey", "COUNT(*) AS cnt")
-                .groupBy("class_code")));
-    }
-
-    private Map<String, Integer> countByClassCode(List<Map<String, Object>> rows) {
+    public Map<String, Integer> countPartClassesByClassCode() {
+        List<Map<String, Object>> rows = partClassMapper.selectMaps(new QueryWrapper<EquipmentPartClass>()
+                .select("equipment_class_code AS groupKey", "COUNT(*) AS cnt")
+                .groupBy("equipment_class_code"));
         Map<String, Integer> result = new HashMap<>();
         for (Map<String, Object> row : rows) {
             Object key = row.get("groupKey");
@@ -125,45 +96,5 @@ public class EquipmentClassRepositoryImpl implements EquipmentClassRepository {
             result.put(String.valueOf(key), ((Number) count).intValue());
         }
         return result;
-    }
-
-    @Override
-    @Transactional
-    public void replaceSensors(String classCode, List<EquipmentClassSensor> rows) {
-        sensorMapper.delete(Wrappers.<EquipmentClassSensor>lambdaQuery()
-                .eq(EquipmentClassSensor::getClassCode, classCode));
-        if (rows == null) {
-            return;
-        }
-        for (EquipmentClassSensor row : rows) {
-            if (row.getId() == null || row.getId().isEmpty()) {
-                row.setId(UUID.randomUUID().toString());
-            }
-            row.setClassCode(classCode);
-            if (row.getSeq() == null) {
-                row.setSeq(0);
-            }
-            sensorMapper.insert(row);
-        }
-    }
-
-    @Override
-    @Transactional
-    public void replaceDevices(String classCode, List<EquipmentClassDevice> rows) {
-        deviceMapper.delete(Wrappers.<EquipmentClassDevice>lambdaQuery()
-                .eq(EquipmentClassDevice::getClassCode, classCode));
-        if (rows == null) {
-            return;
-        }
-        for (EquipmentClassDevice row : rows) {
-            if (row.getId() == null || row.getId().isEmpty()) {
-                row.setId(UUID.randomUUID().toString());
-            }
-            row.setClassCode(classCode);
-            if (row.getSeq() == null) {
-                row.setSeq(0);
-            }
-            deviceMapper.insert(row);
-        }
     }
 }

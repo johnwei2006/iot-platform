@@ -3,13 +3,15 @@ package com.iot.platform.service.equipment;
 import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.model.Equipment;
 import com.iot.platform.model.EquipmentClass;
-import com.iot.platform.model.EquipmentClassDevice;
-import com.iot.platform.model.EquipmentClassSensor;
-import com.iot.platform.model.EquipmentDevice;
-import com.iot.platform.model.EquipmentSensor;
+import com.iot.platform.model.EquipmentPart;
+import com.iot.platform.model.EquipmentPartClass;
+import com.iot.platform.model.EquipmentPartClassDevice;
+import com.iot.platform.model.EquipmentPartClassSensor;
+import com.iot.platform.model.EquipmentPartDevice;
+import com.iot.platform.model.EquipmentPartSensor;
 import com.iot.platform.model.Sensor;
 import com.iot.platform.model.dto.EquipmentDtos;
-import com.iot.platform.repository.equipment.EquipmentClassRepository;
+import com.iot.platform.repository.equipment.EquipmentPartRepository;
 import com.iot.platform.repository.equipment.EquipmentRepository;
 import com.iot.platform.service.device.DeviceCtrlService;
 import com.iot.platform.service.sensor.SensorService;
@@ -27,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 装备实例：由装备类型创建，成员按类型小类与机构范围筛选。 */
+/** 装备实例：由装备类型创建，成员按部件类型规格与机构范围筛选，部件整体覆盖写入。 */
 @Service
 public class EquipmentService {
 
@@ -36,7 +38,7 @@ public class EquipmentService {
     @Autowired
     private EquipmentRepository repository;
     @Autowired
-    private EquipmentClassRepository classRepository;
+    private EquipmentPartRepository partRepository;
     @Autowired
     private EquipmentClassService classService;
     @Autowired
@@ -49,11 +51,9 @@ public class EquipmentService {
         if (rows == null || rows.isEmpty()) {
             return rows;
         }
-        Map<String, Integer> sensorCounts = repository.countSensorsByEquipmentIds();
-        Map<String, Integer> deviceCounts = repository.countDevicesByEquipmentIds();
+        Map<String, Integer> partCounts = repository.countPartsByEquipmentIds();
         for (Equipment row : rows) {
-            row.setSensorCount(sensorCounts.getOrDefault(row.getId(), 0));
-            row.setDeviceCount(deviceCounts.getOrDefault(row.getId(), 0));
+            row.setPartCount(partCounts.getOrDefault(row.getId(), 0));
         }
         return rows;
     }
@@ -67,8 +67,26 @@ public class EquipmentService {
         Equipment equipment = getRaw(id);
         EquipmentDtos.EquipmentDetail detail = new EquipmentDtos.EquipmentDetail();
         detail.setEquipment(equipment);
-        detail.setSensors(repository.findSensorsByEquipmentId(id));
-        detail.setDevices(repository.findDevicesByEquipmentId(id));
+        List<EquipmentDtos.EquipmentPartDetail> parts = new ArrayList<>();
+        List<EquipmentPartSensor> flatSensors = new ArrayList<>();
+        List<EquipmentPartDevice> flatDevices = new ArrayList<>();
+        for (EquipmentPart part : partRepository.findPartsByEquipmentId(id)) {
+            List<EquipmentPartSensor> sensors = partRepository.findSensorsByPartId(part.getId());
+            List<EquipmentPartDevice> devices = partRepository.findDevicesByPartId(part.getId());
+            part.setSensorCount(sensors.size());
+            part.setDeviceCount(devices.size());
+            EquipmentDtos.EquipmentPartDetail partDetail = new EquipmentDtos.EquipmentPartDetail();
+            partDetail.setPart(part);
+            partDetail.setSensors(sensors);
+            partDetail.setDevices(devices);
+            parts.add(partDetail);
+            flatSensors.addAll(sensors);
+            flatDevices.addAll(devices);
+        }
+        detail.setParts(parts);
+        // 兼容展平视图：详情容器页/个性化页（fertilizer/ia100g）按成员小类匹配槽位。
+        detail.setSensors(flatSensors);
+        detail.setDevices(flatDevices);
         return detail;
     }
 
@@ -77,17 +95,18 @@ public class EquipmentService {
         return generateCode();
     }
 
-    /** 候选成员：先按机构范围取数，再按装备类型定义的小类过滤。 */
-    public EquipmentDtos.AvailableMembers availableMembers(String classCode, String orgPrefix) {
-        EquipmentClass type = classService.require(classCode);
+    /** 候选成员：先按机构范围取数，再按部件类型定义的小类过滤。 */
+    public EquipmentDtos.AvailableMembers availableMembers(String classCode, String partClassCode, String orgPrefix) {
+        classService.require(classCode);
+        EquipmentPartClass partClass = classService.requirePartClass(classCode, partClassCode);
         Set<String> sensorTypes = new HashSet<>();
-        for (EquipmentClassSensor row : classRepository.findSensorsByClassCode(type.getCode())) {
+        for (EquipmentPartClassSensor row : partRepository.findSpecSensorsByPartClassCode(partClass.getPartClassCode())) {
             if (row.getSensorClassType() != null && !row.getSensorClassType().isBlank()) {
                 sensorTypes.add(row.getSensorClassType().trim());
             }
         }
         Set<String> deviceTypes = new HashSet<>();
-        for (EquipmentClassDevice row : classRepository.findDevicesByClassCode(type.getCode())) {
+        for (EquipmentPartClassDevice row : partRepository.findSpecDevicesByPartClassCode(partClass.getPartClassCode())) {
             if (row.getDeviceClassType() != null && !row.getDeviceClassType().isBlank()) {
                 deviceTypes.add(row.getDeviceClassType().trim());
             }
@@ -130,7 +149,7 @@ public class EquipmentService {
         equipment.setUpdateBy(subject);
         equipment.setUpdateTime(now);
         repository.save(equipment);
-        replaceMembers(equipment.getId(), type.getCode(), request, orgPrefix);
+        replaceParts(equipment, request, orgPrefix);
         return detail(equipment.getId());
     }
 
@@ -164,39 +183,61 @@ public class EquipmentService {
         equipment.setUpdateBy(subject);
         equipment.setUpdateTime(new Date());
         repository.save(equipment);
-        replaceMembers(id, equipment.getClassCode(), request, orgPrefix);
+        replaceParts(equipment, request, orgPrefix);
         return detail(id);
     }
 
     @Transactional
     public void delete(String id) {
         getRaw(id);
+        partRepository.deletePartsByEquipmentId(id);
         repository.deleteById(id);
     }
 
-    private void replaceMembers(String equipmentId,
-                                String classCode,
-                                EquipmentDtos.EquipmentSaveRequest request,
-                                String orgPrefix) {
-        repository.replaceSensors(equipmentId, mapSensors(request.getSensors(), classCode, orgPrefix));
-        repository.replaceDevices(equipmentId, mapDevices(request.getDevices(), classCode, orgPrefix));
+    /** 部件整体覆盖写：先清空装备下全部部件与成员，再按请求重建；partClassCode 必须属于装备类型。 */
+    private void replaceParts(Equipment equipment, EquipmentDtos.EquipmentSaveRequest request, String orgPrefix) {
+        partRepository.deletePartsByEquipmentId(equipment.getId());
+        List<EquipmentDtos.EquipmentPartRequest> requests = request.getParts();
+        if (requests == null) {
+            return;
+        }
+        int seq = 0;
+        for (EquipmentDtos.EquipmentPartRequest partRequest : requests) {
+            if (partRequest == null) {
+                continue;
+            }
+            EquipmentPartClass partClass = classService.requirePartClass(
+                    equipment.getClassCode(), partRequest.getPartClassCode());
+            EquipmentPart part = new EquipmentPart();
+            part.setPartClassCode(partClass.getPartClassCode());
+            part.setEquipmentClassCode(equipment.getClassCode());
+            part.setEquipmentId(equipment.getId());
+            part.setSeq(partRequest.getSeq() == null ? seq : partRequest.getSeq());
+            part.setPartName(memberName(partRequest.getPartName(), partClass.getPartDefaultName(), null));
+            partRepository.savePart(part);
+            partRepository.replacePartSensors(part.getId(), partClass.getPartClassCode(),
+                    mapSensors(partRequest.getSensors(), partClass, orgPrefix));
+            partRepository.replacePartDevices(part.getId(), partClass.getPartClassCode(),
+                    mapDevices(partRequest.getDevices(), partClass, orgPrefix));
+            seq++;
+        }
     }
 
-    private List<EquipmentSensor> mapSensors(List<EquipmentDtos.EquipmentMemberRequest> requests,
-                                             String classCode,
-                                             String orgPrefix) {
+    private List<EquipmentPartSensor> mapSensors(List<EquipmentDtos.PartMemberRequest> requests,
+                                                 EquipmentPartClass partClass,
+                                                 String orgPrefix) {
         Map<String, String> defaults = new HashMap<>();
-        for (EquipmentClassSensor row : classRepository.findSensorsByClassCode(classCode)) {
-            if (row.getSensorClassType() != null && row.getDefaultName() != null) {
-                defaults.put(row.getSensorClassType().trim(), row.getDefaultName());
+        for (EquipmentPartClassSensor row : partRepository.findSpecSensorsByPartClassCode(partClass.getPartClassCode())) {
+            if (row.getSensorClassType() != null && row.getSensorDefaultName() != null) {
+                defaults.put(row.getSensorClassType().trim(), row.getSensorDefaultName());
             }
         }
-        List<EquipmentSensor> rows = new ArrayList<>();
+        List<EquipmentPartSensor> rows = new ArrayList<>();
         if (requests == null) {
             return rows;
         }
         int seq = 0;
-        for (EquipmentDtos.EquipmentMemberRequest request : requests) {
+        for (EquipmentDtos.PartMemberRequest request : requests) {
             if (request == null) {
                 continue;
             }
@@ -209,34 +250,34 @@ public class EquipmentService {
             }
             String type = source.getSensorClassType();
             if (type == null || !defaults.containsKey(type.trim())) {
-                throw new IllegalArgumentException("传感器类型与装备类型不匹配: " + source.getSensorCode());
+                throw new IllegalArgumentException("传感器类型与部件类型不匹配: " + source.getSensorCode());
             }
-            EquipmentSensor row = new EquipmentSensor();
+            EquipmentPartSensor row = new EquipmentPartSensor();
             row.setSensorId(source.getId());
             row.setSensorCode(source.getSensorCode());
             row.setSeq(request.getSeq() == null ? seq : request.getSeq());
-            row.setName(memberName(request.getName(), defaults.get(type.trim()), source.getSensorName()));
+            row.setSensorName(memberName(request.getName(), defaults.get(type.trim()), source.getSensorName()));
             rows.add(row);
             seq++;
         }
         return rows;
     }
 
-    private List<EquipmentDevice> mapDevices(List<EquipmentDtos.EquipmentMemberRequest> requests,
-                                             String classCode,
-                                             String orgPrefix) {
+    private List<EquipmentPartDevice> mapDevices(List<EquipmentDtos.PartMemberRequest> requests,
+                                                 EquipmentPartClass partClass,
+                                                 String orgPrefix) {
         Map<String, String> defaults = new HashMap<>();
-        for (EquipmentClassDevice row : classRepository.findDevicesByClassCode(classCode)) {
-            if (row.getDeviceClassType() != null && row.getDefaultName() != null) {
-                defaults.put(row.getDeviceClassType().trim(), row.getDefaultName());
+        for (EquipmentPartClassDevice row : partRepository.findSpecDevicesByPartClassCode(partClass.getPartClassCode())) {
+            if (row.getDeviceClassType() != null && row.getDeviceDefaultName() != null) {
+                defaults.put(row.getDeviceClassType().trim(), row.getDeviceDefaultName());
             }
         }
-        List<EquipmentDevice> rows = new ArrayList<>();
+        List<EquipmentPartDevice> rows = new ArrayList<>();
         if (requests == null) {
             return rows;
         }
         int seq = 0;
-        for (EquipmentDtos.EquipmentMemberRequest request : requests) {
+        for (EquipmentDtos.PartMemberRequest request : requests) {
             if (request == null) {
                 continue;
             }
@@ -249,20 +290,20 @@ public class EquipmentService {
             }
             String type = source.getDeviceClassType();
             if (type == null || !defaults.containsKey(type.trim())) {
-                throw new IllegalArgumentException("控制设备类型与装备类型不匹配: " + source.getDeviceCode());
+                throw new IllegalArgumentException("控制设备类型与部件类型不匹配: " + source.getDeviceCode());
             }
-            EquipmentDevice row = new EquipmentDevice();
+            EquipmentPartDevice row = new EquipmentPartDevice();
             row.setDeviceId(source.getId());
             row.setDeviceCode(source.getDeviceCode());
             row.setSeq(request.getSeq() == null ? seq : request.getSeq());
-            row.setName(memberName(request.getName(), defaults.get(type.trim()), source.getDeviceName()));
+            row.setDeviceName(memberName(request.getName(), defaults.get(type.trim()), source.getDeviceName()));
             rows.add(row);
             seq++;
         }
         return rows;
     }
 
-    private Sensor findSensor(EquipmentDtos.EquipmentMemberRequest request) {
+    private Sensor findSensor(EquipmentDtos.PartMemberRequest request) {
         if (request.getSensorId() != null && !request.getSensorId().isBlank()) {
             return sensorService.get(request.getSensorId()).orElse(null);
         }
@@ -272,7 +313,7 @@ public class EquipmentService {
         return null;
     }
 
-    private DeviceCtrl findDevice(EquipmentDtos.EquipmentMemberRequest request) {
+    private DeviceCtrl findDevice(EquipmentDtos.PartMemberRequest request) {
         if (request.getDeviceId() != null && !request.getDeviceId().isBlank()) {
             return deviceCtrlService.get(request.getDeviceId()).orElse(null);
         }

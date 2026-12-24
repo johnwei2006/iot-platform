@@ -1,14 +1,12 @@
 package com.iot.platform.repository.equipment;
 
 import com.iot.platform.model.Equipment;
-import com.iot.platform.model.EquipmentDevice;
-import com.iot.platform.model.EquipmentSensor;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** 装备实例及成员明细的数据访问。 */
+/** 装备实例的数据访问；部件与成员由 EquipmentPartRepository 维护。 */
 public interface EquipmentRepository {
 
     List<Equipment> findAll();
@@ -28,18 +26,6 @@ public interface EquipmentRepository {
 
     void deleteById(String id);
 
-    List<EquipmentSensor> findSensorsByEquipmentId(String equipmentId);
-
-    List<EquipmentDevice> findDevicesByEquipmentId(String equipmentId);
-
-    /** 按装备 id 统计成员数量，用于列表展示，避免逐条查询。 */
-    Map<String, Integer> countSensorsByEquipmentIds();
-
-    Map<String, Integer> countDevicesByEquipmentIds();
-
-    void replaceSensors(String equipmentId, List<EquipmentSensor> rows);
-
-    void replaceDevices(String equipmentId, List<EquipmentDevice> rows);
-
-    void deleteChildren(String equipmentId);
+    /** 按装备 id 统计部件数量，用于列表展示，避免逐条查询。 */
+    Map<String, Integer> countPartsByEquipmentIds();
 }

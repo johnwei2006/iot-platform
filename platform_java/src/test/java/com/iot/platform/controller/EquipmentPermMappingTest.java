@@ -25,16 +25,21 @@ public class EquipmentPermMappingTest {
 
     static Stream<Arguments> permMapping() {
         Class<?>[] saveType = {EquipmentDtos.EquipmentTypeSaveRequest.class};
+        Class<?>[] savePartClass = {EquipmentDtos.PartClassSaveRequest.class};
         Class<?>[] saveEquipment = {EquipmentDtos.EquipmentSaveRequest.class};
+        String[] readPerms = {"production:equipment_type:page", "production:equipment_type:view",
+                "iot:equipment:page", "iot:equipment:view", "iot:equipment:edit"};
         return Stream.of(
                 endpoint(EquipmentClassController.class, "list", new Class<?>[]{},
                         "production:equipment_type:page", "production:equipment_type:view",
                         "iot:equipment:page", "iot:equipment:view"),
                 endpoint(EquipmentClassController.class, "detail", new Class<?>[]{String.class},
                         "production:equipment_type:page", "production:equipment_type:view"),
-                endpoint(EquipmentClassController.class, "members", new Class<?>[]{String.class},
-                        "production:equipment_type:page", "production:equipment_type:view",
-                        "iot:equipment:page", "iot:equipment:view", "iot:equipment:edit"),
+                endpoint(EquipmentClassController.class, "partClasses", new Class<?>[]{String.class}, readPerms),
+                endpoint(EquipmentClassController.class, "partClassDetail",
+                        new Class<?>[]{String.class, String.class}, readPerms),
+                endpoint(EquipmentClassController.class, "partClassMembers",
+                        new Class<?>[]{String.class, String.class}, readPerms),
                 endpoint(EquipmentClassController.class, "create",
                         new Class<?>[]{saveType[0], HttpServletRequest.class},
                         "production:equipment_type:create"),
@@ -43,13 +48,22 @@ public class EquipmentPermMappingTest {
                         "production:equipment_type:edit"),
                 endpoint(EquipmentClassController.class, "delete", new Class<?>[]{String.class},
                         "production:equipment_type:delete"),
+                endpoint(EquipmentClassController.class, "createPartClass",
+                        new Class<?>[]{String.class, savePartClass[0], HttpServletRequest.class},
+                        "production:equipment_type:create"),
+                endpoint(EquipmentClassController.class, "updatePartClass",
+                        new Class<?>[]{String.class, String.class, savePartClass[0]},
+                        "production:equipment_type:edit"),
+                endpoint(EquipmentClassController.class, "deletePartClass",
+                        new Class<?>[]{String.class, String.class},
+                        "production:equipment_type:delete"),
 
                 endpoint(EquipmentController.class, "list", new Class<?>[]{HttpServletRequest.class},
                         "production:equipment:page", "iot:equipment:page"),
                 endpoint(EquipmentController.class, "nextCode", new Class<?>[]{String.class},
                         "production:equipment:create"),
                 endpoint(EquipmentController.class, "availableMembers",
-                        new Class<?>[]{String.class, HttpServletRequest.class},
+                        new Class<?>[]{String.class, String.class, HttpServletRequest.class},
                         "production:equipment:page", "iot:equipment:page", "iot:equipment:edit"),
                 endpoint(EquipmentController.class, "detail",
                         new Class<?>[]{String.class, HttpServletRequest.class},

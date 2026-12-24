@@ -3,13 +3,15 @@ package com.iot.platform.service.equipment;
 import com.iot.platform.model.DeviceCtrl;
 import com.iot.platform.model.Equipment;
 import com.iot.platform.model.EquipmentClass;
-import com.iot.platform.model.EquipmentClassDevice;
-import com.iot.platform.model.EquipmentClassSensor;
-import com.iot.platform.model.EquipmentDevice;
-import com.iot.platform.model.EquipmentSensor;
+import com.iot.platform.model.EquipmentPart;
+import com.iot.platform.model.EquipmentPartClass;
+import com.iot.platform.model.EquipmentPartClassDevice;
+import com.iot.platform.model.EquipmentPartClassSensor;
+import com.iot.platform.model.EquipmentPartDevice;
+import com.iot.platform.model.EquipmentPartSensor;
 import com.iot.platform.model.Sensor;
 import com.iot.platform.model.dto.EquipmentDtos;
-import com.iot.platform.repository.equipment.EquipmentClassRepository;
+import com.iot.platform.repository.equipment.EquipmentPartRepository;
 import com.iot.platform.repository.equipment.EquipmentRepository;
 import com.iot.platform.service.device.DeviceCtrlService;
 import com.iot.platform.service.sensor.SensorService;
@@ -44,7 +46,7 @@ public class EquipmentServiceTest {
     @Mock
     private EquipmentRepository repository;
     @Mock
-    private EquipmentClassRepository classRepository;
+    private EquipmentPartRepository partRepository;
     @Mock
     private EquipmentClassService classService;
     @Mock
@@ -62,6 +64,15 @@ public class EquipmentServiceTest {
         return type;
     }
 
+    private static EquipmentPartClass partClass() {
+        EquipmentPartClass partClass = new EquipmentPartClass();
+        partClass.setId("part-class-1");
+        partClass.setEquipmentClassCode("ABC123");
+        partClass.setPartClassCode("PC01");
+        partClass.setPartDefaultName("主机");
+        return partClass;
+    }
+
     @Test
     public void listUsesOrgPrefix() {
         when(repository.findByOrgPrefix("000002")).thenReturn(List.of());
@@ -70,18 +81,16 @@ public class EquipmentServiceTest {
     }
 
     @Test
-    public void listFillsMemberCounts() {
+    public void listFillsPartCounts() {
         Equipment equipment = new Equipment();
         equipment.setId("eq-1");
         when(repository.findAll()).thenReturn(List.of(equipment));
-        when(repository.countSensorsByEquipmentIds()).thenReturn(Map.of("eq-1", 5));
-        when(repository.countDevicesByEquipmentIds()).thenReturn(Map.of("eq-1", 3));
+        when(repository.countPartsByEquipmentIds()).thenReturn(Map.of("eq-1", 4));
 
         List<Equipment> result = service.list(null);
 
         assertEquals(1, result.size());
-        assertEquals(5, result.get(0).getSensorCount());
-        assertEquals(3, result.get(0).getDeviceCount());
+        assertEquals(4, result.get(0).getPartCount());
     }
 
     @Test
@@ -92,14 +101,15 @@ public class EquipmentServiceTest {
     }
 
     @Test
-    public void availableMembersAreFilteredByClassType() {
-        EquipmentClassSensor sensorRule = new EquipmentClassSensor();
+    public void availableMembersAreFilteredByPartClassType() {
+        EquipmentPartClassSensor sensorRule = new EquipmentPartClassSensor();
         sensorRule.setSensorClassType("S1");
-        EquipmentClassDevice deviceRule = new EquipmentClassDevice();
+        EquipmentPartClassDevice deviceRule = new EquipmentPartClassDevice();
         deviceRule.setDeviceClassType("D1");
         when(classService.require("ABC123")).thenReturn(type());
-        when(classRepository.findSensorsByClassCode("ABC123")).thenReturn(List.of(sensorRule));
-        when(classRepository.findDevicesByClassCode("ABC123")).thenReturn(List.of(deviceRule));
+        when(classService.requirePartClass("ABC123", "PC01")).thenReturn(partClass());
+        when(partRepository.findSpecSensorsByPartClassCode("PC01")).thenReturn(List.of(sensorRule));
+        when(partRepository.findSpecDevicesByPartClassCode("PC01")).thenReturn(List.of(deviceRule));
 
         Sensor matching = new Sensor();
         matching.setId("s1");
@@ -120,7 +130,7 @@ public class EquipmentServiceTest {
         when(sensorService.listByAreaAndOrg(null, "000002")).thenReturn(List.of(matching, other));
         when(deviceCtrlService.listByAreaAndOrg(null, "000002")).thenReturn(List.of(device, otherDevice));
 
-        EquipmentDtos.AvailableMembers members = service.availableMembers("ABC123", "000002");
+        EquipmentDtos.AvailableMembers members = service.availableMembers("ABC123", "PC01", "000002");
 
         assertEquals(1, members.getSensors().size());
         assertEquals("SNS-1", members.getSensors().get(0).getSensorCode());
@@ -131,15 +141,18 @@ public class EquipmentServiceTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void createCopiesMemberCodesAndForcesCreatorOrg() {
-        EquipmentClassSensor sensorRule = new EquipmentClassSensor();
+        EquipmentPartClassSensor sensorRule = new EquipmentPartClassSensor();
+        sensorRule.setPartClassCode("PC01");
         sensorRule.setSensorClassType("S1");
-        sensorRule.setDefaultName("默认传感器");
-        EquipmentClassDevice deviceRule = new EquipmentClassDevice();
+        sensorRule.setSensorDefaultName("默认传感器");
+        EquipmentPartClassDevice deviceRule = new EquipmentPartClassDevice();
+        deviceRule.setPartClassCode("PC01");
         deviceRule.setDeviceClassType("D1");
-        deviceRule.setDefaultName("默认设备");
+        deviceRule.setDeviceDefaultName("默认设备");
         when(classService.require("ABC123")).thenReturn(type());
-        when(classRepository.findSensorsByClassCode("ABC123")).thenReturn(List.of(sensorRule));
-        when(classRepository.findDevicesByClassCode("ABC123")).thenReturn(List.of(deviceRule));
+        when(classService.requirePartClass("ABC123", "PC01")).thenReturn(partClass());
+        when(partRepository.findSpecSensorsByPartClassCode("PC01")).thenReturn(List.of(sensorRule));
+        when(partRepository.findSpecDevicesByPartClassCode("PC01")).thenReturn(List.of(deviceRule));
 
         Sensor sensor = new Sensor();
         sensor.setId("s1");
@@ -164,30 +177,59 @@ public class EquipmentServiceTest {
             return entity;
         });
         when(repository.findById("eq-1")).thenAnswer(invocation -> Optional.of(saved[0]));
+        when(partRepository.savePart(any(EquipmentPart.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        EquipmentDtos.EquipmentMemberRequest sensorMember = new EquipmentDtos.EquipmentMemberRequest();
+        EquipmentDtos.PartMemberRequest sensorMember = new EquipmentDtos.PartMemberRequest();
         sensorMember.setSensorId("s1");
-        EquipmentDtos.EquipmentMemberRequest deviceMember = new EquipmentDtos.EquipmentMemberRequest();
+        EquipmentDtos.PartMemberRequest deviceMember = new EquipmentDtos.PartMemberRequest();
         deviceMember.setDeviceId("d1");
+        EquipmentDtos.EquipmentPartRequest partRequest = new EquipmentDtos.EquipmentPartRequest();
+        partRequest.setPartClassCode("PC01");
+        partRequest.setPartName("主机");
+        partRequest.setSensors(List.of(sensorMember));
+        partRequest.setDevices(List.of(deviceMember));
         EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
         request.setOrgCode("999999");
         request.setClassCode("ABC123");
         request.setName("测试装备");
-        request.setSensors(List.of(sensorMember));
-        request.setDevices(List.of(deviceMember));
+        request.setParts(List.of(partRequest));
 
         service.create(request, "user-1", "000002", "000002", false);
 
         assertEquals("000002", saved[0].getOrgCode());
         assertTrue(saved[0].getCode().startsWith("EQ"));
-        ArgumentCaptor<List<EquipmentSensor>> sensors = ArgumentCaptor.forClass((Class) List.class);
-        ArgumentCaptor<List<EquipmentDevice>> devices = ArgumentCaptor.forClass((Class) List.class);
-        verify(repository).replaceSensors(eq("eq-1"), sensors.capture());
-        verify(repository).replaceDevices(eq("eq-1"), devices.capture());
+        ArgumentCaptor<EquipmentPart> part = ArgumentCaptor.forClass(EquipmentPart.class);
+        verify(partRepository).savePart(part.capture());
+        assertEquals("PC01", part.getValue().getPartClassCode());
+        assertEquals("ABC123", part.getValue().getEquipmentClassCode());
+        assertEquals("eq-1", part.getValue().getEquipmentId());
+        assertEquals("主机", part.getValue().getPartName());
+        ArgumentCaptor<List<EquipmentPartSensor>> sensors = ArgumentCaptor.forClass((Class) List.class);
+        ArgumentCaptor<List<EquipmentPartDevice>> devices = ArgumentCaptor.forClass((Class) List.class);
+        verify(partRepository).replacePartSensors(eq(part.getValue().getId()), eq("PC01"), sensors.capture());
+        verify(partRepository).replacePartDevices(eq(part.getValue().getId()), eq("PC01"), devices.capture());
         assertEquals("SNS-1", sensors.getValue().get(0).getSensorCode());
-        assertEquals("默认传感器", sensors.getValue().get(0).getName());
+        assertEquals("默认传感器", sensors.getValue().get(0).getSensorName());
         assertEquals("DEV-1", devices.getValue().get(0).getDeviceCode());
-        assertEquals("默认设备", devices.getValue().get(0).getName());
+        assertEquals("默认设备", devices.getValue().get(0).getDeviceName());
+    }
+
+    @Test
+    public void createRejectsForeignPartClass() {
+        when(classService.require("ABC123")).thenReturn(type());
+        when(classService.requirePartClass(eq("ABC123"), eq("PC99")))
+                .thenThrow(new IllegalArgumentException("部件类型不属于装备类型 ABC123: PC99"));
+
+        EquipmentDtos.EquipmentPartRequest partRequest = new EquipmentDtos.EquipmentPartRequest();
+        partRequest.setPartClassCode("PC99");
+        EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
+        request.setOrgCode("000002");
+        request.setClassCode("ABC123");
+        request.setName("测试装备");
+        request.setParts(List.of(partRequest));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.create(request, "user-1", "000002", "000002", false));
     }
 
     @Test
@@ -203,13 +245,12 @@ public class EquipmentServiceTest {
         EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
         request.setCode(" EQCUSTOM1 ");
         request.setName("改名");
-        request.setSensors(List.of());
-        request.setDevices(List.of());
 
         service.update("eq-1", request, "user-1", "000002", "000002", false);
 
         assertEquals("EQCUSTOM1", existing.getCode());
         assertEquals("改名", existing.getName());
+        verify(partRepository).deletePartsByEquipmentId("eq-1");
     }
 
     @Test
@@ -225,8 +266,6 @@ public class EquipmentServiceTest {
         EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
         request.setOrgCode(" 000002 ");
         request.setName("改名");
-        request.setSensors(List.of());
-        request.setDevices(List.of());
 
         service.update("eq-1", request, "user-1", "000001", null, true);
 
@@ -247,8 +286,6 @@ public class EquipmentServiceTest {
         EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
         request.setOrgCode("000003");
         request.setName("改名");
-        request.setSensors(List.of());
-        request.setDevices(List.of());
 
         service.update("eq-1", request, "user-1", "000002", "000002", false);
 
@@ -267,11 +304,21 @@ public class EquipmentServiceTest {
         EquipmentDtos.EquipmentSaveRequest request = new EquipmentDtos.EquipmentSaveRequest();
         request.setCode("EQDUP001");
         request.setName("改名");
-        request.setSensors(List.of());
-        request.setDevices(List.of());
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.update("eq-1", request, "user-1", "000002", "000002", false));
+    }
+
+    @Test
+    public void deleteRemovesPartsAndMembers() {
+        Equipment existing = new Equipment();
+        existing.setId("eq-1");
+        when(repository.findById("eq-1")).thenReturn(Optional.of(existing));
+
+        service.delete("eq-1");
+
+        verify(partRepository).deletePartsByEquipmentId("eq-1");
+        verify(repository).deleteById("eq-1");
     }
 
     @Test

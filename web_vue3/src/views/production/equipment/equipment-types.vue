@@ -6,13 +6,18 @@ import { Search } from '@element-plus/icons-vue';
 import { listDeviceClassType, type DeviceClassTypeDict } from '@/api/iot/device';
 import { listSensorClassType, type SensorClassTypeDict } from '@/api/iot/sensor';
 import {
+  createEquipmentPartClass,
   createEquipmentType,
+  deleteEquipmentPartClass,
   deleteEquipmentType,
-  getEquipmentType,
+  getEquipmentPartClass,
+  listEquipmentPartClasses,
   listEquipmentTypes,
+  updateEquipmentPartClass,
   updateEquipmentType,
   type EquipmentClassEntity,
-  type EquipmentTypeSaveRequest,
+  type EquipmentPartClassEntity,
+  type PartClassSaveRequest,
   type TypeMemberRequest,
 } from '@/api/iot/equipment';
 import {
@@ -46,6 +51,14 @@ async function load() {
     rows.value = typeRes.data ?? [];
     sensorTypes.value = sensorTypeRes.data ?? [];
     deviceTypes.value = deviceTypeRes.data ?? [];
+    // 当前选中类型被删除时清空下方面板
+    if (selectedType.value && !rows.value.some((row) => row.code === selectedType.value?.code)) {
+      selectedType.value = null;
+      partRows.value = [];
+    }
+    if (selectedType.value) {
+      await loadPartClasses(selectedType.value.code);
+    }
   } catch (error) {
     ElMessage.error((error as Error).message || t('equipment.loadFailed'));
   } finally {
@@ -53,13 +66,15 @@ async function load() {
   }
 }
 
+/* ---------- 装备类型编辑弹窗 ---------- */
+
 const dialog = reactive({ visible: false, mode: 'create' as 'create' | 'edit', code: '' });
-const form = reactive<EquipmentTypeSaveRequest>({
-  code: '', defaultName: '', uiPageName: '', icon: '', sensors: [], devices: [],
+const form = reactive<{ code: string; defaultName: string; uiPageName: string; icon: string }>({
+  code: '', defaultName: '', uiPageName: '', icon: '',
 });
 
 function resetForm() {
-  Object.assign(form, { code: '', defaultName: '', uiPageName: '', icon: '', sensors: [], devices: [] });
+  Object.assign(form, { code: '', defaultName: '', uiPageName: '', icon: '' });
 }
 
 function openCreate() {
@@ -69,45 +84,17 @@ function openCreate() {
   dialog.visible = true;
 }
 
-async function openEdit(row: EquipmentClassEntity) {
-  try {
-    const res = await getEquipmentType(row.code);
-    const detail = res.data;
-    if (!detail) return;
-    Object.assign(form, {
-      code: detail.type.code,
-      defaultName: detail.type.defaultName || '',
-      uiPageName: detail.type.uiPageName || '',
-      icon: detail.type.icon || '',
-      sensors: (detail.sensors || []).map((item) => ({
-        seq: item.seq, sensorClassType: item.sensorClassType, defaultName: item.defaultName,
-      })),
-      devices: (detail.devices || []).map((item) => ({
-        seq: item.seq, deviceClassType: item.deviceClassType, defaultName: item.defaultName,
-      })),
-    });
-    dialog.mode = 'edit';
-    dialog.code = detail.type.code;
-    dialog.visible = true;
-  } catch (error) {
-    ElMessage.error((error as Error).message || t('equipment.loadFailed'));
-  }
-}
-
-function addSensorRule() {
-  form.sensors.push({ seq: form.sensors.length, sensorClassType: '', defaultName: '' });
-}
-
-function addDeviceRule() {
-  form.devices.push({ seq: form.devices.length, deviceClassType: '', defaultName: '' });
-}
-
-function removeSensorRule(index: number) {
-  form.sensors.splice(index, 1);
-}
-
-function removeDeviceRule(index: number) {
-  form.devices.splice(index, 1);
+function openEdit(row: EquipmentClassEntity) {
+  resetForm();
+  Object.assign(form, {
+    code: row.code,
+    defaultName: row.defaultName || '',
+    uiPageName: row.uiPageName || '',
+    icon: row.icon || '',
+  });
+  dialog.mode = 'edit';
+  dialog.code = row.code;
+  dialog.visible = true;
 }
 
 async function submit() {
@@ -115,19 +102,11 @@ async function submit() {
     ElMessage.warning(t('equipment.codeRequired'));
     return;
   }
-  const payload: EquipmentTypeSaveRequest = {
-    code: form.code.trim().toUpperCase(),
-    defaultName: form.defaultName,
-    uiPageName: form.uiPageName,
-    icon: form.icon || undefined,
-    sensors: form.sensors.filter((item: TypeMemberRequest) => !!item.sensorClassType),
-    devices: form.devices.filter((item: TypeMemberRequest) => !!item.deviceClassType),
-  };
   try {
     if (dialog.mode === 'create') {
-      await createEquipmentType(payload);
+      await createEquipmentType({ ...form, code: form.code.trim().toUpperCase() });
     } else {
-      await updateEquipmentType(dialog.code, payload);
+      await updateEquipmentType(dialog.code, { ...form, code: form.code.trim().toUpperCase() });
     }
     ElMessage.success(t('equipment.saved'));
     dialog.visible = false;
@@ -145,6 +124,135 @@ async function remove(row: EquipmentClassEntity) {
   }
   try {
     await deleteEquipmentType(row.code);
+    ElMessage.success(t('equipment.deleted'));
+    await load();
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('equipment.saveFailed'));
+  }
+}
+
+/* ---------- 装备部件类型管理（主从联动） ---------- */
+
+const selectedType = ref<EquipmentClassEntity | null>(null);
+const partLoading = ref(false);
+const partRows = ref<EquipmentPartClassEntity[]>([]);
+
+async function selectType(row: EquipmentClassEntity) {
+  selectedType.value = row;
+  await loadPartClasses(row.code);
+}
+
+async function loadPartClasses(classCode: string) {
+  partLoading.value = true;
+  try {
+    const res = await listEquipmentPartClasses(classCode);
+    partRows.value = res.data ?? [];
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('equipment.loadFailed'));
+  } finally {
+    partLoading.value = false;
+  }
+}
+
+const partDialog = reactive({ visible: false, mode: 'create' as 'create' | 'edit', classCode: '', code: '' });
+const partForm = reactive<PartClassSaveRequest>({
+  code: '', seq: 0, defaultName: '', sensors: [], devices: [],
+});
+
+function resetPartForm() {
+  Object.assign(partForm, { code: '', seq: partRows.value.length, defaultName: '', sensors: [], devices: [] });
+}
+
+function openPartCreate() {
+  if (!selectedType.value) {
+    ElMessage.warning(t('equipment.selectTypeFirst'));
+    return;
+  }
+  resetPartForm();
+  partDialog.mode = 'create';
+  partDialog.classCode = selectedType.value.code;
+  partDialog.code = '';
+  partDialog.visible = true;
+}
+
+async function openPartEdit(row: EquipmentPartClassEntity) {
+  try {
+    const res = await getEquipmentPartClass(row.equipmentClassCode || selectedType.value?.code || '', row.partClassCode);
+    const detail = res.data;
+    if (!detail) return;
+    resetPartForm();
+    Object.assign(partForm, {
+      code: detail.partClass.partClassCode,
+      seq: detail.partClass.seq ?? 0,
+      defaultName: detail.partClass.partDefaultName || '',
+      sensors: (detail.sensors || []).map((item) => ({
+        seq: item.seq, sensorClassType: item.sensorClassType, defaultName: item.sensorDefaultName,
+      })),
+      devices: (detail.devices || []).map((item) => ({
+        seq: item.seq, deviceClassType: item.deviceClassType, defaultName: item.deviceDefaultName,
+      })),
+    });
+    partDialog.mode = 'edit';
+    partDialog.classCode = detail.partClass.equipmentClassCode || selectedType.value?.code || '';
+    partDialog.code = detail.partClass.partClassCode;
+    partDialog.visible = true;
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('equipment.loadFailed'));
+  }
+}
+
+function addSensorRule() {
+  partForm.sensors.push({ seq: partForm.sensors.length, sensorClassType: '', defaultName: '' });
+}
+
+function addDeviceRule() {
+  partForm.devices.push({ seq: partForm.devices.length, deviceClassType: '', defaultName: '' });
+}
+
+function removeSensorRule(index: number) {
+  partForm.sensors.splice(index, 1);
+}
+
+function removeDeviceRule(index: number) {
+  partForm.devices.splice(index, 1);
+}
+
+async function submitPart() {
+  if (partDialog.mode === 'create' && !/^[A-Za-z0-9]{2,8}$/.test(partForm.code.trim())) {
+    ElMessage.warning(t('equipment.partCodeRequired'));
+    return;
+  }
+  const payload: PartClassSaveRequest = {
+    code: partForm.code.trim().toUpperCase(),
+    seq: partForm.seq,
+    defaultName: partForm.defaultName,
+    sensors: partForm.sensors.filter((item: TypeMemberRequest) => !!item.sensorClassType),
+    devices: partForm.devices.filter((item: TypeMemberRequest) => !!item.deviceClassType),
+  };
+  try {
+    if (partDialog.mode === 'create') {
+      await createEquipmentPartClass(partDialog.classCode, payload);
+    } else {
+      await updateEquipmentPartClass(partDialog.classCode, partDialog.code, payload);
+    }
+    ElMessage.success(t('equipment.saved'));
+    partDialog.visible = false;
+    await load();
+  } catch (error) {
+    ElMessage.error((error as Error).message || t('equipment.saveFailed'));
+  }
+}
+
+async function removePart(row: EquipmentPartClassEntity) {
+  try {
+    await ElMessageBox.confirm(
+      t('equipment.partDeleteConfirm', { code: row.partClassCode }),
+      t('common.deleteTitle'), { type: 'warning' });
+  } catch {
+    return;
+  }
+  try {
+    await deleteEquipmentPartClass(row.equipmentClassCode || selectedType.value?.code || '', row.partClassCode);
     ElMessage.success(t('equipment.deleted'));
     await load();
   } catch (error) {
@@ -171,7 +279,8 @@ onMounted(load);
     </div>
 
     <div class="table-card" v-loading="loading">
-      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('equipment.empty')">
+      <el-table :data="filtered" border style="width: 100%" :empty-text="$t('equipment.empty')"
+        highlight-current-row @current-change="selectType">
         <el-table-column type="index" width="64" align="center" />
         <el-table-column prop="code" :label="$t('equipment.typeCode')" width="130">
           <template #default="{ row }"><span class="mono">{{ row.code }}</span></template>
@@ -184,17 +293,16 @@ onMounted(load);
               :title="$t(resolveEquipmentIcon(row.icon).i18nKey)" alt="" />
           </template>
         </el-table-column>
-        <el-table-column prop="sensorCount" :label="$t('equipment.sensorCount')" width="120" align="center" />
-        <el-table-column prop="deviceCount" :label="$t('equipment.deviceCount')" width="130" align="center" />
+        <el-table-column prop="partCount" :label="$t('equipment.partCount')" width="120" align="center" />
         <el-table-column prop="createTime" :label="$t('production.createDate')" min-width="170">
           <template #default="{ row }">{{ row.createTime ? row.createTime.replace('T', ' ').slice(0, 19) : '--' }}</template>
         </el-table-column>
         <el-table-column :label="$t('common.actions')" width="150" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" v-permission="'production:equipment_type:edit'" @click="openEdit(row)">
+            <el-button link type="primary" v-permission="'production:equipment_type:edit'" @click.stop="openEdit(row)">
               {{ $t('common.edit') }}
             </el-button>
-            <el-button link type="danger" v-permission="'production:equipment_type:delete'" @click="remove(row)">
+            <el-button link type="danger" v-permission="'production:equipment_type:delete'" @click.stop="remove(row)">
               {{ $t('common.delete') }}
             </el-button>
           </template>
@@ -202,8 +310,42 @@ onMounted(load);
       </el-table>
     </div>
 
+    <div class="part-section">
+      <div class="part-section__header">
+        <h3 class="part-section__title">{{ $t('equipment.partClasses') }}</h3>
+        <el-button type="primary" size="small" v-permission="'production:equipment_type:create'" @click="openPartCreate">
+          {{ $t('equipment.createPartClass') }}
+        </el-button>
+      </div>
+      <div class="table-card" v-loading="partLoading">
+        <el-table :data="partRows" border style="width: 100%"
+          :empty-text="selectedType ? $t('equipment.empty') : $t('equipment.selectTypeFirst')">
+          <el-table-column :label="$t('equipment.ownType')" width="130">
+            <template #default="{ row }"><span class="mono">{{ row.equipmentClassCode }}</span></template>
+          </el-table-column>
+          <el-table-column prop="seq" :label="$t('equipment.seq')" width="80" align="center" />
+          <el-table-column prop="partClassCode" :label="$t('equipment.partClassCode')" width="150">
+            <template #default="{ row }"><span class="mono">{{ row.partClassCode }}</span></template>
+          </el-table-column>
+          <el-table-column prop="partDefaultName" :label="$t('equipment.partDefaultName')" min-width="160" show-overflow-tooltip />
+          <el-table-column prop="sensorCount" :label="$t('equipment.sensorCount')" width="120" align="center" />
+          <el-table-column prop="deviceCount" :label="$t('equipment.deviceCount')" width="130" align="center" />
+          <el-table-column :label="$t('common.actions')" width="150" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" v-permission="'production:equipment_type:edit'" @click="openPartEdit(row)">
+                {{ $t('common.edit') }}
+              </el-button>
+              <el-button link type="danger" v-permission="'production:equipment_type:delete'" @click="removePart(row)">
+                {{ $t('common.delete') }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </div>
+
     <el-dialog v-model="dialog.visible"
-      :title="dialog.mode === 'create' ? $t('equipment.createType') : $t('equipment.editType')" width="820px">
+      :title="dialog.mode === 'create' ? $t('equipment.createType') : $t('equipment.editType')" width="640px">
       <el-form label-width="110px">
         <el-form-item :label="$t('equipment.typeCode')">
           <el-input v-model="form.code" :disabled="dialog.mode === 'edit'" maxlength="6" />
@@ -225,9 +367,30 @@ onMounted(load);
           </div>
           <div class="form-tip">{{ $t('equipment.iconTip') }}</div>
         </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialog.visible = false">{{ $t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="submit">{{ $t('common.save') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="partDialog.visible"
+      :title="partDialog.mode === 'create' ? $t('equipment.createPartClass') : $t('equipment.editPartClass')"
+      width="820px">
+      <el-form label-width="110px">
+        <el-form-item :label="$t('equipment.partClassCode')">
+          <el-input v-model="partForm.code" :disabled="partDialog.mode === 'edit'" maxlength="8" class="mono-input" />
+          <div class="form-tip">{{ $t('equipment.partCodeTip') }}</div>
+        </el-form-item>
+        <el-form-item :label="$t('equipment.seq')">
+          <el-input v-model.number="partForm.seq" type="number" class="seq-input" />
+        </el-form-item>
+        <el-form-item :label="$t('equipment.partDefaultName')">
+          <el-input v-model="partForm.defaultName" />
+        </el-form-item>
         <el-form-item :label="$t('equipment.sensorRules')">
           <div class="rule-list">
-            <div v-for="(item, index) in form.sensors" :key="index" class="rule-row">
+            <div v-for="(item, index) in partForm.sensors" :key="index" class="rule-row">
               <el-input v-model.number="item.seq" class="seq-input" type="number" :aria-label="$t('equipment.seq')" />
               <el-select v-model="item.sensorClassType" class="type-select" filterable :placeholder="$t('equipment.sensorType')">
                 <el-option v-for="type in sensorTypes" :key="type.classType"
@@ -241,7 +404,7 @@ onMounted(load);
         </el-form-item>
         <el-form-item :label="$t('equipment.deviceRules')">
           <div class="rule-list">
-            <div v-for="(item, index) in form.devices" :key="index" class="rule-row">
+            <div v-for="(item, index) in partForm.devices" :key="index" class="rule-row">
               <el-input v-model.number="item.seq" class="seq-input" type="number" :aria-label="$t('equipment.seq')" />
               <el-select v-model="item.deviceClassType" class="type-select" filterable :placeholder="$t('equipment.deviceType')">
                 <el-option v-for="type in deviceTypes" :key="type.type"
@@ -255,8 +418,8 @@ onMounted(load);
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog.visible = false">{{ $t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="submit">{{ $t('common.save') }}</el-button>
+        <el-button @click="partDialog.visible = false">{{ $t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="submitPart">{{ $t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -269,6 +432,7 @@ onMounted(load);
 .keyword-input { width: 240px; }
 .table-card { background: #fff; border: 1px solid #ebeef5; border-radius: 4px; padding: 4px; }
 .mono { font-family: monospace; }
+.mono-input :deep(input) { font-family: monospace; }
 .type-icon { width: 22px; height: 28px; vertical-align: middle; }
 .icon-picker { display: flex; flex-wrap: wrap; gap: 8px; }
 .icon-picker__item {
@@ -294,6 +458,9 @@ onMounted(load);
 .seq-input { width: 86px; }
 .type-select { width: 240px; }
 .name-input { width: 240px; }
+.part-section { margin-top: 24px; }
+.part-section__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.part-section__title { margin: 0; font-size: 16px; font-weight: 600; color: #303133; }
 :deep(.el-table th.el-table__cell) { background: #f5f7fa; color: #606266; font-weight: 600; }
 :deep(.el-table .cell) { font-size: 13px; }
 </style>

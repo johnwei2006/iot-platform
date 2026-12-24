@@ -16,9 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
-/** 装备类型字典接口：全局维护，不做机构过滤。 */
+/** 装备类型字典接口：全局维护，不做机构过滤；规格维护在部件类型子接口。 */
 @RestController
 @RequestMapping("/api/equipment-types")
 public class EquipmentClassController {
@@ -39,12 +37,27 @@ public class EquipmentClassController {
         return ApiResponse.success(service.detail(code));
     }
 
-    @GetMapping("/{code}/members")
+    @GetMapping("/{code}/part-classes")
     @RequirePerm({"production:equipment_type:page", "production:equipment_type:view",
             "iot:equipment:page", "iot:equipment:view", "iot:equipment:edit"})
-    public ApiResponse<?> members(@PathVariable String code) {
-        EquipmentDtos.EquipmentTypeDetail detail = service.detail(code);
-        return ApiResponse.success(Map.of("sensors", detail.getSensors(), "devices", detail.getDevices()));
+    public ApiResponse<?> partClasses(@PathVariable String code) {
+        return ApiResponse.success(service.listPartClasses(code));
+    }
+
+    @GetMapping("/{code}/part-classes/{partClassCode}")
+    @RequirePerm({"production:equipment_type:page", "production:equipment_type:view",
+            "iot:equipment:page", "iot:equipment:view", "iot:equipment:edit"})
+    public ApiResponse<?> partClassDetail(@PathVariable String code,
+                                          @PathVariable String partClassCode) {
+        return ApiResponse.success(service.partClassDetail(code, partClassCode));
+    }
+
+    @GetMapping("/{code}/part-classes/{partClassCode}/members")
+    @RequirePerm({"production:equipment_type:page", "production:equipment_type:view",
+            "iot:equipment:page", "iot:equipment:view", "iot:equipment:edit"})
+    public ApiResponse<?> partClassMembers(@PathVariable String code,
+                                           @PathVariable String partClassCode) {
+        return ApiResponse.success(service.partClassMembers(code, partClassCode));
     }
 
     @PostMapping
@@ -66,6 +79,31 @@ public class EquipmentClassController {
     @RequirePerm({"production:equipment_type:delete"})
     public ApiResponse<?> delete(@PathVariable String code) {
         service.delete(code);
+        return ApiResponse.success(null);
+    }
+
+    @PostMapping("/{code}/part-classes")
+    @RequirePerm({"production:equipment_type:create"})
+    public ApiResponse<?> createPartClass(@PathVariable String code,
+                                          @RequestBody EquipmentDtos.PartClassSaveRequest request,
+                                          HttpServletRequest servletRequest) {
+        String subject = (String) servletRequest.getAttribute("subject");
+        return ApiResponse.success(service.createPartClass(code, request, subject));
+    }
+
+    @PutMapping("/{code}/part-classes/{partClassCode}")
+    @RequirePerm({"production:equipment_type:edit"})
+    public ApiResponse<?> updatePartClass(@PathVariable String code,
+                                          @PathVariable String partClassCode,
+                                          @RequestBody EquipmentDtos.PartClassSaveRequest request) {
+        return ApiResponse.success(service.updatePartClass(code, partClassCode, request));
+    }
+
+    @DeleteMapping("/{code}/part-classes/{partClassCode}")
+    @RequirePerm({"production:equipment_type:delete"})
+    public ApiResponse<?> deletePartClass(@PathVariable String code,
+                                          @PathVariable String partClassCode) {
+        service.deletePartClass(code, partClassCode);
         return ApiResponse.success(null);
     }
 

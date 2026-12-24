@@ -8,9 +8,12 @@ import {
   availableEquipmentMembers,
   getEquipment,
   listEquipments,
+  type AvailableEquipmentMembers,
   type EquipmentDetail,
   type EquipmentEntity,
 } from '@/api/iot/equipment';
+import type { SensorEntity } from '@/api/iot/sensor';
+import type { DeviceCtrlEntity } from '@/api/iot/device';
 import { listSensorClassType, type SensorClassTypeDict } from '@/api/iot/sensor';
 import { listDeviceClassType, type DeviceClassTypeDict } from '@/api/iot/device';
 import type {
@@ -78,18 +81,35 @@ async function loadEquipment(id: string) {
       ElMessage.error(t('equipment.loadFailed'));
       return;
     }
-    const [availableRes, sensorTypeRes, deviceTypeRes] = await Promise.all([
-      availableEquipmentMembers(loaded.equipment.classCode),
+    // 候选成员按装备各部件类型分别拉取后合并（同一传感器/设备可能出现在多个部件类型下）
+    const partClassCodes = [...new Set((loaded.parts ?? [])
+      .map((part) => part.part.partClassCode)
+      .filter(Boolean))];
+    const [sensorTypeRes, deviceTypeRes, ...memberResults] = await Promise.all([
       listSensorClassType(),
       listDeviceClassType(),
+      ...partClassCodes.map((partClassCode) =>
+        availableEquipmentMembers(loaded.equipment.classCode, partClassCode)
+          .catch(() => undefined)),
     ]);
-    const candidates = availableRes.data ?? { sensors: [], devices: [] };
+    const candidateMap = new Map<string, SensorEntity | DeviceCtrlEntity>();
+    for (const res of memberResults) {
+      if (!res?.data) continue;
+      for (const sensor of res.data.sensors ?? []) candidateMap.set(sensor.id, sensor);
+      for (const device of res.data.devices ?? []) candidateMap.set(device.id, device);
+    }
+    const candidates: AvailableEquipmentMembers = { sensors: [], devices: [] };
+    for (const item of candidateMap.values()) {
+      if ('sensorCode' in item) candidates.sensors.push(item);
+      else candidates.devices.push(item);
+    }
     const sensorTypes = sensorTypeRes.data ?? [];
     const deviceTypes = deviceTypeRes.data ?? [];
     sensorRows.value = (loaded.sensors ?? []).map((row) => {
       const entity = candidates.sensors.find((item) => item.id === row.sensorId);
       return {
         ...row,
+        name: row.sensorName,
         entity,
         classType: entity?.sensorClassType,
         typeName: sensorTypes.find((item) => item.classType === entity?.sensorClassType)?.classTypeName
@@ -100,6 +120,7 @@ async function loadEquipment(id: string) {
       const entity = candidates.devices.find((item) => item.id === row.deviceId);
       return {
         ...row,
+        name: row.deviceName,
         entity,
         classType: entity?.deviceClassType,
         typeName: deviceTypes.find((item) => item.type === entity?.deviceClassType)?.typeName

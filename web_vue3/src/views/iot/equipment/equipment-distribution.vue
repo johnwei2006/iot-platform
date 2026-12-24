@@ -21,8 +21,7 @@ const classes = ref<EquipmentClassEntity[]>([]);
 const classMap = computed(() => new Map(classes.value.map((item) => [item.code, item.defaultName || item.code])));
 const classIconMap = computed(() => new Map(classes.value.map((item) => [item.code, item.icon])));
 const located = computed(() => equipments.value.filter((row) => !!resolveCenter(row.longitude, row.latitude)));
-const sensorTotal = computed(() => equipments.value.reduce((sum, row) => sum + (row.sensorCount ?? 0), 0));
-const deviceTotal = computed(() => equipments.value.reduce((sum, row) => sum + (row.deviceCount ?? 0), 0));
+const partTotal = computed(() => equipments.value.reduce((sum, row) => sum + (row.partCount ?? 0), 0));
 
 const typeStats = computed(() => {
   const counts = new Map<string, { code: string; label: string; icon: string; count: number }>();
@@ -87,12 +86,8 @@ onMounted(load);
                 <span class="cockpit-tile__label">已定位</span>
               </div>
               <div class="cockpit-tile">
-                <span class="cockpit-tile__value">{{ sensorTotal }}</span>
-                <span class="cockpit-tile__label">传感器</span>
-              </div>
-              <div class="cockpit-tile">
-                <span class="cockpit-tile__value">{{ deviceTotal }}</span>
-                <span class="cockpit-tile__label">控制设备</span>
+                <span class="cockpit-tile__value">{{ partTotal }}</span>
+                <span class="cockpit-tile__label">部件</span>
               </div>
             </div>
           </div>

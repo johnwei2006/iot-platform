@@ -42,9 +42,11 @@ public class EquipmentController {
 
     @GetMapping("/available-members")
     @RequirePerm({"production:equipment:page", "iot:equipment:page", "iot:equipment:edit"})
-    public ApiResponse<?> availableMembers(@RequestParam String classCode, HttpServletRequest request) {
+    public ApiResponse<?> availableMembers(@RequestParam String classCode,
+                                           @RequestParam String partClassCode,
+                                           HttpServletRequest request) {
         ScopeContexts ctx = ScopeContexts.of(request);
-        return ApiResponse.success(service.availableMembers(classCode, ctx.orgPrefix()));
+        return ApiResponse.success(service.availableMembers(classCode, partClassCode, ctx.orgPrefix()));
     }
 
     @GetMapping("/{id}")

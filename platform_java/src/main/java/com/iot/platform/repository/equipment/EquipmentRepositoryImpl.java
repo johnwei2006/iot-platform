@@ -3,12 +3,10 @@ package com.iot.platform.repository.equipment;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.iot.platform.mapper.EquipmentDeviceMapper;
 import com.iot.platform.mapper.EquipmentMapper;
-import com.iot.platform.mapper.EquipmentSensorMapper;
+import com.iot.platform.mapper.EquipmentPartMapper;
 import com.iot.platform.model.Equipment;
-import com.iot.platform.model.EquipmentDevice;
-import com.iot.platform.model.EquipmentSensor;
+import com.iot.platform.model.EquipmentPart;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,16 +17,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 装备仓储实现；成员明细按装备整体覆盖写入。 */
+/** 装备仓储实现；部件实例与成员明细由 EquipmentPartRepository 维护。 */
 @Repository
 public class EquipmentRepositoryImpl implements EquipmentRepository {
 
     @Autowired
     private EquipmentMapper mapper;
     @Autowired
-    private EquipmentSensorMapper sensorMapper;
-    @Autowired
-    private EquipmentDeviceMapper deviceMapper;
+    private EquipmentPartMapper partMapper;
 
     @Override
     public List<Equipment> findAll() {
@@ -113,39 +109,14 @@ public class EquipmentRepositoryImpl implements EquipmentRepository {
     @Override
     @Transactional
     public void deleteById(String id) {
-        deleteChildren(id);
         mapper.deleteById(id);
     }
 
     @Override
-    public List<EquipmentSensor> findSensorsByEquipmentId(String equipmentId) {
-        return sensorMapper.selectList(Wrappers.<EquipmentSensor>lambdaQuery()
-                .eq(EquipmentSensor::getEquipmentId, equipmentId)
-                .orderByAsc(EquipmentSensor::getSeq));
-    }
-
-    @Override
-    public List<EquipmentDevice> findDevicesByEquipmentId(String equipmentId) {
-        return deviceMapper.selectList(Wrappers.<EquipmentDevice>lambdaQuery()
-                .eq(EquipmentDevice::getEquipmentId, equipmentId)
-                .orderByAsc(EquipmentDevice::getSeq));
-    }
-
-    @Override
-    public Map<String, Integer> countSensorsByEquipmentIds() {
-        return countByEquipmentId(sensorMapper.selectMaps(new QueryWrapper<EquipmentSensor>()
+    public Map<String, Integer> countPartsByEquipmentIds() {
+        List<Map<String, Object>> rows = partMapper.selectMaps(new QueryWrapper<EquipmentPart>()
                 .select("equipment_id AS groupKey", "COUNT(*) AS cnt")
-                .groupBy("equipment_id")));
-    }
-
-    @Override
-    public Map<String, Integer> countDevicesByEquipmentIds() {
-        return countByEquipmentId(deviceMapper.selectMaps(new QueryWrapper<EquipmentDevice>()
-                .select("equipment_id AS groupKey", "COUNT(*) AS cnt")
-                .groupBy("equipment_id")));
-    }
-
-    private Map<String, Integer> countByEquipmentId(List<Map<String, Object>> rows) {
+                .groupBy("equipment_id"));
         Map<String, Integer> result = new HashMap<>();
         for (Map<String, Object> row : rows) {
             Object key = row.get("groupKey");
@@ -156,53 +127,5 @@ public class EquipmentRepositoryImpl implements EquipmentRepository {
             result.put(String.valueOf(key), ((Number) count).intValue());
         }
         return result;
-    }
-
-    @Override
-    @Transactional
-    public void replaceSensors(String equipmentId, List<EquipmentSensor> rows) {
-        sensorMapper.delete(Wrappers.<EquipmentSensor>lambdaQuery()
-                .eq(EquipmentSensor::getEquipmentId, equipmentId));
-        if (rows == null) {
-            return;
-        }
-        for (EquipmentSensor row : rows) {
-            if (row.getId() == null || row.getId().isEmpty()) {
-                row.setId(UUID.randomUUID().toString());
-            }
-            row.setEquipmentId(equipmentId);
-            if (row.getSeq() == null) {
-                row.setSeq(0);
-            }
-            sensorMapper.insert(row);
-        }
-    }
-
-    @Override
-    @Transactional
-    public void replaceDevices(String equipmentId, List<EquipmentDevice> rows) {
-        deviceMapper.delete(Wrappers.<EquipmentDevice>lambdaQuery()
-                .eq(EquipmentDevice::getEquipmentId, equipmentId));
-        if (rows == null) {
-            return;
-        }
-        for (EquipmentDevice row : rows) {
-            if (row.getId() == null || row.getId().isEmpty()) {
-                row.setId(UUID.randomUUID().toString());
-            }
-            row.setEquipmentId(equipmentId);
-            if (row.getSeq() == null) {
-                row.setSeq(0);
-            }
-            deviceMapper.insert(row);
-        }
-    }
-
-    @Override
-    public void deleteChildren(String equipmentId) {
-        sensorMapper.delete(Wrappers.<EquipmentSensor>lambdaQuery()
-                .eq(EquipmentSensor::getEquipmentId, equipmentId));
-        deviceMapper.delete(Wrappers.<EquipmentDevice>lambdaQuery()
-                .eq(EquipmentDevice::getEquipmentId, equipmentId));
     }
 }
