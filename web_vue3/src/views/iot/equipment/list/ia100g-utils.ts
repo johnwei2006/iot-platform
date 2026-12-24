@@ -1,5 +1,5 @@
 import type { DeviceClassDict } from '@/api/iot/device';
-import type { EquipmentDetail } from '@/api/iot/equipment';
+import type { EquipmentDetail, EquipmentPartDetail } from '@/api/iot/equipment';
 import type { EquipmentDeviceRow, EquipmentSensorRow } from './page-props';
 
 export type IaSensorKey =
@@ -48,6 +48,30 @@ export interface IaAlarm {
   severe: boolean;
 }
 
+/** 未匹配已知槽位 key 的成员兜底展示（不可控，仅显示实时值） */
+export interface IaExtraSensor {
+  name: string;
+  code: string;
+  value: number | null;
+  unit: string;
+}
+
+export interface IaExtraDevice {
+  name: string;
+  code: string;
+}
+
+/** 部件面板：按装备部件实例聚合的传感器/控制设备展示与操作 */
+export interface IaPartGroup {
+  partClassCode: string;
+  partName: string;
+  seq: number;
+  sensors: IaSensorSlot[];
+  devices: IaDeviceSlot[];
+  extraSensors: IaExtraSensor[];
+  extraDevices: IaExtraDevice[];
+}
+
 export interface IaHmiModel {
   equipmentName: string;
   equipmentCode: string;
@@ -55,6 +79,7 @@ export interface IaHmiModel {
   lastRefresh: string;
   sensors: Record<IaSensorKey, IaSensorSlot>;
   devices: Record<IaDeviceKey, IaDeviceSlot>;
+  parts: IaPartGroup[];
   mode: string;
   pidOn: boolean;
   severeAlarm: boolean;
@@ -107,16 +132,25 @@ const DEVICE_NAMES: Record<IaDeviceKey, string> = {
   debugEntry: '单机调试',
 };
 
-function sensorOf(rows: EquipmentSensorRow[], key: IaSensorKey): EquipmentSensorRow | undefined {
-  return rows.find((row) => row.name === SENSOR_NAMES[key]
+/** 行 → 已知槽位 key 反查（名称或编码后缀匹配），供部件面板分组使用 */
+function sensorKeyOf(row: EquipmentSensorRow): IaSensorKey | undefined {
+  return (Object.keys(SENSOR_NAMES) as IaSensorKey[]).find((key) => row.name === SENSOR_NAMES[key]
     || row.sensorCode?.endsWith(`_${key}`)
     || row.entity?.sensorCode?.endsWith(`_${key}`));
 }
 
-function deviceOf(rows: EquipmentDeviceRow[], key: IaDeviceKey): EquipmentDeviceRow | undefined {
-  return rows.find((row) => row.name === DEVICE_NAMES[key]
+function deviceKeyOf(row: EquipmentDeviceRow): IaDeviceKey | undefined {
+  return (Object.keys(DEVICE_NAMES) as IaDeviceKey[]).find((key) => row.name === DEVICE_NAMES[key]
     || row.deviceCode?.endsWith(`_${key}`)
     || row.entity?.deviceCode?.endsWith(`_${key}`));
+}
+
+function sensorOf(rows: EquipmentSensorRow[], key: IaSensorKey): EquipmentSensorRow | undefined {
+  return rows.find((row) => sensorKeyOf(row) === key);
+}
+
+function deviceOf(rows: EquipmentDeviceRow[], key: IaDeviceKey): EquipmentDeviceRow | undefined {
+  return rows.find((row) => deviceKeyOf(row) === key);
 }
 
 function valueOf(row: EquipmentSensorRow | undefined, realtime: IaRealtimeMap): number | null {
@@ -180,6 +214,88 @@ function deviceSlot(
   };
 }
 
+/**
+ * 按装备部件实例聚合面板：行优先按 partId 归组，兜底 partClassCode，
+ * 再兜底主机（IA100G01）或第一个部件；部件缺失时全部行归入一个主机组。
+ */
+export function buildPartGroups(
+  page: IaPageData,
+  realtime: IaRealtimeMap,
+  statusMap: IaDeviceStatus,
+  classMap: IaClassMap,
+  applying: Set<string>,
+  translate: IaTranslate,
+): IaPartGroup[] {
+  const newGroup = (partClassCode: string, partName: string, seq: number): IaPartGroup => ({
+    partClassCode, partName, seq, sensors: [], devices: [], extraSensors: [], extraDevices: [],
+  });
+
+  const parts = [...(page.detail.parts ?? [])]
+    .sort((a, b) => (a.part.seq ?? 0) - (b.part.seq ?? 0));
+  if (!parts.length) {
+    const group = newGroup('IA100G01', translate('equipment.ia100gHmi.hostSection'), 1);
+    for (const row of page.sensors) {
+      const key = sensorKeyOf(row);
+      if (key) group.sensors.push(sensorSlot(key, row, realtime));
+      else group.extraSensors.push({
+        name: row.name || row.sensorCode || '--', code: row.sensorCode || '',
+        value: valueOf(row, realtime), unit: unitOf(row, realtime),
+      });
+    }
+    for (const row of page.devices) {
+      const key = deviceKeyOf(row);
+      if (key) group.devices.push(deviceSlot(key, row, statusMap, classMap, applying, translate));
+      else group.extraDevices.push({ name: row.name || row.deviceCode || '--', code: row.deviceCode || '' });
+    }
+    return [group];
+  }
+
+  const byId = new Map<string, EquipmentPartDetail>();
+  const byClass = new Map<string, EquipmentPartDetail>();
+  for (const part of parts) {
+    if (part.part.id) byId.set(part.part.id, part);
+    byClass.set(part.part.partClassCode, part);
+  }
+  const fallbackPart = parts.find((part) => part.part.partClassCode === 'IA100G01') ?? parts[0];
+  const resolvePart = (row: { partId?: string; partClassCode?: string }): EquipmentPartDetail => {
+    if (row.partId && byId.has(row.partId)) return byId.get(row.partId)!;
+    if (row.partClassCode && byClass.has(row.partClassCode)) return byClass.get(row.partClassCode)!;
+    return fallbackPart;
+  };
+
+  const groups = new Map<EquipmentPartDetail, IaPartGroup>();
+  for (const part of parts) {
+    groups.set(part, newGroup(
+      part.part.partClassCode,
+      part.part.partName || part.part.partClassCode,
+      part.part.seq ?? 0,
+    ));
+  }
+
+  for (const row of page.sensors) {
+    const group = groups.get(resolvePart(row))!;
+    const key = sensorKeyOf(row);
+    if (key) group.sensors.push(sensorSlot(key, row, realtime));
+    else group.extraSensors.push({
+      name: row.name || row.sensorCode || '--', code: row.sensorCode || '',
+      value: valueOf(row, realtime), unit: unitOf(row, realtime),
+    });
+  }
+  for (const row of page.devices) {
+    const group = groups.get(resolvePart(row))!;
+    const key = deviceKeyOf(row);
+    if (key) group.devices.push(deviceSlot(key, row, statusMap, classMap, applying, translate));
+    else group.extraDevices.push({ name: row.name || row.deviceCode || '--', code: row.deviceCode || '' });
+  }
+
+  const result = [...groups.values()];
+  for (const group of result) {
+    group.sensors.sort((a, b) => (a.row?.seq ?? 0) - (b.row?.seq ?? 0));
+    group.devices.sort((a, b) => (a.row?.seq ?? 0) - (b.row?.seq ?? 0));
+  }
+  return result;
+}
+
 export function buildIa100gModel(
   page: IaPageData,
   realtime: IaRealtimeMap,
@@ -229,6 +345,7 @@ export function buildIa100gModel(
     lastRefresh,
     sensors,
     devices,
+    parts: buildPartGroups(page, realtime, statusMap, classMap, applying, translate),
     mode,
     pidOn: devices.pidMode.on,
     severeAlarm,

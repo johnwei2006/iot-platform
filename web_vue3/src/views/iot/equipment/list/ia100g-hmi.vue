@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { formatSensor, type IaDeviceKey, type IaHmiModel, type IaSensorKey, type IaSensorSlot } from './ia100g-utils';
+import { computed } from 'vue';
+import { formatSensor, type IaDeviceKey, type IaDeviceSlot, type IaHmiModel, type IaSensorSlot } from './ia100g-utils';
 
 const props = defineProps<{ model: IaHmiModel; canControl: boolean }>();
 const emit = defineEmits<{
@@ -11,6 +12,8 @@ const emit = defineEmits<{
   'open-info': [];
 }>();
 
+const SETPOINT_KEYS: IaDeviceKey[] = ['ozoneSetpoint', 'currentSetpoint', 'coolTempSetpoint'];
+
 function send(key: IaDeviceKey, action: string, value?: string): void {
   if (!props.canControl) return;
   emit('command', { key, action, value });
@@ -20,21 +23,35 @@ function toggle(key: IaDeviceKey): void {
   send(key, props.model.devices[key].on ? 'OFF' : 'ON');
 }
 
-function history(key: IaSensorKey): void {
-  const slot = props.model.sensors[key];
+function isSetpoint(key: IaDeviceKey): boolean {
+  return SETPOINT_KEYS.includes(key);
+}
+
+function history(slot: IaSensorSlot): void {
   if (slot.row?.entity) emit('open-history', slot);
 }
 
-function sensorPairs(keys: IaSensorKey[]): IaSensorSlot[] {
-  return keys.map((key) => props.model.sensors[key]);
-}
+/** 工艺流程条：电源 → 制氧机 → 冷水机 → 臭氧输出 */
+const flowDevices = () => [props.model.devices.ozonePower, props.model.devices.oxygenGen, props.model.devices.cooler];
 
-const mainSensors = () => sensorPairs(['ozoneConcentration', 'ozoneOutput', 'workingCurrent', 'runtimeHours']);
-const oxygenSensors = () => sensorPairs(['oxygenConcentration', 'oxygenFlow', 'oxygenPressure', 'coolOutTemp']);
-const waterSensors = () => sensorPairs(['coolInTemp', 'coolFlow', 'coolPressure', 'waterFlowSwitch']);
-const envSensors = () => sensorPairs(['envTemp', 'envHumidity', 'powerVoltage', 'powerCurrent', 'powerFrequency', 'powerPower']);
-const flowDevices = () => [props.model.devices.ozonePower, props.model.devices.oxygenGen, props.model.devices.cooler, props.model.devices.fan];
-const setpointKeys: IaDeviceKey[] = ['ozoneSetpoint', 'currentSetpoint', 'coolTempSetpoint'];
+/** 节点间连接段介质：氧气 → 臭氧气 → 臭氧气；流动随上游设备启停 */
+const FLOW_PIPES = ['air', 'ozone', 'ozone'] as const;
+
+/** 主机面板只保留风扇开关与工作电流设定，其余控制已在右侧系统卡展示 */
+const hostSwitchesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
+  part.devices.filter((item) => item.key === 'fan');
+const hostSetpointsOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
+  part.devices.filter((item) => item.key === 'currentSetpoint');
+
+/** 主机部件（左侧传感器 / 右侧控制），其余部件进下方 2×2 网格 */
+const hostGroup = computed(() => props.model.parts.find((part) => part.partClassCode === 'IA100G01')
+  ?? props.model.parts[0]);
+const otherParts = computed(() => props.model.parts.filter((part) => part !== hostGroup.value));
+const switchDevicesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
+  part.devices.filter((item) => !isSetpoint(item.key));
+const setpointDevicesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
+  part.devices.filter((item) => isSetpoint(item.key));
+
 const modeKeySuffix: Record<string, string> = {
   AUTO: 'Auto', DEBUG: 'Debug', CYCLE: 'Cycle', TIMER: 'Timer',
 };
@@ -92,67 +109,152 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
             </div>
 
             <div class="ia-flow">
-              <div v-for="(slot, index) in flowDevices()" :key="slot.key" class="ia-flow-node">
-                <div class="ia-flow-line" :class="{ flowing: slot.on }" />
-                <button type="button" class="ia-flow-box" :class="slot.on ? 'on' : 'off'"
-                  :disabled="!canControl || !slot.row?.entity || slot.applying" @click="toggle(slot.key)">
-                  <span class="ia-flow-icon">{{ index + 1 }}</span>
-                  <span class="ia-flow-name">{{ slot.name }}</span>
-                  <span class="ia-flow-status">{{ slot.status }}</span>
-                </button>
-              </div>
-              <div class="ia-flow-output">
-                <span class="ia-flow-output-label">{{ $t('equipment.ia100gHmi.ozoneOutput') }}</span>
-                <strong>{{ formatSensor(model.sensors.ozoneConcentration) }}</strong>
+              <template v-for="(slot, index) in flowDevices()" :key="slot.key">
+                <div class="ia-flow-node">
+                  <button type="button" class="ia-flow-box" :class="[slot.on ? 'on' : 'off', { cool: slot.key === 'cooler' }]"
+                    :disabled="!canControl || !slot.row?.entity || slot.applying" @click="toggle(slot.key)">
+                    <span class="ia-flow-step">{{ index + 1 }}</span>
+                    <span class="ia-flow-icon">
+                      <svg v-if="slot.key === 'ozonePower'" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M13 2 5.5 13.5H10L8.8 22 18.5 10H13L14.5 2Z" />
+                      </svg>
+                      <svg v-else-if="slot.key === 'oxygenGen'" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" aria-hidden="true">
+                        <rect x="7" y="6" width="10" height="15" rx="4.5" />
+                        <path d="M12 6V2.5" stroke-linecap="round" />
+                        <circle cx="10.2" cy="11" r="1.1" fill="currentColor" stroke="none" />
+                        <circle cx="13.8" cy="15" r="1.1" fill="currentColor" stroke="none" />
+                        <circle cx="10.8" cy="18.4" r="1.1" fill="currentColor" stroke="none" />
+                      </svg>
+                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" aria-hidden="true">
+                        <path d="M12 3v18M3 12h18M5.5 5.5l13 13M18.5 5.5l-13 13" />
+                      </svg>
+                    </span>
+                    <span class="ia-flow-name">{{ slot.name }}</span>
+                    <span class="ia-flow-status"><i class="ia-flow-led" />{{ slot.status }}</span>
+                  </button>
+                </div>
+                <div class="ia-flow-pipe" :class="[FLOW_PIPES[index], { flowing: slot.on }]" aria-hidden="true" />
+              </template>
+              <div class="ia-flow-node">
+                <div class="ia-flow-output"
+                  :class="{ active: model.devices.cooler.on && model.sensors.ozoneConcentration.online }">
+                  <span class="ia-flow-output-label">{{ $t('equipment.ia100gHmi.ozoneOutput') }}</span>
+                  <strong>{{ formatSensor(model.sensors.ozoneConcentration) }}</strong>
+                </div>
               </div>
             </div>
 
-            <div class="ia-section-title">{{ $t('equipment.ia100gHmi.coreParams') }}<span>{{ $t('equipment.ia100gHmi.live') }}</span></div>
-            <div class="ia-sensor-grid">
-              <button v-for="slot in mainSensors()" :key="slot.key" type="button" class="ia-sensor-card"
-                :disabled="!slot.row?.entity" @click="history(slot.key)">
-                <span class="ia-sensor-name">{{ slot.name }}</span>
-                <span class="ia-sensor-value">{{ formatSensor(slot) }}</span>
-                <span class="ia-sensor-code">{{ slot.code || $t('equipment.ia100gHmi.notConfigured') }}</span>
-              </button>
+            <div v-if="hostGroup" class="ia-card ia-part-panel ia-host-panel">
+              <div class="ia-section-title">
+                {{ hostGroup.partName }}
+                <span class="ia-part-code">{{ hostGroup.partClassCode }}</span>
+              </div>
+              <div class="ia-host-split">
+                <div class="ia-host-col">
+                  <div class="ia-host-col-label">{{ $t('equipment.ia100gHmi.partSensors') }}</div>
+                  <div v-if="hostGroup.sensors.length || hostGroup.extraSensors.length" class="ia-sensor-grid compact">
+                    <button v-for="slot in hostGroup.sensors" :key="slot.key" type="button" class="ia-sensor-card"
+                      :disabled="!slot.row?.entity" @click="history(slot)">
+                      <span class="ia-sensor-name">{{ slot.name }}</span>
+                      <span class="ia-sensor-value">{{ formatSensor(slot) }}</span>
+                    </button>
+                    <div v-for="(extra, index) in hostGroup.extraSensors" :key="`host-extra-s-${index}`" class="ia-sensor-card">
+                      <span class="ia-sensor-name">{{ extra.name }}</span>
+                      <span class="ia-sensor-value">{{ extra.value === null ? '--' : `${extra.value}${extra.unit ? ` ${extra.unit}` : ''}` }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="ia-host-col">
+                  <div class="ia-host-col-label">{{ $t('equipment.ia100gHmi.partControls') }}</div>
+                  <div v-for="slot in hostSwitchesOf(hostGroup)"
+                    :key="slot.key" class="ia-device-row">
+                    <span class="ia-device-meta">
+                      <span class="ia-device-name">{{ slot.name }}<span v-if="slot.applying" class="ia-applying">…</span></span>
+                      <span class="ia-device-status">{{ slot.status }}</span>
+                    </span>
+                    <button type="button" class="ia-mini-btn" :class="slot.on ? 'amber' : ''"
+                      :disabled="!canControl || !slot.row?.entity || slot.applying" @click="toggle(slot.key)">
+                      {{ slot.on ? $t('equipment.ia100gHmi.stop') : $t('equipment.ia100gHmi.start') }}
+                    </button>
+                  </div>
+                  <div v-for="slot in hostSetpointsOf(hostGroup)"
+                    :key="`host-set-${slot.key}`" class="ia-device-row">
+                    <span class="ia-device-meta">
+                      <span class="ia-device-name">{{ slot.name }}</span>
+                      <span class="ia-device-status">{{ slot.status || '--' }}</span>
+                    </span>
+                    <button type="button" class="ia-mini-btn amber"
+                      :disabled="!canControl || !slot.row?.entity" @click="emit('open-setpoint', slot.key)">
+                      {{ $t('equipment.ia100gHmi.set') }}
+                    </button>
+                  </div>
+                  <div v-for="(extra, index) in hostGroup.extraDevices" :key="`host-extra-d-${index}`" class="ia-device-row">
+                    <span class="ia-device-meta">
+                      <span class="ia-device-name">{{ extra.name }}</span>
+                      <span class="ia-device-status">{{ extra.code || '--' }}</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div class="ia-three-col">
-              <div>
-                <div class="ia-section-title">{{ $t('equipment.ia100gHmi.oxygenSection') }}</div>
-                <div class="ia-sensor-grid compact">
-                  <button v-for="slot in oxygenSensors()" :key="slot.key" type="button" class="ia-sensor-card"
-                    :disabled="!slot.row?.entity" @click="history(slot.key)">
+            <div class="ia-part-grid">
+              <div v-for="part in otherParts" :key="part.partClassCode" class="ia-card ia-part-panel">
+                <div class="ia-section-title">
+                  {{ part.partName }}
+                  <span class="ia-part-code">{{ part.partClassCode }}</span>
+                </div>
+
+                <div v-if="part.sensors.length || part.extraSensors.length" class="ia-sensor-grid compact">
+                  <button v-for="slot in part.sensors" :key="slot.key" type="button" class="ia-sensor-card"
+                    :disabled="!slot.row?.entity" @click="history(slot)">
                     <span class="ia-sensor-name">{{ slot.name }}</span>
                     <span class="ia-sensor-value">{{ formatSensor(slot) }}</span>
+                  </button>
+                  <div v-for="(extra, index) in part.extraSensors" :key="`extra-s-${index}`" class="ia-sensor-card">
+                    <span class="ia-sensor-name">{{ extra.name }}</span>
+                    <span class="ia-sensor-value">{{ extra.value === null ? '--' : `${extra.value}${extra.unit ? ` ${extra.unit}` : ''}` }}</span>
+                  </div>
+                </div>
+
+                <div v-for="slot in switchDevicesOf(part)"
+                  :key="slot.key" class="ia-device-row">
+                  <span class="ia-device-meta">
+                    <span class="ia-device-name">{{ slot.name }}<span v-if="slot.applying" class="ia-applying">…</span></span>
+                    <span class="ia-device-status">{{ slot.status }}</span>
+                  </span>
+                  <button type="button" class="ia-mini-btn" :class="slot.on ? 'amber' : ''"
+                    :disabled="!canControl || !slot.row?.entity || slot.applying" @click="toggle(slot.key)">
+                    {{ slot.on ? $t('equipment.ia100gHmi.stop') : $t('equipment.ia100gHmi.start') }}
                   </button>
                 </div>
-              </div>
-              <div>
-                <div class="ia-section-title">{{ $t('equipment.ia100gHmi.waterSection') }}</div>
-                <div class="ia-sensor-grid compact">
-                  <button v-for="slot in waterSensors()" :key="slot.key" type="button" class="ia-sensor-card"
-                    :disabled="!slot.row?.entity" @click="history(slot.key)">
-                    <span class="ia-sensor-name">{{ slot.name }}</span>
-                    <span class="ia-sensor-value">{{ formatSensor(slot) }}</span>
+
+                <div v-for="slot in setpointDevicesOf(part)"
+                  :key="`set-${slot.key}`" class="ia-device-row">
+                  <span class="ia-device-meta">
+                    <span class="ia-device-name">{{ slot.name }}</span>
+                    <span class="ia-device-status">{{ slot.status || '--' }}</span>
+                  </span>
+                  <button type="button" class="ia-mini-btn amber"
+                    :disabled="!canControl || !slot.row?.entity" @click="emit('open-setpoint', slot.key)">
+                    {{ $t('equipment.ia100gHmi.set') }}
                   </button>
                 </div>
-              </div>
-              <div>
-                <div class="ia-section-title">{{ $t('equipment.ia100gHmi.envPowerSection') }}</div>
-                <div class="ia-sensor-grid compact">
-                  <button v-for="slot in envSensors()" :key="slot.key" type="button" class="ia-sensor-card"
-                    :disabled="!slot.row?.entity" @click="history(slot.key)">
-                    <span class="ia-sensor-name">{{ slot.name }}</span>
-                    <span class="ia-sensor-value">{{ formatSensor(slot) }}</span>
-                  </button>
+
+                <div v-for="(extra, index) in part.extraDevices" :key="`extra-d-${index}`" class="ia-device-row">
+                  <span class="ia-device-meta">
+                    <span class="ia-device-name">{{ extra.name }}</span>
+                    <span class="ia-device-status">{{ extra.code || '--' }}</span>
+                  </span>
                 </div>
               </div>
             </div>
           </section>
 
           <aside class="ia-card ia-control-card">
-            <div class="ia-section-title">{{ $t('equipment.ia100gHmi.controlSection') }}<span>{{ canControl ? $t('equipment.ia100gHmi.controllable') : $t('equipment.ia100gHmi.readOnly') }}</span></div>
+            <div class="ia-section-title">{{ $t('equipment.ia100gHmi.hostSection') }}<span>{{ canControl ? $t('equipment.ia100gHmi.controllable') : $t('equipment.ia100gHmi.readOnly') }}</span></div>
             <div class="ia-primary-actions">
               <button type="button" class="ia-action start" :disabled="!canControl || !model.canStart || !model.devices.ozonePower.row?.entity"
                 @click="send('ozonePower', 'ON')">{{ $t('equipment.ia100gHmi.start') }}</button>
@@ -180,17 +282,6 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
                 @click="send('pidMode', 'PID_MANUAL')">{{ $t('equipment.ia100gHmi.pidManual') }}</button>
             </div>
             <div v-if="!model.sensors.ozoneConcentration.online" class="ia-note">{{ $t('equipment.ia100gHmi.pidNeedAnalyzer') }}</div>
-
-            <div class="ia-section-title">{{ $t('equipment.ia100gHmi.setpointSection') }}</div>
-            <div v-for="key in setpointKeys" :key="key" class="ia-device-row">
-              <span class="ia-device-meta">
-                <span class="ia-device-name">{{ model.devices[key].name }}</span>
-                <span class="ia-device-status">{{ model.devices[key].status || '--' }}</span>
-              </span>
-              <button type="button" class="ia-mini-btn amber" :disabled="!canControl || !model.devices[key].row?.entity" @click="emit('open-setpoint', key)">
-                {{ $t('equipment.ia100gHmi.set') }}
-              </button>
-            </div>
 
             <div class="ia-section-title">{{ $t('equipment.ia100gHmi.secondarySection') }}</div>
             <div class="ia-button-grid">
