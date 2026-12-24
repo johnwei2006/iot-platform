@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatSensor, type IaDeviceKey, type IaDeviceSlot, type IaHmiModel, type IaSensorSlot } from './ia100g-utils';
+import {
+  formatSensor,
+  type IaDeviceKey,
+  type IaDeviceSlot,
+  type IaHmiModel,
+  type IaPartGroup,
+  type IaSensorSlot,
+} from './ia100g-utils';
 
 const props = defineProps<{ model: IaHmiModel; canControl: boolean }>();
 const emit = defineEmits<{
@@ -10,6 +17,7 @@ const emit = defineEmits<{
   'open-setpoint': [key: IaDeviceKey];
   'open-debug': [];
   'open-info': [];
+  'open-part-data': [payload: { name: string; code: string; sensors: Array<{ id: string; name: string; code: string; unit: string }> }];
 }>();
 
 const SETPOINT_KEYS: IaDeviceKey[] = ['ozoneSetpoint', 'currentSetpoint', 'coolTempSetpoint'];
@@ -47,6 +55,23 @@ const hostSetpointsOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
 const hostGroup = computed(() => props.model.parts.find((part) => part.partClassCode === 'IA100G01')
   ?? props.model.parts[0]);
 const otherParts = computed(() => props.model.parts.filter((part) => part !== hostGroup.value));
+
+/** 部件「数据」曲线：取该部件全部可查历史的传感器（编号-名称） */
+function partDataPayload(part: IaPartGroup): { name: string; code: string; sensors: Array<{ id: string; name: string; code: string; unit: string }> } {
+  return {
+    name: part.partName,
+    code: part.partClassCode,
+    sensors: part.sensors
+      .filter((slot) => slot.row?.entity?.id)
+      .map((slot) => ({
+        id: slot.row!.entity!.id,
+        name: slot.name,
+        code: slot.row?.entity?.sensorCode || slot.code,
+        unit: slot.unit,
+      })),
+  };
+}
+const hasPartData = (part: IaPartGroup): boolean => part.sensors.some((slot) => slot.row?.entity?.id);
 const switchDevicesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
   part.devices.filter((item) => !isSetpoint(item.key));
 const setpointDevicesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
@@ -148,7 +173,13 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
 
             <div v-if="hostGroup" class="ia-card ia-part-panel ia-host-panel">
               <div class="ia-section-title">
-                {{ hostGroup.partName }}
+                <span class="ia-title-main">
+                  {{ hostGroup.partName }}
+                  <button type="button" class="ia-mini-btn" :disabled="!hasPartData(hostGroup)"
+                    @click="emit('open-part-data', partDataPayload(hostGroup))">
+                    {{ $t('equipment.ia100gHmi.partData') }}
+                  </button>
+                </span>
                 <span class="ia-part-code">{{ hostGroup.partClassCode }}</span>
               </div>
               <div class="ia-host-split">
@@ -203,7 +234,13 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
             <div class="ia-part-grid">
               <div v-for="part in otherParts" :key="part.partClassCode" class="ia-card ia-part-panel">
                 <div class="ia-section-title">
-                  {{ part.partName }}
+                  <span class="ia-title-main">
+                    {{ part.partName }}
+                    <button type="button" class="ia-mini-btn" :disabled="!hasPartData(part)"
+                      @click="emit('open-part-data', partDataPayload(part))">
+                      {{ $t('equipment.ia100gHmi.partData') }}
+                    </button>
+                  </span>
                   <span class="ia-part-code">{{ part.partClassCode }}</span>
                 </div>
 

@@ -1,0 +1,46 @@
+{
+  "gatewayId": "IA100G_GW",
+  "nodes": [
+    {
+      "nodeId": "IA100GW_C1",
+      "sensors": [
+        { "channel": 1, "code": "s_TPP1031_IA100G001_ozoneConcentration", "type": 5301, "mode": "device-flow", "device": "c_TPP1031_IA100G001_ozonePower", "base": 8, "amplitude": 1.5, "period": 1800, "min": 0, "max": 20 },
+        { "channel": 2, "code": "s_TPP1031_IA100G001_ozoneOutput", "type": 5311, "mode": "device-flow", "device": "c_TPP1031_IA100G001_ozonePower", "base": 20, "amplitude": 5, "period": 900, "min": 0, "max": 60 },
+        { "channel": 3, "code": "s_TPP1031_IA100G001_workingCurrent", "type": 9911, "mode": "device-flow", "device": "c_TPP1031_IA100G001_ozonePower", "base": 12, "amplitude": 2, "period": 600, "min": 0, "max": 30 },
+        { "channel": 4, "code": "s_TPP1031_IA100G001_oxygenConcentration", "type": 5701, "mode": "device-state", "device": "c_TPP1031_IA100G001_oxygenGen", "base": 93, "min": 0, "max": 100 },
+        { "channel": 5, "code": "s_TPP1031_IA100G001_oxygenFlow", "type": 4301, "mode": "device-flow", "device": "c_TPP1031_IA100G001_oxygenGen", "base": 8, "amplitude": 1.5, "period": 600, "min": 0, "max": 20 },
+        { "channel": 6, "code": "s_TPP1031_IA100G001_oxygenPressure", "type": 4501, "mode": "device-flow", "device": "c_TPP1031_IA100G001_oxygenGen", "base": 120, "amplitude": 15, "period": 900, "min": 0, "max": 200 },
+        { "channel": 7, "code": "s_TPP1031_IA100G001_coolInTemp", "type": 2001, "mode": "wave", "base": 24, "amplitude": 2, "period": 7200, "min": 0, "max": 50 },
+        { "channel": 8, "code": "s_TPP1031_IA100G001_coolOutTemp", "type": 2001, "mode": "wave", "base": 18, "amplitude": 2, "period": 7200, "min": 0, "max": 50 },
+        { "channel": 9, "code": "s_TPP1031_IA100G001_coolFlow", "type": 4301, "mode": "device-flow", "device": "c_TPP1031_IA100G001_cooler", "base": 18, "amplitude": 3, "period": 600, "min": 0, "max": 30 },
+        { "channel": 10, "code": "s_TPP1031_IA100G001_coolPressure", "type": 4501, "mode": "device-flow", "device": "c_TPP1031_IA100G001_cooler", "base": 300, "amplitude": 20, "period": 600, "min": 0, "max": 500 },
+        { "channel": 11, "code": "s_TPP1031_IA100G001_waterFlowSwitch", "type": 9101, "mode": "device-state", "device": "c_TPP1031_IA100G001_cooler", "base": 1, "min": 0, "max": 1 },
+        { "channel": 12, "code": "s_TPP1031_IA100G001_envTemp", "type": 2001, "mode": "wave", "base": 26, "amplitude": 4, "period": 14400, "min": 0, "max": 50 },
+        { "channel": 13, "code": "s_TPP1031_IA100G001_envHumidity", "type": 2101, "mode": "wave", "base": 55, "amplitude": 10, "period": 10800, "min": 0, "max": 100 },
+        { "channel": 14, "code": "s_TPP1031_IA100G001_powerVoltage", "type": 9901, "mode": "wave", "base": 220, "amplitude": 4, "period": 3600, "min": 0, "max": 260 },
+        { "channel": 15, "code": "s_TPP1031_IA100G001_powerCurrent", "type": 9911, "mode": "device-flow", "device": "c_TPP1031_IA100G001_ozonePower", "base": 18, "amplitude": 2, "period": 900, "min": 0, "max": 40 },
+        { "channel": 16, "code": "s_TPP1031_IA100G001_powerFrequency", "type": 9931, "mode": "fixed", "base": 50, "min": 0, "max": 60 },
+        { "channel": 17, "code": "s_TPP1031_IA100G001_powerPower", "type": 9921, "mode": "device-flow", "device": "c_TPP1031_IA100G001_ozonePower", "base": 4200, "amplitude": 300, "period": 900, "min": 0, "max": 8000 },
+        { "channel": 18, "code": "s_TPP1031_IA100G001_runStatus", "type": 9101, "mode": "device-state", "device": "c_TPP1031_IA100G001_ozonePower", "base": 1, "min": 0, "max": 1 },
+        { "channel": 19, "code": "s_TPP1031_IA100G001_runtimeHours", "type": 9801, "mode": "accumulate", "perHour": 1, "start": 1287, "max": 99999999 }
+      ]
+    },
+    {
+      "nodeId": "IA100GW_K1",
+      "devices": [
+        { "channel": 1, "code": "c_TPP1031_IA100G001_ozonePower", "type": 9901, "kind": "switch", "initial": 0 },
+        { "channel": 2, "code": "c_TPP1031_IA100G001_oxygenGen", "type": 9901, "kind": "switch", "initial": 0 },
+        { "channel": 3, "code": "c_TPP1031_IA100G001_cooler", "type": 9901, "kind": "switch", "initial": 0 },
+        { "channel": 4, "code": "c_TPP1031_IA100G001_fan", "type": 9901, "kind": "switch", "initial": 0 },
+        { "channel": 5, "code": "c_TPP1031_IA100G001_workMode", "type": 9301, "kind": "switch", "initial": 0 },
+        { "channel": 6, "code": "c_TPP1031_IA100G001_pidMode", "type": 9302, "kind": "switch", "initial": 0 },
+        { "channel": 7, "code": "c_TPP1031_IA100G001_currentSetpoint", "type": 9304, "kind": "switch", "initial": 0 },
+        { "channel": 8, "code": "c_TPP1031_IA100G001_ozoneSetpoint", "type": 9303, "kind": "switch", "initial": 0 },
+        { "channel": 9, "code": "c_TPP1031_IA100G001_coolTempSetpoint", "type": 9305, "kind": "switch", "initial": 0 },
+        { "channel": 10, "code": "c_TPP1031_IA100G001_debugEntry", "type": 9307, "kind": "switch", "initial": 0 },
+        { "channel": 11, "code": "c_TPP1031_IA100G001_alarmSilence", "type": 9306, "kind": "switch", "initial": 0 },
+        { "channel": 12, "code": "c_TPP1031_IA100G001_alarmClear", "type": 9306, "kind": "switch", "initial": 0 }
+      ]
+    }
+  ]
+}

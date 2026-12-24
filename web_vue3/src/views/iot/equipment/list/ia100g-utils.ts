@@ -61,6 +61,15 @@ export interface IaExtraDevice {
   code: string;
 }
 
+/** 部件「数据」弹窗的单传感器历史序列（按钮切换显示） */
+export interface IaPartSensorSeries {
+  name: string;
+  code: string;
+  unit: string;
+  color: string;
+  points: { ts: number; value: number }[];
+}
+
 /** 部件面板：按装备部件实例聚合的传感器/控制设备展示与操作 */
 export interface IaPartGroup {
   partClassCode: string;

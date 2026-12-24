@@ -7,6 +7,7 @@ import { listRealtime } from '@/api/iot/gateway';
 import { listControlDevices, listDeviceClass, type DeviceClassDict } from '@/api/iot/device';
 import { getSensorHistory, type SensorHistoryPoint } from '@/api/iot/sensor';
 import { useUserStore } from '@/stores/modules/user';
+import type { IaPartSensorSeries } from './ia100g-utils';
 import type { DeviceEntry } from '@/types/kb';
 import './ia100g-hmi.css';
 import Ia100gHmi from './ia100g-hmi.vue';
@@ -198,6 +199,55 @@ function refreshHistory(): void {
   if (historySensor.value) void loadHistory(historySensor.value);
 }
 
+interface PartSensorRef { id: string; name: string; code: string; unit: string }
+
+const PART_COLORS = ['#0ea5e9', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#6366f1'];
+const partDataVisible = ref(false);
+const partDataLoading = ref(false);
+const partDataTitle = ref('');
+const partSeries = ref<IaPartSensorSeries[]>([]);
+let lastPartSensors: PartSensorRef[] = [];
+
+function onOpenPartData(payload: { name: string; code: string; sensors: PartSensorRef[] }): void {
+  partDataTitle.value = payload.name;
+  lastPartSensors = payload.sensors;
+  partDataVisible.value = true;
+  void loadPartData(payload.sensors);
+}
+
+async function loadPartData(sensors: PartSensorRef[]): Promise<void> {
+  partDataLoading.value = true;
+  try {
+    const to = Date.now();
+    const results = await Promise.allSettled(
+      sensors.map(async (sensor) => ({
+        sensor,
+        points: (await getSensorHistory(sensor.id, to - 24 * 3600 * 1000, to)).data ?? [],
+      })),
+    );
+    partSeries.value = results.flatMap((result, index) => {
+      if (result.status !== 'fulfilled' || !result.value.points.length) return [];
+      const { sensor, points } = result.value;
+      return [{
+        name: sensor.name,
+        code: sensor.code,
+        unit: sensor.unit,
+        color: PART_COLORS[index % PART_COLORS.length],
+        points: points.map((point) => ({ ts: point.ts, value: point.senval })),
+      }];
+    });
+  } catch (error) {
+    partSeries.value = [];
+    ElMessage.warning((error as Error).message || t('sensor.noHistoryData'));
+  } finally {
+    partDataLoading.value = false;
+  }
+}
+
+function refreshPartData(): void {
+  if (lastPartSensors.length) void loadPartData(lastPartSensors);
+}
+
 const setpointVisible = ref(false);
 const setpointKey = ref<IaDeviceKey>('ozoneSetpoint');
 const setpointTitle = ref('');
@@ -258,7 +308,8 @@ onUnmounted(() => {
   <div>
     <Ia100gHmi :model="hmiModel" :can-control="canControl"
       @refresh="refreshRealtime" @command="onCommand" @open-history="openHistory"
-      @open-setpoint="openSetpoint" @open-debug="debugVisible = true" @open-info="infoVisible = true" />
+      @open-setpoint="openSetpoint" @open-debug="debugVisible = true" @open-info="infoVisible = true"
+      @open-part-data="onOpenPartData" />
     <Ia100gDialogs
       v-model:history-visible="historyVisible" :history-title="historyTitle"
       :history-points="historyPoints" :history-unit="historyUnit" :history-loading="historyLoading"
@@ -266,6 +317,9 @@ onUnmounted(() => {
       :setpoint-title="setpointTitle" :setpoint-min="setpointMin" :setpoint-max="setpointMax"
       :setpoint-unit="setpointUnit" :debug-visible="debugVisible" @update:debug-visible="debugVisible = $event"
       :info-visible="infoVisible" @update:info-visible="infoVisible = $event"
+      v-model:part-data-visible="partDataVisible" :part-data-title="partDataTitle"
+      :part-data-loading="partDataLoading" :part-series="partSeries"
+      @refresh-part-data="refreshPartData"
       @submit-setpoint="submitSetpoint" @refresh-history="refreshHistory"
       @debug-command="(payload) => onCommand(payload)" />
   </div>
