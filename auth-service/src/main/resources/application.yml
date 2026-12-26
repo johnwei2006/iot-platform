@@ -22,7 +22,10 @@ spring:
       minimum-idle: ${MYSQL_POOL_MIN:2}
       connection-timeout: ${MYSQL_POOL_CONNECT_TIMEOUT:30000}
       idle-timeout: 600000
-      max-lifetime: 1800000
+      max-lifetime: ${MYSQL_POOL_MAX_LIFETIME:600000}
+      # 空闲连接每 30s 探活，MySQL 重启后及时驱逐失效连接并重建，避免登录请求卡在 30s 超时
+      keepalive-time: ${MYSQL_POOL_KEEPALIVE:30000}
+      validation-timeout: 5000
   # sys_user / sys_auth_event 表结构基线由 sql/sys-mysql.sql 建立；项目已移除 Liquibase changelog。
   liquibase:
     enabled: false
