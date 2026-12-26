@@ -82,7 +82,15 @@ function deviceName(slot: IaDeviceSlot) {
 const cooling = computed(() => running(props.model.devices.cooler)
   && measured(props.model.sensors.coolFlow) && props.model.sensors.waterFlowSwitch.value !== 0);
 const oxygen = computed(() => measured(props.model.sensors.oxygenFlow));
-const output = computed(() => measured(props.model.sensors.ozoneOutput));
+// 产量（g/h）不是混合气流量。联动动画只表示设备运行，不回填产量。
+const outletMode = computed(() => {
+  const { devices, sensors, severeAlarm } = props.model;
+  if (measured(sensors.ozoneOutput)) return 'measured';
+  if (props.refreshFailed || severeAlarm || (sensors.oxygenFlow.online && !oxygen.value)) return 'idle';
+  const oxygenReady = devices.oxygenGen.row ? running(devices.oxygenGen) : oxygen.value;
+  return oxygenReady && running(devices.ozonePower) && running(devices.cooler) ? 'linked' : 'idle';
+});
+const output = computed(() => outletMode.value !== 'idle');
 const energized = computed(() => running(props.model.devices.ozonePower)
   && measured(props.model.sensors.workingCurrent));
 const pipes = computed(() => [
@@ -223,6 +231,9 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
                 <path d="m187 159 8 7-8 7m251-14 8 7-8 7m338-14 8 7-8 7m-296 85 8 7-8 7m-57 11-8 7 8 7"
                   fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
                 <path d="M1008 151 1033 166 1008 181Z" :fill="output ? 'var(--ia-ozone)' : '#98acbe'"/>
+                <text v-if="outletMode === 'linked'" x="758" y="146" text-anchor="middle" class="ia-svg-caption">
+                  {{ english ? 'Equipment running' : '设备联动' }}
+                </text>
                 <text x="978" y="201" text-anchor="middle" class="ia-svg-caption">O₃ + O₂</text>
 
                 <!-- DBD 板式放电室，不添加虚拟控制点。 -->
