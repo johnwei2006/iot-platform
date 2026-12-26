@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   formatSensor,
   type IaDeviceKey,
@@ -9,7 +10,7 @@ import {
   type IaSensorSlot,
 } from './ia100g-utils';
 
-const props = defineProps<{ model: IaHmiModel; canControl: boolean }>();
+const props = defineProps<{ model: IaHmiModel; canControl: boolean; refreshFailed?: boolean }>();
 const emit = defineEmits<{
   refresh: [];
   command: [payload: { key: IaDeviceKey; action: string; value?: string }];
@@ -39,11 +40,73 @@ function history(slot: IaSensorSlot): void {
   if (slot.row?.entity) emit('open-history', slot);
 }
 
-/** 工艺流程条：电源 → 制氧机 → 冷水机 → 臭氧输出 */
-const flowDevices = () => [props.model.devices.ozonePower, props.model.devices.oxygenGen, props.model.devices.cooler];
+/** 仅引用装备已有的槽位；DBD 放电室是工艺示意，不是新增的可控设备。 */
+const uid = useId();
+const { locale } = useI18n();
+const english = computed(() => locale.value.startsWith('en'));
+const equipment = computed(() => [
+  { slot: props.model.devices.oxygenGen, x: 85, y: 165, labelX: 0, labelY: 91 },
+  { slot: props.model.devices.ozonePower, x: 311, y: 59, labelX: -128, labelY: -6 },
+  { slot: props.model.devices.cooler, x: 311, y: 275, labelX: -106, labelY: -6 },
+]);
+const analyzer = computed(() => props.model.sensors.ozoneConcentration);
+const meters = computed(() => [
+  { slot: props.model.sensors.workingCurrent, x: 462, y: 30 },
+  { slot: props.model.sensors.oxygenFlow, x: 270, y: 139 },
+  { slot: props.model.sensors.oxygenConcentration, x: 270, y: 194 },
+  { slot: props.model.sensors.coolFlow, x: 468, y: 240 },
+  { slot: props.model.sensors.coolOutTemp, x: 468, y: 314 },
+  { slot: props.model.sensors.ozoneOutput, x: 842, y: 245 },
+]);
 
-/** 节点间连接段介质：氧气 → 臭氧气 → 臭氧气；流动随上游设备启停 */
-const FLOW_PIPES = ['air', 'ozone', 'ozone'] as const;
+function running(slot: IaDeviceSlot): boolean {
+  return slot.online && slot.on;
+}
+
+function switchable(slot: IaDeviceSlot): boolean {
+  return props.canControl && !!slot.row?.entity && slot.online && !slot.applying
+    && (slot.key !== 'ozonePower' || slot.on || (props.model.canStart && !props.refreshFailed));
+}
+
+function measured(slot: IaSensorSlot): boolean {
+  return slot.online && slot.value !== null && slot.value > 0;
+}
+
+function deviceName(slot: IaDeviceSlot) {
+  if (slot.key === 'oxygenGen' && !slot.row && props.model.sensors.oxygenFlow.row) {
+    return english.value ? 'Oxygen inlet' : '氧气输入';
+  }
+  return slot.name;
+}
+
+const cooling = computed(() => running(props.model.devices.cooler)
+  && measured(props.model.sensors.coolFlow) && props.model.sensors.waterFlowSwitch.value !== 0);
+const oxygen = computed(() => measured(props.model.sensors.oxygenFlow));
+const output = computed(() => measured(props.model.sensors.ozoneOutput));
+const energized = computed(() => running(props.model.devices.ozonePower)
+  && measured(props.model.sensors.workingCurrent));
+const pipes = computed(() => [
+  { key: 'oxygen', active: oxygen.value, d: 'M122 166 H503' },
+  { key: 'outlet', active: output.value, d: 'M660 166 H1010' },
+  { key: 'supply', active: cooling.value, d: 'M365 265 H557 Q568 265 568 254 V210' },
+  { key: 'return', active: cooling.value, d: 'M616 210 V279 Q616 290 605 290 H365' },
+]);
+
+function svgButton(label: string, enabled: boolean, activate: () => void) {
+  if (!enabled) return { 'aria-label': label };
+  return {
+    role: 'button', tabindex: 0, 'aria-label': label, onClick: activate,
+    onKeydown(event: KeyboardEvent) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (!event.repeat) activate();
+    },
+  };
+}
+
+function historyButton(slot: IaSensorSlot) {
+  return svgButton(slot.name, !!slot.row?.entity, () => history(slot));
+}
 
 /** 主机面板只保留风扇开关与工作电流设定，其余控制已在右侧系统卡展示 */
 const hostSwitchesOf = (part: { devices: IaDeviceSlot[] }): IaDeviceSlot[] =>
@@ -90,84 +153,170 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
 
 <template>
   <div class="ia-hmi-shell">
-    <div class="ia-toolbar">
+    <header class="ia-toolbar">
+      <svg class="ia-logo" viewBox="0 0 42 42" aria-hidden="true">
+        <path d="M9 28 21 10 33 28" fill="none" stroke="#91decf" stroke-width="4"/>
+        <circle cx="21" cy="10" r="8" fill="#42d5b9"/>
+        <circle cx="9" cy="28" r="8" fill="#e5f6ff"/>
+        <circle cx="33" cy="28" r="8" fill="#78cbe9"/>
+      </svg>
       <div class="ia-toolbar-title">
-        {{ model.equipmentName }}
-        <small>{{ $t('equipment.ia100gHmi.toolbarTitle') }} · {{ model.equipmentCode }} · {{ model.classCode }}</small>
+        <strong>{{ model.equipmentName }}</strong>
+        <small>{{ $t('equipment.ia100gHmi.title') }} · {{ model.equipmentCode }} · {{ model.classCode }}</small>
       </div>
       <div class="ia-toolbar-right">
-        <span class="ia-pill" :class="model.sensors.ozoneConcentration.online ? 'online' : 'offline'">
-          {{ $t(model.sensors.ozoneConcentration.online ? 'equipment.ia100gHmi.online' : 'equipment.ia100gHmi.offline') }}
+        <span v-if="refreshFailed" class="ia-sync-error" role="alert">{{ $t('common.loadFailed') }}</span>
+        <span class="ia-analyzer" :class="{ online: analyzer.online }">
+          O₃ · {{ $t(analyzer.online ? 'common.online' : 'common.offline') }}
         </span>
-        <span>{{ $t('equipment.lastRefresh') }}: {{ model.lastRefresh || '--' }}</span>
-        <button type="button" class="ia-mini-btn" @click="emit('refresh')">{{ $t('common.refresh') }}</button>
+        <span>{{ $t('equipment.lastRefresh') }} {{ model.lastRefresh || '--' }}</span>
+        <span class="ia-access">{{ $t(canControl ? 'equipment.ia100gHmi.controllable' : 'equipment.ia100gHmi.readOnly') }}</span>
+        <button type="button" class="ia-refresh" @click="emit('refresh')">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 9a7 7 0 1 0-1.4 5M17 3v6h-6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          {{ $t('common.refresh') }}
+        </button>
       </div>
-    </div>
-
+    </header>
     <div class="ia-bezel">
       <div class="ia-screen">
-        <div class="ia-screen-header">
-          <div>
-            <span class="ia-badge">IA100G</span>
-            <span class="ia-title">{{ $t('equipment.ia100gHmi.title') }}</span>
-            <span class="ia-subtitle">{{ $t('equipment.ia100gHmi.subtitle') }}</span>
-          </div>
-          <div class="ia-screen-pills">
-            <span class="ia-pill info">{{ $t('equipment.ia100gHmi.live') }}</span>
-            <span class="ia-pill" :class="canControl ? 'online' : 'offline'">
-              {{ canControl ? $t('equipment.ia100gHmi.controllable') : $t('equipment.ia100gHmi.readOnly') }}
-            </span>
-          </div>
-        </div>
-
         <div v-if="model.highOzone" class="ia-danger">{{ $t('equipment.ia100gHmi.highOzone') }}</div>
 
         <div class="ia-main">
           <section class="ia-card ia-process-card">
             <div class="ia-card-head">
-              <span class="ia-card-title">{{ $t('equipment.ia100gHmi.diagramTitle') }}</span>
+              <span class="ia-card-title">{{ english ? 'Ozone process' : '臭氧发生工艺图' }}</span>
               <span class="ia-legend">
-                <span><i style="background:#0ea5e9" />{{ $t('equipment.ia100gHmi.legendOxygen') }}</span>
-                <span><i style="background:#10b981" />{{ $t('equipment.ia100gHmi.legendWater') }}</span>
-                <span><i style="background:#f59e0b" />{{ $t('equipment.ia100gHmi.legendOzone') }}</span>
+                <span><i class="ia-o2"/>{{ $t('equipment.ia100gHmi.legendOxygen') }}</span>
+                <span><i class="ia-water"/>{{ $t('equipment.ia100gHmi.legendWater') }}</span>
+                <span><i class="ia-o3"/>{{ $t('equipment.ia100gHmi.legendOzone') }}</span>
               </span>
             </div>
-
             <div class="ia-flow">
-              <template v-for="(slot, index) in flowDevices()" :key="slot.key">
-                <div class="ia-flow-node">
-                  <button type="button" class="ia-flow-box" :class="[slot.on ? 'on' : 'off', { cool: slot.key === 'cooler' }]"
-                    :disabled="!canControl || !slot.row?.entity || slot.applying" @click="toggle(slot.key)">
-                    <span class="ia-flow-step">{{ index + 1 }}</span>
-                    <span class="ia-flow-icon">
-                      <svg v-if="slot.key === 'ozonePower'" viewBox="0 0 24 24" aria-hidden="true">
-                        <path fill="currentColor" d="M13 2 5.5 13.5H10L8.8 22 18.5 10H13L14.5 2Z" />
-                      </svg>
-                      <svg v-else-if="slot.key === 'oxygenGen'" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" aria-hidden="true">
-                        <rect x="7" y="6" width="10" height="15" rx="4.5" />
-                        <path d="M12 6V2.5" stroke-linecap="round" />
-                        <circle cx="10.2" cy="11" r="1.1" fill="currentColor" stroke="none" />
-                        <circle cx="13.8" cy="15" r="1.1" fill="currentColor" stroke="none" />
-                        <circle cx="10.8" cy="18.4" r="1.1" fill="currentColor" stroke="none" />
-                      </svg>
-                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                        stroke-linecap="round" aria-hidden="true">
-                        <path d="M12 3v18M3 12h18M5.5 5.5l13 13M18.5 5.5l-13 13" />
-                      </svg>
-                    </span>
-                    <span class="ia-flow-name">{{ slot.name }}</span>
-                    <span class="ia-flow-status"><i class="ia-flow-led" />{{ slot.status }}</span>
-                  </button>
-                </div>
-                <div class="ia-flow-pipe" :class="[FLOW_PIPES[index], { flowing: slot.on }]" aria-hidden="true" />
-              </template>
-              <div class="ia-flow-node">
-                <div class="ia-flow-output"
-                  :class="{ active: model.devices.cooler.on && model.sensors.ozoneConcentration.online }">
-                  <span class="ia-flow-output-label">{{ $t('equipment.ia100gHmi.ozoneOutput') }}</span>
-                  <strong>{{ formatSensor(model.sensors.ozoneConcentration) }}</strong>
-                </div>
+              <svg class="ia-schematic" viewBox="0 0 1060 345" role="group" :aria-label="$t('equipment.ia100gHmi.title')">
+                <defs>
+                  <linearGradient :id="uid + '-steel'">
+                    <stop stop-color="#8ca4b9"/><stop offset=".2" stop-color="#d7e6ef"/>
+                    <stop offset=".42" stop-color="#fff"/><stop offset=".84" stop-color="#b2c6d6"/>
+                    <stop offset="1" stop-color="#738da5"/>
+                  </linearGradient>
+                  <linearGradient :id="uid + '-shell'" x2="0" y2="1">
+                    <stop stop-color="#f9fcff"/><stop offset=".48" stop-color="#ecf3fa"/><stop offset="1" stop-color="#c7d8e6"/>
+                  </linearGradient>
+                  <linearGradient :id="uid + '-navy'" x2="1" y2="1">
+                    <stop stop-color="#335977"/><stop offset="1" stop-color="#102b45"/>
+                  </linearGradient>
+                  <g :id="uid + '-rotor'">
+                    <path v-for="n in 6" :key="n" :transform="`rotate(${n*60})`" d="M0-3 Q-10-12-5-18 Q7-21 4-14 L3-4Z" fill="currentColor"/>
+                    <circle r="5" fill="#d9e9f3" stroke="#536d84" stroke-width="2"/>
+                  </g>
+                </defs>
+
+                <!-- 电源独立接入放电室，蓝色为气路，绿色为冷却水供回路。 -->
+                <path d="M345 59H570Q583 59 583 72V124" fill="none" stroke="#70859b" stroke-width="6"/>
+                <path v-if="energized" class="ia-stream" d="M345 59H570Q583 59 583 72V124"/>
+                <g v-for="pipe in pipes" :key="pipe.key" :data-pipe="pipe.key" class="ia-conduit" :class="{ active: pipe.active }">
+                  <path :d="pipe.d" stroke="#9eb3c5" stroke-width="15"/>
+                  <path :d="pipe.d" stroke="currentColor" stroke-width="12"/>
+                  <path :d="pipe.d" stroke="#ffffff48" stroke-width="6"/>
+                  <path v-if="pipe.active" class="ia-stream" :d="pipe.d"/>
+                </g>
+                <path d="m187 159 8 7-8 7m251-14 8 7-8 7m338-14 8 7-8 7m-296 85 8 7-8 7m-57 11-8 7 8 7"
+                  fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M1008 151 1033 166 1008 181Z" :fill="output ? 'var(--ia-ozone)' : '#98acbe'"/>
+                <text x="978" y="201" text-anchor="middle" class="ia-svg-caption">O₃ + O₂</text>
+
+                <!-- DBD 板式放电室，不添加虚拟控制点。 -->
+                <g transform="translate(583 166)" data-part="dbd">
+                  <path d="M-88 0H88M-15 37v19m66-19v19M0-59v20" stroke="#3c566e" stroke-width="21"/>
+                  <rect x="-87" y="-46" width="174" height="92" rx="11" :fill="`url(#${uid}-shell)`" stroke="#435e79" stroke-width="2.5"/>
+                  <rect x="-74" y="-35" width="148" height="70" rx="5" :fill="`url(#${uid}-navy)`"/>
+                  <g v-for="x in [-80,80]" :key="x">
+                    <circle v-for="y in [-36,36]" :key="y" :cx="x" :cy="y" r="3" fill="#4a6581"/>
+                  </g>
+                  <g :class="{ 'ia-discharge': energized }">
+                    <rect v-for="n in 12" :key="n" :x="-72+n*11" y="-23" width="5" height="46" rx="2" :fill="energized ? '#89d5fa' : '#8094a8'"/>
+                  </g>
+                  <rect x="-33" y="-14" width="66" height="28" rx="4" fill="#152f4a" stroke="#708fa8"/>
+                  <text text-anchor="middle" y="6" fill="#fff" font-size="17" letter-spacing="2" font-weight="700">DBD</text>
+                  <text x="25" y="-64" class="ia-svg-label" font-size="17">{{ english ? 'Discharge cell' : '板式放电室' }}</text>
+                </g>
+
+                <g v-for="{ slot, x, y, labelX, labelY } in equipment" :key="slot.key"
+                  :transform="`translate(${x} ${y})`" :data-device="slot.key" class="ia-machine"
+                  :class="{ running: running(slot), pending: slot.applying }"
+                  v-bind="svgButton(deviceName(slot), switchable(slot), () => toggle(slot.key))">
+                  <title>{{ deviceName(slot) }} · {{ slot.code }} · {{ slot.status }}</title>
+                  <g v-if="slot.key === 'ozonePower'">
+                    <rect x="-40" y="-44" width="80" height="88" rx="6" :fill="`url(#${uid}-shell)`" stroke="#47647e" stroke-width="2"/>
+                    <rect x="-39" y="-43" width="78" height="11" rx="4" fill="#314d65"/>
+                    <rect x="-32" y="-25" width="64" height="28" rx="4" fill="#112e47"/>
+                    <path d="M-26-11H-17L-11-18 -4-5 3-17 10-11H14" fill="none" :stroke="running(slot) ? '#4de5bf' : '#8ea6b9'" stroke-width="2.5"/>
+                    <circle cx="23" cy="-11" r="4" fill="currentColor"/>
+                    <path v-for="n in 4" :key="n" :d="`M-30 ${8+n*6}h26`" stroke="#536f88" stroke-width="3"/>
+                    <path d="M17 8 33 34H1Z" fill="#ffbf48" stroke="#946517"/>
+                    <path d="M17 15 11 25H16L14 31 23 21H18L21 15Z" fill="#253d50"/>
+                  </g>
+                  <g v-else-if="slot.key === 'oxygenGen'">
+                    <path d="M-25-46V-64H25V-46M0-64V-77" stroke="#45657e" stroke-width="7" fill="none" stroke-linejoin="round"/>
+                    <circle cy="-76" r="11" fill="#f3fbff" stroke="#52718b" stroke-width="3"/>
+                    <text y="-72" font-size="10" text-anchor="middle" fill="#20557f" font-weight="700">O₂</text>
+                    <g v-for="xTank in [-25,25]" :key="xTank" :transform="`translate(${xTank} 0)`">
+                      <rect x="-19" y="-53" width="38" height="112" rx="17" :fill="`url(#${uid}-steel)`" stroke="#58758e" stroke-width="2"/>
+                      <path d="M-19-30h38M-19 37h38" stroke="#347fb0" stroke-width="9"/>
+                      <rect x="-6" y="-19" width="12" height="45" rx="5" fill="#294b69"/>
+                      <path d="M0 21V-14" stroke="currentColor" stroke-dasharray="4 8" stroke-linecap="round" stroke-width="5"
+                        :class="{ 'ia-bubbles': oxygen && running(slot) }"/>
+                    </g>
+                    <rect x="-52" y="53" width="104" height="11" rx="3" fill="#32536d"/>
+                  </g>
+                  <g v-else>
+                    <rect x="-58" y="-41" width="116" height="83" rx="7" :fill="`url(#${uid}-shell)`" stroke="#49637b" stroke-width="2"/>
+                    <rect x="-58" y="-41" width="116" height="15" rx="5" fill="#345673"/>
+                    <path d="M-49-34H-24" stroke="#95abbe" stroke-width="3"/>
+                    <circle cx="47" cy="-34" r="3.5" fill="currentColor"/>
+                    <g v-for="cx in [-27,27]" :key="cx" :transform="`translate(${cx} 4)`">
+                      <circle r="23" fill="#19354c" stroke="#829db4" stroke-width="2"/>
+                      <g :class="{ 'ia-rotor': running(slot) }"><use :href="'#' + uid + '-rotor'"/></g>
+                    </g>
+                    <path d="M-54 39H54" stroke="#304962" stroke-width="7"/>
+                  </g>
+                  <g :transform="`translate(${labelX} ${labelY})`" text-anchor="middle">
+                    <text class="ia-svg-label" :font-size="deviceName(slot).length > 10 ? 13 : 17">{{ deviceName(slot) }}</text>
+                    <rect x="-46" y="10" width="92" height="28" rx="14" class="ia-status-fill"/>
+                    <circle cx="-29" cy="24" r="4" fill="currentColor"/>
+                    <text x="5" y="29" class="ia-svg-status">{{ slot.applying ? '…' : slot.status }}</text>
+                  </g>
+                </g>
+
+                <!-- 旁路仪表接在输出端；浓度和产量来自两个不同的测点。 -->
+                <path d="M842 172V230" stroke="#7593aa" stroke-width="2" stroke-dasharray="5 4"/>
+                <circle cx="842" cy="166" r="6" fill="#fff" stroke="#526f88" stroke-width="3"/>
+                <path d="M903 166V110" fill="none" stroke="#829bb1" stroke-width="6"/>
+                <circle cx="903" cy="166" r="7" fill="white" stroke="#506982" stroke-width="3"/>
+                <g transform="translate(797 22)" v-bind="historyButton(analyzer)" data-sensor="ozoneConcentration">
+                  <title>{{ analyzer.name }} · {{ analyzer.code }}</title>
+                  <rect width="212" height="93" rx="10" :fill="`url(#${uid}-navy)`" :stroke="model.highOzone ? '#df4646' : '#587694'" stroke-width="2"/>
+                  <circle cx="20" cy="23" r="5" :fill="model.highOzone ? '#ff867d' : analyzer.online ? '#5de3c4' : '#a8bdcb'"/>
+                  <text x="34" y="29" fill="#d5e7f6" font-size="16">{{ $t('equipment.ia100gHmi.ozoneOutput') }}</text>
+                  <path v-if="analyzer.row?.entity" d="M174 29l8-9 6 4 10-12" stroke="#9ac4e2" stroke-width="2" fill="none"/>
+                  <text x="16" y="70" :fill="model.highOzone ? '#ffaaa0' : '#fff'" font-weight="700"
+                    :font-size="formatSensor(analyzer).length > 11 ? 21 : 27">{{ formatSensor(analyzer) }}</text>
+                </g>
+                <g v-for="{ slot, x, y } in meters" :key="slot.key" :transform="`translate(${x} ${y})`"
+                  v-bind="historyButton(slot)" :data-sensor="slot.key" text-anchor="middle">
+                  <title>{{ slot.name }} · {{ slot.code }}</title>
+                  <rect x="-87" y="-15" width="174" height="30" rx="6" fill="#f7fbff" stroke="#ccddeb"/>
+                  <text y="5" fill="#516c84" :font-size="slot.name.length + formatSensor(slot).length > 16 ? 12 : 14">{{ slot.name }}<tspan dx="7" fill="#173e62" font-weight="700">{{ formatSensor(slot) }}</tspan></text>
+                </g>
+              </svg>
+              <div class="ia-compact">
+                <button v-for="{ slot } in equipment" :key="slot.key" type="button" :disabled="!switchable(slot)"
+                  :class="{ running: running(slot) }" @click="toggle(slot.key)">
+                  {{ deviceName(slot) }}<strong>{{ slot.applying ? '…' : slot.status }}</strong>
+                </button>
+                <button type="button" :disabled="!analyzer.row?.entity" @click="history(analyzer)">
+                  {{ analyzer.name }}<strong>{{ formatSensor(analyzer) }}</strong>
+                </button>
               </div>
             </div>
 
@@ -293,7 +442,7 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
           <aside class="ia-card ia-control-card">
             <div class="ia-section-title">{{ $t('equipment.ia100gHmi.hostSection') }}<span>{{ canControl ? $t('equipment.ia100gHmi.controllable') : $t('equipment.ia100gHmi.readOnly') }}</span></div>
             <div class="ia-primary-actions">
-              <button type="button" class="ia-action start" :disabled="!canControl || !model.canStart || !model.devices.ozonePower.row?.entity"
+              <button type="button" class="ia-action start" :disabled="!canControl || refreshFailed || !model.canStart || !model.devices.ozonePower.online || model.devices.ozonePower.applying"
                 @click="send('ozonePower', 'ON')">{{ $t('equipment.ia100gHmi.start') }}</button>
               <button type="button" class="ia-action stop" :disabled="!canControl || !model.devices.ozonePower.row?.entity"
                 @click="send('ozonePower', 'STOP')">{{ $t('equipment.ia100gHmi.stop') }}</button>
@@ -330,7 +479,7 @@ const modeItems: Array<{ key: IaDeviceKey; action: string; label: string }> = [
 
             <div class="ia-alarm-head">{{ $t('equipment.ia100gHmi.alarmSection') }}</div>
             <div class="ia-alarm-bar" :class="{ severe: model.severeAlarm }">
-              <span v-if="!model.alarms.length">{{ $t('equipment.ia100gHmi.noAlarm') }}</span>
+              <span v-if="!model.alarms.length">{{ $t(refreshFailed ? 'common.loadFailed' : 'equipment.ia100gHmi.noAlarm') }}</span>
               <span v-for="alarm in model.alarms" :key="alarm.key" :class="{ severe: alarm.severe }">{{ alarm.text }}</span>
             </div>
           </aside>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { sendCommand, listControlLogs } from '@/api/iot/control';
@@ -8,12 +8,14 @@ import { listControlDevices, listDeviceClass, type DeviceClassDict } from '@/api
 import { getSensorHistory, type SensorHistoryPoint } from '@/api/iot/sensor';
 import { useUserStore } from '@/stores/modules/user';
 import type { IaPartSensorSeries } from './ia100g-utils';
-import type { DeviceEntry } from '@/types/kb';
+import type { ControlLog, DeviceEntry } from '@/types/kb';
 import './ia100g-hmi.css';
 import Ia100gHmi from './ia100g-hmi.vue';
 import Ia100gDialogs from './ia100g-dialogs.vue';
 import {
   buildIa100gModel,
+  FLOW_SWITCHES,
+  type IaDeviceStatus,
   type IaDeviceKey,
   type IaSensorSlot,
 } from './ia100g-utils';
@@ -30,7 +32,12 @@ const canControl = computed(() => userStore.superAdmin || CONTROL_PERMS.some((pe
 
 const realtime = ref<Record<string, { value: number; unit?: string }>>({});
 const lastRefresh = ref('');
-const deviceStatus = ref<Record<string, { status?: string; online?: number }>>({});
+const deviceStatus = ref<IaDeviceStatus>({});
+const refreshFailed = ref(false);
+let refreshId = 0;
+let refreshing = false;
+let disposed = false;
+let historyId = 0;
 const deviceClasses = ref<DeviceClassDict[]>([]);
 const applying = reactive(new Set<string>());
 const controlLocks = new Map<string, number>();
@@ -53,35 +60,54 @@ function refreshAt(): void {
   lastRefresh.value = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+// 整机和部件共用一份状态。传感器、控制设备同时读回，不让旧请求覆盖指令回执后的新一轮数据。
 async function refreshRealtime(): Promise<void> {
-  try {
-    const res = await listRealtime();
-    const map: Record<string, { value: number; unit?: string }> = {};
-    for (const status of res.data ?? []) {
-      for (const sensor of status.sensors ?? []) {
-        if (sensor.sensorCode) map[sensor.sensorCode] = { value: sensor.sensorValue, unit: sensor.unit };
+  const id = ++refreshId;
+  refreshing = true;
+  const [readings, controls] = await Promise.allSettled([listRealtime(), listControlDevices()]);
+  if (id !== refreshId) return;
+  const map: typeof realtime.value = {};
+  if (readings.status === 'fulfilled') {
+    for (const gateway of readings.value.data ?? []) {
+      if (gateway.status === 'OFFLINE') continue;
+      for (const sensor of gateway.sensors ?? []) {
+        if (sensor.sensorCode && Number.isFinite(sensor.sensorValue)) {
+          map[sensor.sensorCode] = { value: sensor.sensorValue, unit: sensor.unit };
+        }
       }
     }
-    realtime.value = map;
-    refreshAt();
-  } catch (error) {
-    console.error('[ia100g] 实时数据刷新失败:', error);
+  } else {
+    console.error('[ia100g] 实时数据刷新失败:', readings.reason);
   }
-}
+  realtime.value = map;
 
-async function refreshDeviceStatus(): Promise<void> {
-  try {
-    const res = await listControlDevices();
-    for (const device of res.data ?? []) {
-      if (!deviceStatus.value[device.id]) continue;
-      const lockedUntil = controlLocks.get(device.id);
-      if (lockedUntil && Date.now() < lockedUntil) continue;
-      if (lockedUntil) controlLocks.delete(device.id);
-      deviceStatus.value[device.id] = { status: device.status, online: device.online };
+  const next: IaDeviceStatus = {};
+  const byId = new Map<string, IaDeviceStatus[string]>();
+  if (controls.status === 'fulfilled') {
+    for (const device of controls.value.data ?? []) {
+      byId.set(device.id, { status: device.status, online: device.online, updateBy: device.updateBy });
     }
-  } catch (error) {
-    console.error('[ia100g] 设备状态刷新失败:', error);
+  } else {
+    console.error('[ia100g] 设备状态刷新失败:', controls.reason);
   }
+  for (const { entity } of props.devices) {
+    if (!entity) continue;
+    const lockedUntil = controlLocks.get(entity.id);
+    if (lockedUntil && Date.now() < lockedUntil) {
+      next[entity.id] = deviceStatus.value[entity.id];
+    } else {
+      controlLocks.delete(entity.id);
+      next[entity.id] = byId.get(entity.id) ?? { online: 0 };
+    }
+  }
+  deviceStatus.value = next;
+  const noReadings = props.sensors.length > 0 && !props.sensors.some((row) => {
+    const code = row.sensorCode || row.entity?.sensorCode;
+    return code && map[code] !== undefined;
+  });
+  refreshFailed.value = noReadings || readings.status === 'rejected' || controls.status === 'rejected';
+  if (!refreshFailed.value) refreshAt();
+  refreshing = false;
 }
 
 function entryOf(row: EquipmentDeviceRow): DeviceEntry {
@@ -109,61 +135,64 @@ function applyControlResult(row: EquipmentDeviceRow, action: string, value?: str
   controlLocks.set(row.entity.id, Date.now() + CONTROL_STATUS_TTL_MS);
 }
 
-async function waitForLog(deviceCode: string, logId?: string, row?: EquipmentDeviceRow, action?: string, value?: string): Promise<void> {
+async function waitForLog(deviceCode: string, first: ControlLog): Promise<ControlLog | undefined> {
+  if (first.result !== 'PENDING') return first;
+  const detail = props.detail;
+  ElMessage.success(t('equipment.ctrlWaiting'));
   for (let i = 0; i < 30; i += 1) {
     await delay(1000);
+    if (disposed || detail !== props.detail) return;
     try {
       const res = await listControlLogs({ deviceId: deviceCode });
-      const logs = res.data ?? [];
-      const target = logId ? logs.find((log) => log.id === logId) : logs[0];
-      if (target && target.result !== 'PENDING') {
-        let optimistic = false;
-        if (target.result === 'SUCCESS') {
-          if (row && action) {
-            applyControlResult(row, action, value);
-            optimistic = true;
-          }
-          ElMessage.success(t('equipment.ctrlSuccess'));
-        } else if (target.result === 'TIMEOUT') ElMessage.warning(t('equipment.ctrlTimeout'));
-        else ElMessage.error(`${t('equipment.ctrlFailed')}${target.detail ? `: ${target.detail}` : ''}`);
-        if (!optimistic) void refreshDeviceStatus();
-        return;
-      }
+      const target = res.data?.find((log) => log.id === first.id);
+      if (target && target.result !== 'PENDING') return target;
     } catch (error) {
       console.error('[ia100g] 控制日志查询失败:', error);
     }
   }
-  ElMessage.warning(t('equipment.ctrlTimeout'));
-  void refreshDeviceStatus();
 }
 
-async function issue(row: EquipmentDeviceRow | undefined, action: string, value?: string): Promise<void> {
-  if (!canControl.value || !row?.entity) return;
-  const key = row.entity.id;
-  if (applying.has(key)) return;
-  applying.add(key);
+async function issue(key: IaDeviceKey, action: string, value?: string): Promise<void> {
+  const slot = hmiModel.value.devices[key];
+  const row = slot.row;
+  if (!canControl.value || !row?.entity || slot.applying) return;
+  if (FLOW_SWITCHES.has(key) && action === 'ON' && !slot.online) return;
+  if (key === 'ozonePower' && action === 'ON' && (!hmiModel.value.canStart || refreshFailed.value)) return;
+  const detail = props.detail;
+  const id = row.entity.id;
+  applying.add(id);
   try {
     const res = await sendCommand([entryOf(row)], action, value);
+    if (disposed || detail !== props.detail) return;
     const first = res.data?.logs?.[0];
-    if (first?.result === 'FAILED') {
-      ElMessage.error(first.detail || t('control.commandNotSent'));
+    if (!first?.id) {
+      ElMessage.error(first?.detail || t('control.commandNotSent'));
       return;
     }
-    ElMessage.success(t('equipment.ctrlWaiting'));
-    await waitForLog(row.entity.deviceCode, first?.id, row, action, value);
+    const target = await waitForLog(row.entity.deviceCode, first);
+    if (disposed || detail !== props.detail) return;
+    if (target?.result === 'SUCCESS') {
+      ElMessage.success(t('equipment.ctrlSuccess'));
+      // 流程设备不以请求值覆盖上报。模式和设定值仍沿用原有回执逻辑。
+      if (!FLOW_SWITCHES.has(key)) {
+        applyControlResult(row, action, value);
+        return;
+      }
+    } else if (!target || target.result === 'TIMEOUT') {
+      ElMessage.warning(t('equipment.ctrlTimeout'));
+    } else {
+      ElMessage.error(target.detail || t('equipment.ctrlFailed'));
+    }
+    await refreshRealtime();
   } catch (error) {
-    ElMessage.error((error as Error).message || t('control.issueFailed'));
+    if (!disposed && detail === props.detail) ElMessage.error((error as Error).message || t('control.issueFailed'));
   } finally {
-    applying.delete(key);
+    applying.delete(id);
   }
 }
 
-function slotRow(key: IaDeviceKey): EquipmentDeviceRow | undefined {
-  return hmiModel.value.devices[key].row;
-}
-
 function onCommand(payload: { key: IaDeviceKey; action: string; value?: string }): void {
-  void issue(slotRow(payload.key), payload.action, payload.value);
+  void issue(payload.key, payload.action, payload.value);
 }
 
 const historyVisible = ref(false);
@@ -175,6 +204,7 @@ const historyUnit = computed(() => historySensor.value?.unit || '');
 
 function openHistory(slot: IaSensorSlot): void {
   if (!slot.row?.entity) return;
+  historyPoints.value = [];
   historySensor.value = slot;
   historyVisible.value = true;
   void loadHistory(slot);
@@ -182,16 +212,18 @@ function openHistory(slot: IaSensorSlot): void {
 
 async function loadHistory(slot: IaSensorSlot): Promise<void> {
   if (!slot.row?.entity) return;
+  const request = ++historyId;
   historyLoading.value = true;
   try {
     const to = Date.now();
     const res = await getSensorHistory(slot.row.entity.id, to - 24 * 3600 * 1000, to);
-    historyPoints.value = res.data ?? [];
+    if (request === historyId) historyPoints.value = res.data ?? [];
   } catch (error) {
+    if (request !== historyId) return;
     historyPoints.value = [];
     ElMessage.warning((error as Error).message || t('sensor.noHistoryData'));
   } finally {
-    historyLoading.value = false;
+    if (request === historyId) historyLoading.value = false;
   }
 }
 
@@ -279,18 +311,28 @@ function openSetpoint(key: IaDeviceKey): void {
 function submitSetpoint(): void {
   const meta = SETPOINT_META[setpointKey.value];
   setpointVisible.value = false;
-  void issue(slotRow(setpointKey.value), meta.action, String(Math.round(setpointValue.value)));
+  void issue(setpointKey.value, meta.action, String(Math.round(setpointValue.value)));
 }
 
 const debugVisible = ref(false);
 const infoVisible = ref(false);
 
-onMounted(async () => {
+watch(() => props.detail, () => {
+  ++historyId;
+  historyVisible.value = partDataVisible.value = setpointVisible.value = false;
+  debugVisible.value = infoVisible.value = false;
+  controlLocks.clear();
+  lastRefresh.value = '';
+  realtime.value = {};
+  deviceStatus.value = {};
+  refreshFailed.value = false;
   void refreshRealtime();
-  pollTimer = window.setInterval(() => void refreshRealtime(), POLL_MS);
-  for (const row of props.devices) {
-    if (row.entity) deviceStatus.value[row.entity.id] = { status: row.entity.status, online: row.entity.online };
-  }
+}, { immediate: true });
+
+onMounted(async () => {
+  pollTimer = window.setInterval(() => {
+    if (!refreshing) void refreshRealtime();
+  }, POLL_MS);
   try {
     deviceClasses.value = (await listDeviceClass()).data ?? [];
   } catch (error) {
@@ -300,13 +342,16 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  disposed = true;
+  ++historyId;
+  ++refreshId;
   if (pollTimer !== undefined) window.clearInterval(pollTimer);
 });
 </script>
 
 <template>
   <div>
-    <Ia100gHmi :model="hmiModel" :can-control="canControl"
+    <Ia100gHmi :model="hmiModel" :refresh-failed="refreshFailed" :can-control="canControl"
       @refresh="refreshRealtime" @command="onCommand" @open-history="openHistory"
       @open-setpoint="openSetpoint" @open-debug="debugVisible = true" @open-info="infoVisible = true"
       @open-part-data="onOpenPartData" />

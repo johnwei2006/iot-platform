@@ -17,7 +17,8 @@ export type IaDeviceKey =
 
 export interface IaRealtimeValue { value: number; unit?: string }
 export type IaRealtimeMap = Record<string, IaRealtimeValue>;
-export type IaDeviceStatus = Record<string, { status?: string; online?: number }>;
+export type IaDeviceStatus = Record<string, { status?: string; online?: number; updateBy?: string }>;
+export const FLOW_SWITCHES: ReadonlySet<IaDeviceKey> = new Set(['ozonePower', 'oxygenGen', 'cooler']);
 export type IaClassMap = Map<string, DeviceClassDict>;
 export type IaTranslate = (key: string) => string;
 
@@ -163,12 +164,12 @@ function deviceOf(rows: EquipmentDeviceRow[], key: IaDeviceKey): EquipmentDevice
 }
 
 function valueOf(row: EquipmentSensorRow | undefined, realtime: IaRealtimeMap): number | null {
-  const code = row?.sensorCode;
+  const code = row?.sensorCode || row?.entity?.sensorCode;
   return code && realtime[code] !== undefined ? realtime[code].value : null;
 }
 
 function unitOf(row: EquipmentSensorRow | undefined, realtime: IaRealtimeMap): string {
-  const code = row?.sensorCode;
+  const code = row?.sensorCode || row?.entity?.sensorCode;
   if (code && realtime[code]?.unit) return realtime[code].unit as string;
   return row?.entity?.unit || '';
 }
@@ -178,10 +179,10 @@ function sensorSlot(key: IaSensorKey, row: EquipmentSensorRow | undefined, realt
     key,
     row,
     name: row?.name || SENSOR_NAMES[key],
-    code: row?.sensorCode || '',
+    code: row?.sensorCode || row?.entity?.sensorCode || '',
     value: valueOf(row, realtime),
     unit: unitOf(row, realtime),
-    online: Boolean(row?.sensorCode && realtime[row.sensorCode] !== undefined),
+    online: valueOf(row, realtime) !== null,
   };
 }
 
@@ -199,6 +200,7 @@ function statusText(row: EquipmentDeviceRow | undefined, statusMap: IaDeviceStat
   const dict = classMap.get(row.entity.deviceClass || '');
   if (status === '1' || status === 'ON' || status === 'OPEN') return dict?.onName || translate('control.statusOn');
   if (status === '0' || status === 'OFF' || status === 'CLOSE') return dict?.offName || translate('control.statusOff');
+  if (status === '2' && (info ?? row.entity).updateBy === 'protocol:0x1A') return dict?.offName || translate('control.statusOff');
   if (status === '2' || status === 'STOP') return dict?.stopName || translate('control.statusStop');
   return status || '--';
 }
@@ -211,14 +213,20 @@ function deviceSlot(
   applying: Set<string>,
   translate: IaTranslate,
 ): IaDeviceSlot {
+  const info = row?.entity && (statusMap[row.entity.id] ?? row.entity);
+  const online = !!info && info.online !== 0;
+  // 三个流程开关只认实际开启码，不能把 0x1A 的关状态 2 当作 2% 开度。
+  const on = FLOW_SWITCHES.has(key)
+    ? online && ['1', 'ON', 'OPEN'].includes(info?.status ?? '')
+    : isOn(row, statusMap);
   return {
     key,
     row,
     name: row?.name || DEVICE_NAMES[key],
     code: row?.deviceCode || '',
     status: statusText(row, statusMap, classMap, translate),
-    on: isOn(row, statusMap),
-    online: row?.entity ? (statusMap[row.entity.id]?.online ?? row.entity.online) !== 0 : false,
+    on,
+    online,
     applying: Boolean(row?.entity && applying.has(row.entity.id)),
   };
 }
