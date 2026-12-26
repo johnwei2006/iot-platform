@@ -90,7 +90,7 @@ const debugActions: Array<{ key: IaDeviceKey; action: string; label: string }> =
 </script>
 
 <template>
-  <el-dialog v-model="historyVisible" :title="`${$t('equipment.historyTitle')} - ${historyTitle}`" width="760px">
+  <el-dialog v-model="historyVisible" :title="`${$t('equipment.historyTitle')} - ${historyTitle}`" width="min(760px, 94vw)">
     <div v-loading="historyLoading">
       <KbLineChart v-if="chartPoints.length" :points="chartPoints" :unit="historyUnit" :height="280" area />
       <el-empty v-else :description="$t('sensor.noHistoryData')" :image-size="80" />
